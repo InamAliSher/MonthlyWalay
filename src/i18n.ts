@@ -95,7 +95,22 @@ export const STR = {
     working: "Working",
     assalam: "Assalam-o-Alaikum",
     hisaabLine: "ka hisaab",
-    shukriya: "Shukriya."
+    shukriya: "Shukriya.",
+    close: "Band karein",
+    prevDay: "Pichla din",
+    nextDay: "Agla din",
+    prevMonth: "Pichla mahina",
+    nextMonth: "Agla mahina",
+    qtyLess: "Miqdar kam",
+    qtyMore: "Miqdar zyada",
+    installApp: "Monthly Walay phone par lagayein (install)",
+    storageFull: "Storage full hai — backup download kar lein.",
+    whatsappNumber: "WhatsApp number (chahein to)",
+    futureAdvance: "Aanay wali date sirf advance ke liye hai.",
+    rangeTooLong: "Range 92 din se zyada nahi ho sakti.",
+    cardPreparing: "Card tayyar ho raha hai…",
+    whatsappNote: "WhatsApp khulega, bhejna aap ke haath mein hai.",
+    deleteEntry: "Entry delete karein"
   },
   ur: {
     tagline: "مہینے کا حساب، صرف تبدیلی لکھیں۔",
@@ -191,7 +206,22 @@ export const STR = {
     working: "ورکنگ",
     assalam: "السلام علیکم",
     hisaabLine: "کا حساب",
-    shukriya: "شکریہ۔"
+    shukriya: "شکریہ۔",
+    close: "بند کریں",
+    prevDay: "پچھلا دن",
+    nextDay: "اگلا دن",
+    prevMonth: "پچھلا مہینہ",
+    nextMonth: "اگلا مہینہ",
+    qtyLess: "مقدار کم",
+    qtyMore: "مقدار زیادہ",
+    installApp: "Monthly Walay فون پر لگائیں",
+    storageFull: "اسٹوریج فل ہے — بیک اپ ڈاؤن لوڈ کریں۔",
+    whatsappNumber: "واٹس ایپ نمبر (چاہیں تو)",
+    futureAdvance: "آنے والی تاریخ صرف ایڈوانس کے لیے ہے۔",
+    rangeTooLong: "حد 92 دن سے زیادہ نہیں ہو سکتی۔",
+    cardPreparing: "کارڈ تیار ہو رہا ہے…",
+    whatsappNote: "واٹس ایپ کھلے گا، بھیجنا آپ کے ہاتھ میں ہے۔",
+    deleteEntry: "اندراج حذف کریں"
   },
   en: {
     tagline: "Monthly hisaab, only write the change.",
@@ -287,7 +317,22 @@ export const STR = {
     working: "Working",
     assalam: "Assalam-o-Alaikum",
     hisaabLine: "hisaab",
-    shukriya: "Thank you."
+    shukriya: "Thank you.",
+    close: "Close",
+    prevDay: "Previous day",
+    nextDay: "Next day",
+    prevMonth: "Previous month",
+    nextMonth: "Next month",
+    qtyLess: "Less quantity",
+    qtyMore: "More quantity",
+    installApp: "Install Monthly Walay on your phone",
+    storageFull: "Storage is full — download a backup.",
+    whatsappNumber: "WhatsApp number (optional)",
+    futureAdvance: "A future date is only for an advance.",
+    rangeTooLong: "Range cannot be more than 92 days.",
+    cardPreparing: "Card is being prepared…",
+    whatsappNote: "WhatsApp will open; sending stays in your hands.",
+    deleteEntry: "Delete entry"
   }
 } as const;
 export type StrKey = keyof (typeof STR)["roman"];

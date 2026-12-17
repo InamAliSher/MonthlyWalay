@@ -152,7 +152,7 @@ export default function App() {
         localStorage.setItem(mode === "demo" ? DEMO_KEY : REAL_KEY, JSON.stringify(state));
         localStorage.setItem(PREF_KEY, JSON.stringify({ mode }));
       } catch {
-        setToast("Storage full hai — backup download kar lein.");
+        setToast(t(lang, "storageFull"));
       }
     }, 250);
     return () => clearTimeout(id);
@@ -346,7 +346,7 @@ export default function App() {
                 setInstallPrompt(null);
               }}
             >
-              Monthly Walay phone par lagayein (install)
+              {t(lang, "installApp")}
             </button>
           )}
           {!online && <p className="mt-2 text-xs text-[#A93A2A]">{t(lang, "offline")}</p>}
@@ -478,6 +478,7 @@ export default function App() {
       {sheet && (
         <SheetShell
           onClose={() => setSheet(null)}
+          closeLabel={t(lang, "close")}
           label={t(
             lang,
             sheet.kind === "share"
@@ -569,7 +570,17 @@ export default function App() {
   );
 }
 
-function SheetShell({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
+function SheetShell({
+  children,
+  onClose,
+  label,
+  closeLabel
+}: {
+  children: React.ReactNode;
+  onClose: () => void;
+  label: string;
+  closeLabel: string;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<Element | null>(null);
   useEffect(() => {
@@ -600,7 +611,7 @@ function SheetShell({ children, onClose, label }: { children: React.ReactNode; o
       <div className="sheet max-h-[88dvh] overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="mb-3 flex justify-end">
           <button
-            aria-label="Close"
+            aria-label={closeLabel}
             onClick={onClose}
             className="flex min-h-12 min-w-12 items-center justify-center rounded-full border border-[#1E4634]/40"
           >
@@ -663,7 +674,7 @@ function AajScreen(props: {
     <section>
       <div className="flex items-center justify-between gap-2">
         <button
-          aria-label="Previous day"
+          aria-label={t(lang, "prevDay")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => props.setViewDate(addDays(viewDate, -1))}
         >
@@ -674,7 +685,7 @@ function AajScreen(props: {
           {dateLabel(viewDate, lang)}
         </h2>
         <button
-          aria-label="Next day"
+          aria-label={t(lang, "nextDay")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => props.setViewDate(addDays(viewDate, 1))}
         >
@@ -732,7 +743,7 @@ function AajScreen(props: {
                 {wala.rateType === "perUnit" && (
                   <span className="flex flex-wrap items-center gap-1" dir="ltr">
                     <button
-                      aria-label="Quantity kam"
+                      aria-label={t(lang, "qtyLess")}
                       className="min-h-12 min-w-12 rounded-full border border-[#24507A] font-bold"
                       onClick={() =>
                         qty - wala.qtyStepMilli <= 0
@@ -744,7 +755,7 @@ function AajScreen(props: {
                     </button>
                     <span className="tabular min-w-10 text-center font-bold">{formatQty(qty)}</span>
                     <button
-                      aria-label="Quantity zyada"
+                      aria-label={t(lang, "qtyMore")}
                       className="min-h-12 min-w-12 rounded-full border border-[#24507A] font-bold"
                       onClick={() => props.confirmDay(wala, viewDate, qty + wala.qtyStepMilli)}
                     >
@@ -944,7 +955,7 @@ function WalaDetail({
 
       <div className="mt-5 flex items-center justify-between">
         <button
-          aria-label="Previous month"
+          aria-label={t(lang, "prevMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => setMonth(addMonths(month, -1))}
         >
@@ -954,7 +965,7 @@ function WalaDetail({
           {monthLabel(month, lang)} · {t(lang, "calendar")}
         </h3>
         <button
-          aria-label="Next month"
+          aria-label={t(lang, "nextMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => setMonth(addMonths(month, 1))}
         >
@@ -1064,7 +1075,7 @@ function WalaDetail({
               return;
             }
             if ((Date.parse(rangeTo) - Date.parse(rangeFrom)) / 86400000 > 92) {
-              showToast("Range 92 din se zyada nahi ho sakti.");
+              showToast(t(lang, "rangeTooLong"));
               return;
             }
             update((s) => {
@@ -1100,7 +1111,7 @@ function WalaDetail({
                     {m.note ? ` · ${m.note}` : ""}
                   </span>
                   <button
-                    aria-label="Delete money entry"
+                    aria-label={t(lang, "deleteEntry")}
                     className="flex min-h-12 min-w-12 items-center justify-center text-[#A93A2A]"
                     onClick={() => update((s) => ({ ...s, money: s.money.filter((x) => x.id !== m.id) }))}
                   >
@@ -1220,7 +1231,7 @@ function MahinaScreen({
     <section>
       <div className="flex items-center justify-between">
         <button
-          aria-label="Previous month"
+          aria-label={t(lang, "prevMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => setViewMonth(addMonths(viewMonth, -1))}
         >
@@ -1228,7 +1239,7 @@ function MahinaScreen({
         </button>
         <h2 className="min-w-0 flex-1 break-words text-center text-lg font-extrabold text-[#1E4634]">{monthLabel(viewMonth, lang)}</h2>
         <button
-          aria-label="Next month"
+          aria-label={t(lang, "nextMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => setViewMonth(addMonths(viewMonth, 1))}
         >
@@ -1603,7 +1614,7 @@ function EditWalaForm({
         </label>
       )}
       <label className={`${labelCls} mt-3`}>
-        WhatsApp number (chahein to)
+        {t(lang, "whatsappNumber")}
         <input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} inputMode="tel" placeholder="92300…" className={inputCls} />
       </label>
       <fieldset className="mt-3">
@@ -1753,7 +1764,7 @@ function MoneyForm({
           return;
         }
         if (date > today && kind !== "advance") {
-          setError("Aanay wali date sirf advance ke liye hai.");
+          setError(t(lang, "futureAdvance"));
           return;
         }
         update((s) => ({
@@ -1930,7 +1941,7 @@ function ShareSheet({
   const text = billText(wala, bill, lang, state.hideAmounts);
   const sharePng = async () => {
     if (!pngBlob) {
-      showToast("Card tayyar ho raha hai…");
+      showToast(t(lang, "cardPreparing"));
       return;
     }
     const file = new File([pngBlob], `monthly-walay-${month}.png`, { type: "image/png" });
@@ -2025,7 +2036,7 @@ function ShareSheet({
       )}
       <p className="mt-2 flex items-center gap-1 text-xs text-[#6B7280]">
         <Check size={14} />
-        WhatsApp khulega, bhejna aap ke haath mein hai.
+        {t(lang, "whatsappNote")}
       </p>
     </div>
   );
