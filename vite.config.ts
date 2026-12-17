@@ -70,6 +70,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: "index.html",
+        navigateFallbackDenylist: [/^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/assets\//, /^\/icons\//],
         globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],
         globIgnores: ["**/*vietnamese*", "**/*latin-ext*"],
         maximumFileSizeToCacheInBytes: 900000

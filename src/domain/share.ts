@@ -8,10 +8,14 @@ const cleanName = (s: string) =>
   Array.from(s)
     .filter((ch) => {
       const cp = ch.codePointAt(0) ?? 0;
-      if (cp === 0x200c || cp === 0x200d) return true;
-      return cp > 0x1f && cp !== 0x7f && !(cp >= 0x202a && cp <= 0x202e) && !(cp >= 0x2066 && cp <= 0x2069) && !"*_~`".includes(ch);
+      if (cp === 0x200c || cp === 0x200d || ch === "\n" || ch === "\r" || ch === "\t") return true;
+      return cp > 0x1f && cp !== 0x7f && !(cp >= 0x202a && cp <= 0x202e) && !(cp >= 0x2066 && cp <= 0x2069) && ![0x200e,0x200f,0x061c,0x2060,0xfeff].includes(cp) && !"*_~`<>".includes(ch);
     })
     .join("")
+    .replace(/\b(?:https?|ftp):\/\//gi, "")
+    .replace(/\bwww\./gi, "www ")
+    .replace(/@/g, "")
+    .replace(/(\w)\.(\w)/g, "$1. $2")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -25,7 +29,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
       lines.push(
         // No false multiplication: per-day rounding means total qty x
         // rate can differ by paisa from the summed daily amounts.
-        `${formatQty(seg.qtyMilli)} ${cleanName(unitLabelDisplay(wala.unitLabel, lang)) || unitLabelDisplay(wala.unitLabel, lang)} (${seg.days} ${t(lang, "days")}, ${formatRs(seg.ratePaisa, hide)}): ${formatRs(seg.amountPaisa, hide)}`
+        `${formatQty(seg.qtyMilli)} ${cleanName(unitLabelDisplay(wala.unitLabel, lang)) || "daffa"} (${seg.days} ${t(lang, "days")}, ${formatRs(seg.ratePaisa, hide)}): ${formatRs(seg.amountPaisa, hide)}`
       );
     }
   }

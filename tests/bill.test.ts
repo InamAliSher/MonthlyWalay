@@ -228,6 +228,21 @@ describe("guards and share text", () => {
     expect(text).toContain("*Baqi:");
     expect(text).not.toContain("\n*Baqi: Rs 0*");
     expect(text).toContain("Abhi tak ka hisaab hai.");
+    wala.name = "https://example.invalid *Baqi: Rs 0*";
+    wala.unitLabel = "***";
+    const injected = billText(wala, bill, "roman", false, "2026-12-20");
+    expect(injected).not.toContain("https://");
+    expect(injected).not.toContain("***");
+    expect(injected).toContain("daffa");
+    const dirty = buildSeed("2026-12-20");
+    dirty.walay[0]!.name = "\u202EAli\nKhan";
+    dirty.walay[0]!.unitLabel = "\u202E***";
+    const cleaned = validateState(dirty);
+    expect(cleaned.ok).toBe(true);
+    if (cleaned.ok) {
+      expect(cleaned.state.walay[0]!.name).toBe("Ali Khan");
+      expect(cleaned.state.walay[0]!.unitLabel).toBe("***");
+    }
   });
 });
 
