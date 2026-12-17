@@ -1,8 +1,8 @@
 export const pad = (n: number) => String(n).padStart(2, "0");
-export function fmtDate(y: number, m: number, d: number): string {
+function fmtDate(y: number, m: number, d: number): string {
   return `${y}-${pad(m)}-${pad(d)}`;
 }
-export function parseDate(s: string): { y: number; m: number; d: number } {
+function parseDate(s: string): { y: number; m: number; d: number } {
   const [y = 1970, m = 1, d = 1] = s.split("-").map(Number);
   return { y, m, d };
 }
