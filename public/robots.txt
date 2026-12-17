@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://monthly-walay.pages.dev/sitemap.xml
