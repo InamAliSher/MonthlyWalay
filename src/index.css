@@ -94,3 +94,5 @@ dialog {
 .tabular {
   font-variant-numeric: tabular-nums;
 }
+[dir="rtl"] .flip-rtl { transform: scaleX(-1); }
+.urdu { line-height: 2.2; }
