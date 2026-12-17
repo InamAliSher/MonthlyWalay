@@ -11,6 +11,17 @@ const normalizeWa = (input: string): string | null => {
   else if (/^3\d{9}$/.test(digits)) digits = "92" + digits;
   return /^92\d{10}$/.test(digits) ? digits : null;
 };
+const cleanText = (v: string) =>
+  Array.from(v)
+    .filter((ch) => {
+      const cp = ch.codePointAt(0) ?? 0;
+      if (cp === 0x200c || cp === 0x200d || ch === "\n" || ch === "\r" || ch === "\t") return true;
+      return cp > 0x1f && cp !== 0x7f && !(cp >= 0x202a && cp <= 0x202e) && !(cp >= 0x2066 && cp <= 0x2069) && ![0x200e, 0x200f, 0x061c, 0x2060, 0xfeff].includes(cp);
+    })
+    .map((ch) => (ch === "\n" || ch === "\r" || ch === "\t" ? " " : ch))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
 const isInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
 
 export function validateState(raw: unknown): { ok: true; state: AppState } | { ok: false; error: string } {
@@ -134,14 +145,14 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
     demoMode: r.demoMode ?? false,
     ...(r.seedStamp ? { seedStamp: r.seedStamp } : {}),
     hideAmounts: r.hideAmounts ?? false,
-    householdName: r.householdName ?? "",
+    householdName: cleanText(r.householdName ?? ""),
     onboarded: r.onboarded ?? true,
     walay: r.walay.map((w) => ({
       id: w.id,
       preset: w.preset,
-      name: w.name,
+      name: cleanText(w.name) || w.preset,
       rateType: w.rateType,
-      unitLabel: w.unitLabel ?? "daffa",
+      unitLabel: cleanText(w.unitLabel ?? "daffa") || "daffa",
       rateHistory: w.rateHistory.map((x) => ({ from: x.from, ratePaisa: x.ratePaisa })),
       defaultQtyMilli: w.defaultQtyMilli,
       qtyStepMilli: w.qtyStepMilli,
@@ -159,7 +170,7 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
       status: e.status,
       ...(e.qtyMilli !== undefined ? { qtyMilli: e.qtyMilli } : {}),
       ...(e.ratePaisa !== undefined ? { ratePaisa: e.ratePaisa } : {}),
-      ...(e.note !== undefined ? { note: e.note } : {})
+      ...(e.note !== undefined && cleanText(e.note) ? { note: cleanText(e.note) } : {})
     })),
     money: r.money.map((m) => ({
       id: m.id,
@@ -168,7 +179,7 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
       appliesToMonth: m.appliesToMonth,
       kind: m.kind,
       amountPaisa: m.amountPaisa,
-      ...(m.note !== undefined ? { note: m.note } : {})
+      ...(m.note !== undefined && cleanText(m.note) ? { note: cleanText(m.note) } : {})
     })),
     createdAt: typeof r.createdAt === "string" ? r.createdAt : new Date(0).toISOString(),
     updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : new Date(0).toISOString()

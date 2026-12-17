@@ -46,3 +46,4 @@ Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer 
 | 17 Dec 2026 | `d5092f2` | `55c03017` | Audit rerun fix: robots.txt + sitemap, harness proofs pass |
 | 17 Dec 2026 | `3df8389` | `b29d8112` | DECIDE copy: fixed full-month line, pause archive note, limits |
 | 17 Dec 2026 | `35b82fe` | `c9f10660` | Independent audit fixes, tests 30/30 |
+| 17 Dec 2026 | `ec150ee` | `2c46a1b3` | Audit remainders: cross-tab merge, salvage, quota/share guards, tests 32/32 |

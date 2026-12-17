@@ -219,9 +219,10 @@ export default function App() {
       if (first === "walay" && second) {
         setTab("walay");
         try {
-          setSelectedWala(decodeURIComponent(second));
+          const id = decodeURIComponent(second);
+          setSelectedWala(/^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : null);
         } catch {
-          setSelectedWala(second);
+          setSelectedWala(null);
         }
       } else if (first === "walay") {
         setTab("walay");
@@ -261,12 +262,17 @@ export default function App() {
             if (stored) {
               toWrite = mergeStates(baseRef.current, current, stored);
               if (JSON.stringify(toWrite) !== JSON.stringify(current)) setState(toWrite);
-            } else {
+            } else if (localStorage.getItem(`mw-${mode}-corrupt`) !== storedRaw) {
+              // Stored data this build cannot read may be from a newer
+              // build in another tab. Preserve it and refuse to roll back.
               try {
                 localStorage.setItem(`mw-${mode}-corrupt`, storedRaw);
               } catch {
-                /* keep going; the write below may still fit */
+                /* banner below still surfaces */
               }
+              setStorageError(true);
+              setUpdateReady(true);
+              return false;
             }
           }
         }
@@ -671,9 +677,11 @@ export default function App() {
               switchMode={switchMode}
               setState={(next) => {
                 setUndoStack((u) => [...u.slice(-19), stateRef.current]);
+                armUndoExpiry();
                 replaceRef.current = true;
-                setState(next);
+                setState({ ...next, updatedAt: new Date().toISOString() });
               }}
+              clearUndo={() => setUndoStack([])}
               showToast={showToast}
               today={today}
             />
@@ -1739,6 +1747,7 @@ function SettingsScreen({
   update,
   switchMode,
   setState,
+  clearUndo,
   showToast,
   today
 }: {
@@ -1748,6 +1757,7 @@ function SettingsScreen({
   update: (fn: (s: AppState) => AppState, undoable?: boolean) => void;
   switchMode: (m: "demo" | "real") => void;
   setState: (s: AppState) => void;
+  clearUndo: () => void;
   showToast: (m: string) => void;
   today: string;
 }) {
@@ -1759,7 +1769,7 @@ function SettingsScreen({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `monthly-walay-backup-${today}.json`;
+    a.download = `monthly-walay-${mode}-backup-${today}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(t(lang, "exportDone"));
@@ -1779,9 +1789,13 @@ function SettingsScreen({
         showToast(t(lang, "importError"));
         return;
       }
+      const names = v.state.walay.slice(0, 8).map((w) => w.name).join(", ");
+      const numbers = v.state.walay.filter((w) => w.whatsapp).slice(0, 8).map((w) => `${w.name}: ${w.whatsapp}`).join("\n");
       const summary =
         `${v.state.walay.length} / ${v.state.entries.length} / ${v.state.money.length} ${t(lang, "importSummary")}` +
-        (mode === "demo" ? `\n${t(lang, "importDemoWarn")}` : "") +
+        `\n${v.state.demoMode ? "Demo" : "Real"} backup${names ? `: ${names}${v.state.walay.length > 8 ? "…" : ""}` : ""}` +
+        (numbers ? `\nWhatsApp:\n${numbers}` : "") +
+        (mode === "demo" ? `\n${t(lang, "importDemoWarn")}` : v.state.demoMode ? `\n${t(lang, "importDemoWarn")}` : "") +
         `\n${t(lang, "importPreserveNote")}`;
       const next = v.state;
       const before = state;
@@ -1900,7 +1914,14 @@ function SettingsScreen({
               message: t(lang, "confirmDelete"),
               danger: true,
               run: () => {
+                try {
+                  localStorage.removeItem(`mw-${mode}-corrupt`);
+                  localStorage.removeItem(`mw-${mode}-preimport`);
+                } catch {
+                  /* state overwrite below still runs */
+                }
                 setState({ ...emptyState(lang), onboarded: true });
+                clearUndo();
                 showToast(t(lang, "deleted"));
               }
             })
