@@ -27,12 +27,14 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
   if (typeof raw.householdName === "string" && raw.householdName.length > 80) return { ok: false, error: "Data adhoora hai." };
   const ids = new Set<string>();
   for (const w of raw.walay) {
-    if (!isObj(w) || typeof w.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(w.id) || ids.has(w.id)) return { ok: false, error: "Wala record sahi nahi." };
+    if (!isObj(w) || typeof w.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(w.id) || ids.has(w.id))
+      return { ok: false, error: "Wala record sahi nahi." };
     ids.add(w.id);
     if (!PRESETS.includes(String(w.preset)) || typeof w.name !== "string" || !w.name.trim())
       return { ok: false, error: "Wala naam/type sahi nahi." };
     if (!["perUnit", "fixed"].includes(String(w.rateType))) return { ok: false, error: "Rate type sahi nahi." };
-    if (!Array.isArray(w.rateHistory) || w.rateHistory.length === 0 || w.rateHistory.length > 500) return { ok: false, error: "Rate history khali hai." };
+    if (!Array.isArray(w.rateHistory) || w.rateHistory.length === 0 || w.rateHistory.length > 500)
+      return { ok: false, error: "Rate history khali hai." };
     let lastFrom = "";
     for (const r of w.rateHistory) {
       if (!isObj(r) || typeof r.from !== "string" || !isRealDate(r.from) || !isInt(r.ratePaisa) || r.ratePaisa < 0)
@@ -107,10 +109,12 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
   }
   const moneyIds = new Set<string>();
   for (const m of raw.money) {
-    if (!isObj(m) || typeof m.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(m.id) || moneyIds.has(m.id)) return { ok: false, error: "Paisay record sahi nahi." };
+    if (!isObj(m) || typeof m.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(m.id) || moneyIds.has(m.id))
+      return { ok: false, error: "Paisay record sahi nahi." };
     moneyIds.add(m.id);
     if (typeof m.walaId !== "string" || !ids.has(m.walaId)) return { ok: false, error: "Paisay ka wala nahi mila." };
-    if (m.note !== undefined && (typeof m.note !== "string" || m.note.length > 200)) return { ok: false, error: "Paisay record sahi nahi." };
+    if (m.note !== undefined && (typeof m.note !== "string" || m.note.length > 200))
+      return { ok: false, error: "Paisay record sahi nahi." };
     if (typeof m.date !== "string" || !isRealDate(m.date)) return { ok: false, error: "Paisay ki date sahi nahi." };
     if (typeof m.appliesToMonth !== "string" || !isMonthKey(m.appliesToMonth)) return { ok: false, error: "Mahina sahi nahi." };
     if (!KINDS.includes(String(m.kind))) return { ok: false, error: "Paisay ki qisam sahi nahi." };

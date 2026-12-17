@@ -345,9 +345,7 @@ export default function App() {
       }
       return { ...s, entries };
     });
-    markTicked(
-      state.walay.filter((w) => !w.archivedAt && w.preset !== "cable" && isScheduled(w, date)).map((w) => `${w.id}|${date}`)
-    );
+    markTicked(state.walay.filter((w) => !w.archivedAt && w.preset !== "cable" && isScheduled(w, date)).map((w) => `${w.id}|${date}`));
     showToast(t(lang, "saved"));
   };
 
@@ -527,7 +525,7 @@ export default function App() {
         aria-label="Tabs"
         className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-register/30 bg-paper pb-[env(safe-area-inset-bottom)] "
       >
-        <div className="relative mx-auto grid max-w-[480px] grid-cols-4 md:max-w-[760px]">
+        <div className="relative mx-auto grid max-w-[480px] grid-cols-[repeat(4,minmax(0,1fr))] md:max-w-[760px]">
           {(
             [
               ["aaj", t(lang, "aaj"), Home],
@@ -546,7 +544,7 @@ export default function App() {
               className={`relative flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 break-words px-1 text-center text-sm font-semibold ${tab === id ? "text-margin" : "text-ink"}`}
             >
               <Icon size={22} aria-hidden />
-              {label}
+              <span className="w-full min-w-0 break-words leading-tight [font-size:clamp(11px,3.4vw,14px)]">{label}</span>
               {tab === id && <span className="absolute inset-x-6 bottom-1 h-[3px] rounded bg-margin" />}
             </button>
           ))}
@@ -787,7 +785,7 @@ function AajScreen(props: {
         >
           <ChevronLeft className="flip-rtl" />
         </button>
-        <h2 className="min-w-0 flex-1 break-words text-center text-lg font-extrabold text-register">
+        <h2 className="min-w-0 flex-1 text-center text-lg font-extrabold text-register [overflow-wrap:normal]">
           {viewDate === props.today ? `${t(lang, "today")} · ` : ""}
           {dateLabel(viewDate, lang)}
         </h2>
@@ -838,7 +836,7 @@ function AajScreen(props: {
                   <Icon size={24} aria-hidden />
                 </span>
                 <button className="min-w-0 flex-1 text-start" onClick={() => props.onOpen(wala.id)}>
-                  <span className="block truncate font-semibold" dir="auto">
+                  <span className="block break-words font-semibold" dir="auto">
                     {displayName(wala, lang)}
                   </span>
                   <span className="block text-sm text-ballpoint" dir="ltr">
@@ -982,7 +980,7 @@ function WalayScreen({
                   </span>
                   <span className="block text-sm text-ballpoint" dir="ltr">
                     {wala.rateType === "fixed"
-                      ? `${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)} / mahina`
+                      ? `${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)} ${t(lang, "perMonth")}`
                       : `${formatQty(wala.defaultQtyMilli)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)}`}
                   </span>
                 </span>
@@ -1086,7 +1084,7 @@ function WalaDetail({
       </h2>
       <p className="text-sm text-ballpoint" dir="ltr">
         {wala.rateType === "fixed"
-          ? `${formatRs(rateAt(wala, today), state.hideAmounts)} / mahina`
+          ? `${formatRs(rateAt(wala, today), state.hideAmounts)} ${t(lang, "perMonth")}`
           : `${formatQty(wala.defaultQtyMilli)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rateAt(wala, today), state.hideAmounts)}`}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -1230,7 +1228,11 @@ function WalaDetail({
         <button
           className="mt-3 min-h-12 w-full rounded-xl border-2 border-margin font-bold text-margin"
           onClick={() => {
-            if (rangeFrom > rangeTo || rangeFrom > today) {
+            if (rangeFrom > rangeTo) {
+              showToast(t(lang, "rangeReversed"));
+              return;
+            }
+            if (rangeFrom > today) {
               showToast(t(lang, "futureBlocked"));
               return;
             }
@@ -1420,7 +1422,9 @@ function MahinaScreen({
         >
           <ChevronLeft className="flip-rtl" />
         </button>
-        <h2 className="min-w-0 flex-1 break-words text-center text-lg font-extrabold text-register">{monthLabel(viewMonth, lang)}</h2>
+        <h2 className="min-w-0 flex-1 text-center text-lg font-extrabold text-register [overflow-wrap:normal]">
+          {monthLabel(viewMonth, lang)}
+        </h2>
         <button
           aria-label={t(lang, "nextMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
@@ -1594,7 +1598,6 @@ function SettingsScreen({
           <p className="font-semibold">{pendingConfirm.message}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
-              autoFocus
               className={`min-h-12 flex-1 rounded-md px-4 font-extrabold text-paper ${pendingConfirm.danger ? "bg-margin" : "bg-register"}`}
               onClick={() => {
                 const run = pendingConfirm.run;
@@ -1604,7 +1607,11 @@ function SettingsScreen({
             >
               {t(lang, "confirmAction")}
             </button>
-            <button className="min-h-12 flex-1 rounded-md border border-register px-4 font-bold" onClick={() => setPendingConfirm(null)}>
+            <button
+              autoFocus
+              className="min-h-12 flex-1 rounded-md border border-register px-4 font-bold"
+              onClick={() => setPendingConfirm(null)}
+            >
               {t(lang, "cancel")}
             </button>
           </div>
@@ -1663,26 +1670,26 @@ function SettingsScreen({
           e.target.value = "";
         }}
       />
-      <button
-        className={`${row} text-margin`}
-        onClick={() =>
-          setPendingConfirm({
-            message: t(lang, "confirmDelete"),
-            danger: true,
-            run: () => {
-              setState(
-                mode === "demo" ? { ...buildSeed(today), lang, hideAmounts: state.hideAmounts } : { ...emptyState(lang), onboarded: true }
-              );
-              showToast(mode === "demo" ? t(lang, "saved") : t(lang, "deleted"));
-            }
-          })
-        }
-      >
-        <span className="flex items-center gap-2">
-          <Trash2 size={18} />
-          {t(lang, "deleteAll")}
-        </span>
-      </button>
+      {mode === "real" && (
+        <button
+          className={`${row} text-margin`}
+          onClick={() =>
+            setPendingConfirm({
+              message: t(lang, "confirmDelete"),
+              danger: true,
+              run: () => {
+                setState({ ...emptyState(lang), onboarded: true });
+                showToast(t(lang, "deleted"));
+              }
+            })
+          }
+        >
+          <span className="flex items-center gap-2">
+            <Trash2 size={18} />
+            {t(lang, "deleteAll")}
+          </span>
+        </button>
+      )}
       <p className="rounded-md bg-transparent p-4 text-sm">{t(lang, "privacy")}</p>
       <p className="text-sm text-faint">
         {t(lang, "version")} <span dir="ltr">{__COMMIT__}</span> · Ledger Express · Banao Express
