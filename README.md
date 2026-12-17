@@ -39,3 +39,5 @@ Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer 
 | 17 Dec 2026 | `edf5990` | `863fa7f6` | CSP headers live via multipart _headers |
 | 17 Dec 2026 | `151fafd` | `1ed2f53f` | X1 tokens in @theme, sloplint 128 to 1 |
 | 17 Dec 2026 | `dcc1e99` | `5b24ea29` | Contrast and radio roving |
+| 17 Dec 2026 | `26929d1` to `09a85f9` | `ad719b5c` | Copy, design and code audit fixes |
+| 17 Dec 2026 | `75664db` | `6fa24fae` | Demo reseed guard, pichla index, font preload, Lighthouse perf 94, CLS 0 |
