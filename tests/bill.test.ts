@@ -80,3 +80,21 @@ describe("import validation", () => {
     expect(validateState(bad).ok).toBe(false);
   });
 });
+
+describe("money allocation", () => {
+  it("appliesToMonth, bonus, katauti, pichla baqi", () => {
+    const state = buildSeed("2026-12-20");
+    state.money.push(
+      { id: "b1", walaId: "demo-doodh", date: "2026-12-10", appliesToMonth: "2026-12", kind: "bonus", amountPaisa: 50000 },
+      { id: "d1", walaId: "demo-doodh", date: "2026-12-10", appliesToMonth: "2026-12", kind: "deduction", amountPaisa: 20000 },
+      { id: "a1", walaId: "demo-doodh", date: "2026-12-28", appliesToMonth: "2027-01", kind: "advance", amountPaisa: 300000 }
+    );
+    const dec = computeBill(state, "demo-doodh", "2026-12", "2026-12-20");
+    expect(dec?.bonusPaisa).toBe(50000);
+    expect(dec?.katautiPaisa).toBe(20000);
+    expect(dec?.diyePaisa).toBe(400000); // Jan advance not in Dec diye
+    const jan = computeBill(state, "demo-doodh", "2027-01", "2026-12-20");
+    expect(jan?.diyePaisa).toBe(300000);
+    expect(jan?.pichlaBaqiPaisa).toBe(dec?.baqiPaisa);
+  });
+});
