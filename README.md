@@ -40,4 +40,5 @@ Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer 
 | 17 Dec 2026 | `151fafd` | `1ed2f53f` | X1 tokens in @theme, sloplint 128 to 1 |
 | 17 Dec 2026 | `dcc1e99` | `5b24ea29` | Contrast and radio roving |
 | 17 Dec 2026 | `26929d1` to `09a85f9` | `ad719b5c` | Copy, design and code audit fixes |
+| 17 Dec 2026 | `fff7d64` | `dbbe08f4` | Journey audit fixes, tests 25/25, Lighthouse perf 93, CLS 0 |
 | 17 Dec 2026 | `75664db` | `6fa24fae` | Demo reseed guard, pichla index, font preload, Lighthouse perf 94, CLS 0 |
