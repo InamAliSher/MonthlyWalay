@@ -3,7 +3,7 @@ import { isScheduled } from "./bill";
 import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
 
 let seq = 0;
-export const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq += 1).toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+export const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq += 1).toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
 
 export function emptyState(lang: AppState["lang"] = "roman"): AppState {
   const now = new Date().toISOString();

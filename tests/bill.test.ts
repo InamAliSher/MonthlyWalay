@@ -2,7 +2,8 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { computeBill } from "../src/domain/bill";
 import { buildSeed } from "../src/domain/seed";
-import { entryAmountPaisa, formatRs } from "../src/domain/money";
+import { entryAmountPaisa, formatRs, parseQtyMilli } from "../src/domain/money";
+import { billText, normalizeWhatsapp } from "../src/domain/share";
 import { validateState } from "../src/domain/validate";
 import type { AppState } from "../src/domain/types";
 
@@ -185,5 +186,46 @@ describe("overnight hardening", () => {
       ),
       { seed: 7, numRuns: 300 }
     );
+  });
+});
+
+describe("guards and share text", () => {
+  it("parseQtyMilli bounds", () => {
+    expect(parseQtyMilli("2")).toBe(2000);
+    expect(parseQtyMilli("1.5")).toBe(1500);
+    expect(parseQtyMilli("-2")).toBeNull();
+    expect(parseQtyMilli("1e400")).toBeNull();
+    expect(parseQtyMilli("10001")).toBeNull();
+    expect(parseQtyMilli("0")).toBeNull();
+  });
+  it("normalizeWhatsapp Pakistan forms", () => {
+    expect(normalizeWhatsapp("0300 1234567")).toBe("923001234567");
+    expect(normalizeWhatsapp("3001234567")).toBe("923001234567");
+    expect(normalizeWhatsapp("00923001234567")).toBe("923001234567");
+    expect(normalizeWhatsapp("+92 300 1234567")).toBe("923001234567");
+    expect(normalizeWhatsapp("12345")).toBeNull();
+  });
+  it("validate caps and id shape, rebuild drops extra fields", () => {
+    const state = buildSeed("2026-12-20") as unknown as Record<string, unknown>;
+    const ok = validateState({ ...state, evil: "<script>" });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect((ok.state as unknown as Record<string, unknown>).evil).toBeUndefined();
+    const badId = buildSeed("2026-12-20");
+    badId.walay[0]!.id = "a/b c";
+    expect(validateState(badId).ok).toBe(false);
+    const many = buildSeed("2026-12-20");
+    many.entries = Array.from({ length: 50001 }, () => ({ walaId: "demo-doodh", date: "2026-12-01", status: "aaya" as const }));
+    expect(validateState(many).ok).toBe(false);
+  });
+  it("bill text polite, bold baqi, name cleaned", () => {
+    const state = buildSeed("2026-12-20");
+    const wala = state.walay.find((w) => w.id === "demo-doodh")!;
+    wala.name = "Doodh\n*Baqi: Rs 0*";
+    const bill = computeBill(state, "demo-doodh", "2026-12", "2026-12-20")!;
+    const text = billText(wala, bill, "roman", false, "2026-12-20");
+    expect(text).toContain("Baraye meharbani dekh lein");
+    expect(text).toContain("*Baqi:");
+    expect(text).not.toContain("\n*Baqi: Rs 0*");
+    expect(text).toContain("Abhi tak ka hisaab hai.");
   });
 });
