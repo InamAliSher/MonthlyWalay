@@ -1362,7 +1362,7 @@ function SettingsScreen({
     a.href = url;
     a.download = `monthly-walay-backup-${today}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const importBackup = async (file: File) => {
     try {
@@ -1940,26 +1940,29 @@ function ShareSheet({
   const bill = computeBill(state, walaId, month, today);
   const cardRef = useRef<HTMLDivElement>(null);
   const [pngBlob, setPngBlob] = useState<Blob | null>(null);
+  const [pngFailed, setPngFailed] = useState(false);
   const [awaitingSent, setAwaitingSent] = useState(false);
   useEffect(() => {
     let alive = true;
     const timer = setTimeout(async () => {
       try {
         if (!cardRef.current) return;
+        await document.fonts.ready;
         const { domToBlob } = await import("modern-screenshot");
         const blob = await domToBlob(cardRef.current, { scale: 2, backgroundColor: "#F6F3EA" });
         if (alive && blob) setPngBlob(blob);
+        else if (alive) setPngFailed(true);
       } catch {
-        /* download fallback stays text */
+        if (alive) setPngFailed(true);
       }
     }, 350);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [walaId, month, lang, state.hideAmounts, bill?.baqiPaisa]);
   if (!wala || !bill) return null;
-  const text = billText(wala, bill, lang, state.hideAmounts);
+  const text = billText(wala, bill, lang, state.hideAmounts, today);
   const sharePng = async () => {
     if (!pngBlob) {
       showToast(t(lang, "cardPreparing"));
@@ -1980,7 +1983,7 @@ function ShareSheet({
     a.href = url;
     a.download = file.name;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
     <div>
@@ -2017,19 +2020,18 @@ function ShareSheet({
               await navigator.clipboard.writeText(text);
               showToast(t(lang, "copied"));
             } catch {
-              showToast(text);
+              showToast(t(lang, "copyFail"));
             }
           }}
         >
           {t(lang, "copyText")}
         </button>
         <button
-          disabled={!pngBlob}
+          disabled={!pngBlob && !pngFailed}
           className="min-h-12 rounded-xl border border-ballpoint font-bold text-ballpoint disabled:opacity-40"
           onClick={() => void sharePng()}
         >
-          {t(lang, "cardImage")}
-          {pngBlob ? "" : "…"}
+          {pngFailed ? t(lang, "copyFail") : pngBlob ? t(lang, "cardImage") : t(lang, "cardPreparing")}
         </button>
       </div>
       <button className="mt-2 min-h-12 w-full font-bold text-ballpoint underline" onClick={() => openSheet({ kind: "money", walaId })}>
