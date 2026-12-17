@@ -51,3 +51,4 @@ Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer 
 | 17 Dec 2026 | `51393e5`              | `f54734e5`                         | Strict style-src hash, print summary, unknown-hash view, honest copy, tests 32/32 |
 | 18 Dec 2026 | `81453cc` to `32c5d48` | `07c7aa12` to `fd885cdb`           | Gate2 tools, sloplint rerun, manual-pass 9 fixes, tests 38/38                     |
 | 18 Dec 2026 | `e3b6aaf`              | `03b7765a`                         | Audit fuzz: import future guard, share localization, a11y focus/undo, tests 52/52 |
+| 18 Dec 2026 | `037df2d`              | `113cd3b5`                         | Remainders: form aria, calendar roving, import caps, share grammar, tests 59/59   |
