@@ -701,7 +701,7 @@ function AajScreen(props: {
         </button>
       )}
       {rows.length === 0 && <p className="mt-6 rounded-xl bg-white/60 p-4">{t(lang, "emptyAaj")}</p>}
-      <ul className="mt-4 grid gap-3 md:grid-cols-2">
+      <ul className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
         {rows.map((wala) => {
           const entry = props.entryFor(wala.id, viewDate);
           const scheduled = isScheduled(wala, viewDate);
@@ -820,7 +820,7 @@ function WalayScreen({
         ))}
       </div>
       {active.length === 0 && <p className="mt-6 rounded-xl bg-white/60 p-4">{t(lang, "emptyWalay")}</p>}
-      <ul className="mt-4 grid gap-3 md:grid-cols-2">
+      <ul className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
         {active.map((wala) => {
           const Icon = ICONS[wala.preset];
           return (
@@ -1267,7 +1267,7 @@ function MahinaScreen({
           {totals.khali} {t(lang, "blankWarn")}
         </p>
       )}
-      <ul className="mt-4 grid gap-3 md:grid-cols-2">
+      <ul className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
         {bills.map(
           ({ wala, bill }) =>
             bill && (
