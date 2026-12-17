@@ -2,15 +2,45 @@ import { addMonths, daysBetween, eachDate, isRealDate, monthEnd, monthOf, monthS
 import { entryAmountPaisa } from "./money";
 import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
 
+// Histories are sorted (validate enforces it); binary search keeps a
+// crafted import with long histories from turning every day lookup
+// into a linear scan.
+function lastPointAt<T extends { from: string }>(points: T[], date: string): T | undefined {
+  let lo = 0;
+  let hi = points.length - 1;
+  let found: T | undefined;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid]!.from <= date) {
+      found = points[mid];
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return found;
+}
 export function rateAt(wala: Wala, date: string): number {
-  let rate = wala.rateHistory[0]?.ratePaisa ?? 0;
-  for (const point of wala.rateHistory) if (point.from <= date) rate = point.ratePaisa;
-  return rate;
+  return lastPointAt(wala.rateHistory, date)?.ratePaisa ?? wala.rateHistory[0]?.ratePaisa ?? 0;
 }
 function scheduleAt(wala: Wala, date: string): number[] {
-  let days = wala.schedule;
-  for (const point of wala.scheduleHistory) if (point.from <= date) days = point.days;
-  return days;
+  return lastPointAt(wala.scheduleHistory, date)?.days ?? wala.schedule;
+}
+// Archive gaps: a schedule-history [] segment that follows a
+// non-empty segment is an archived interval, not a cable-style
+// no-routine wala. Precomputed once per wala as [from, to) ranges
+// so monthTotals never rescans the whole history per day.
+export function archiveGapRanges(wala: Wala): [string, string][] {
+  const ranges: [string, string][] = [];
+  let seenNonEmpty = wala.schedule.length > 0 && wala.scheduleHistory.length === 0;
+  let gapFrom: string | null = null;
+  for (const point of wala.scheduleHistory) {
+    if (point.days.length > 0) {
+      seenNonEmpty = true;
+      if (gapFrom) ranges.push([gapFrom, point.from]);
+      gapFrom = null;
+    } else if (seenNonEmpty && !gapFrom) gapFrom = point.from;
+  }
+  if (gapFrom) ranges.push([gapFrom, "9999-12-31"]);
+  return ranges;
 }
 export const isScheduled = (wala: Wala, date: string) =>
   date >= wala.startDate && (!wala.archivedAt || date <= wala.archivedAt) && scheduleAt(wala, date).includes(weekday(date));
@@ -55,6 +85,8 @@ interface BillSegment {
   days: number;
   qtyMilli: number;
   amountPaisa: number;
+  fromDate: string;
+  toDate: string;
 }
 export interface Bill {
   walaId: string;
@@ -79,12 +111,23 @@ export interface Bill {
   fixedPaisa: number;
 }
 
-function monthTotals(wala: Wala, month: string, today: string, monthEntries: DayEntry[], monthMoney: MoneyEntry[]) {
+function monthTotals(
+  wala: Wala,
+  month: string,
+  today: string,
+  monthEntries: DayEntry[],
+  monthMoney: MoneyEntry[],
+  gapRanges: [string, string][],
+  light = false
+) {
   const start = monthStart(month);
   const end = monthEnd(month);
   const rangeEnd = [end, today, wala.archivedAt ?? end].sort()[0] ?? end;
   const rangeStart = wala.startDate > start ? wala.startDate : start;
-  const scheduled = eachDate(rangeStart, rangeEnd).filter((d) => isScheduled(wala, d));
+  // Light mode (pichla walk) needs only kul/katauti/diye: per-unit
+  // charges are every aaya entry in the month, scheduled or not, so
+  // the day-by-day scheduled scan is skipped entirely.
+  const scheduled = light ? [] : eachDate(rangeStart, rangeEnd).filter((d) => isScheduled(wala, d));
   const byDate = new Map<string, DayEntry>();
   for (const e of monthEntries) byDate.set(e.date, e);
   const scheduledSet = new Set(scheduled);
@@ -92,7 +135,7 @@ function monthTotals(wala: Wala, month: string, today: string, monthEntries: Day
   let nagha = 0;
   let pendingDays = 0;
   const khaliDates: string[] = [];
-  const segMap = new Map<number, BillSegment>();
+  const aayaEvents: { date: string; rate: number; qty: number; amount: number }[] = [];
   let charges = 0;
   for (const date of scheduled) {
     const e = byDate.get(date);
@@ -107,11 +150,7 @@ function monthTotals(wala: Wala, month: string, today: string, monthEntries: Day
         const qty = e.qtyMilli ?? wala.defaultQtyMilli;
         const amount = entryAmountPaisa(qty, rate);
         charges += amount;
-        const seg = segMap.get(rate) ?? { ratePaisa: rate, days: 0, qtyMilli: 0, amountPaisa: 0 };
-        seg.days += 1;
-        seg.qtyMilli += qty;
-        seg.amountPaisa += amount;
-        segMap.set(rate, seg);
+        aayaEvents.push({ date, rate, qty, amount });
       }
     }
   }
@@ -133,34 +172,14 @@ function monthTotals(wala: Wala, month: string, today: string, monthEntries: Day
         const qty = e.qtyMilli ?? wala.defaultQtyMilli;
         const amount = entryAmountPaisa(qty, rate);
         charges += amount;
-        const seg = segMap.get(rate) ?? { ratePaisa: rate, days: 0, qtyMilli: 0, amountPaisa: 0 };
-        seg.days += 1;
-        seg.qtyMilli += qty;
-        seg.amountPaisa += amount;
-        segMap.set(rate, seg);
+        aayaEvents.push({ date: e.date, rate, qty, amount });
       }
     }
   }
   let fixed = 0;
   if (wala.rateType === "fixed") {
-    // Archive gap: a schedule-history [] segment that follows a
-    // non-empty segment is an archived interval, not a cable-style
-    // no-routine wala. A month spent entirely in such a gap (after
-    // archive then restore) must not charge fixed rent.
-    const inArchiveGap = (date: string) => {
-      let gap = false;
-      let seenNonEmpty = wala.schedule.length > 0 && wala.scheduleHistory.length === 0;
-      for (const point of wala.scheduleHistory) {
-        if (point.from > date) break;
-        if (point.days.length > 0) {
-          seenNonEmpty = true;
-          gap = false;
-        } else if (seenNonEmpty) gap = true;
-      }
-      return gap;
-    };
-    const monthDays = eachDate(start, end);
-    const wholeMonthArchivedGap = monthDays.every((d) => d < wala.startDate || inArchiveGap(d));
+    const gapCoverFrom = wala.startDate > start ? wala.startDate : start;
+    const wholeMonthArchivedGap = gapRanges.some(([from, to]) => from <= gapCoverFrom && to > end);
     const active = wala.startDate <= end && (!wala.archivedAt || wala.archivedAt >= start) && !wholeMonthArchivedGap;
     if (active && month <= monthOf(today)) {
       // rate in effect when the active month began; a mid-month rate
@@ -184,6 +203,21 @@ function monthTotals(wala: Wala, month: string, today: string, monthEntries: Day
       else payment += m.amountPaisa;
     }
   }
+  // Segments in date order, one per contiguous run of the same
+  // rate: a rate that returns later (220 -> 240 -> 220) is its own
+  // segment, never merged across the middle rate or sorted by price.
+  const segments: BillSegment[] = [];
+  for (const ev of aayaEvents.sort((a, b) => a.date.localeCompare(b.date))) {
+    const last = segments[segments.length - 1];
+    if (last && last.ratePaisa === ev.rate) {
+      last.days += 1;
+      last.qtyMilli += ev.qty;
+      last.amountPaisa += ev.amount;
+      last.toDate = ev.date;
+    } else {
+      segments.push({ ratePaisa: ev.rate, days: 1, qtyMilli: ev.qty, amountPaisa: ev.amount, fromDate: ev.date, toDate: ev.date });
+    }
+  }
   return {
     scheduledDays: scheduled.length,
     aayaDays: aaya,
@@ -192,7 +226,7 @@ function monthTotals(wala: Wala, month: string, today: string, monthEntries: Day
     khaliDates,
     offScheduleDays,
     pendingDays,
-    segments: [...segMap.values()].sort((a, b) => a.ratePaisa - b.ratePaisa),
+    segments,
     chargesPaisa: charges,
     fixedPaisa: fixed,
     bonusPaisa: bonus,
@@ -204,34 +238,53 @@ function monthTotals(wala: Wala, month: string, today: string, monthEntries: Day
   };
 }
 
-export function computeBill(state: AppState, walaId: string, month: string, today: string): Bill | null {
-  const wala = state.walay.find((w) => w.id === walaId);
-  if (!wala) return null;
-  // index this wala's entries/money by month once, so the pichla
-  // walk is O(months + records), not O(months x records)
-  const entriesByMonth = new Map<string, DayEntry[]>();
+interface BillIndex {
+  entries: Map<string, Map<string, DayEntry[]>>;
+  money: Map<string, Map<string, MoneyEntry[]>>;
+}
+// One shared index for every wala: Mahina computing 100 bills must
+// not rescan all entries/money 100 times (crafted-import freeze).
+function indexState(state: AppState): BillIndex {
+  const entries = new Map<string, Map<string, DayEntry[]>>();
   for (const e of state.entries) {
-    if (e.walaId !== wala.id) continue;
+    let byMonth = entries.get(e.walaId);
+    if (!byMonth) entries.set(e.walaId, (byMonth = new Map()));
     const key = monthOf(e.date);
-    const list = entriesByMonth.get(key);
+    const list = byMonth.get(key);
     if (list) list.push(e);
-    else entriesByMonth.set(key, [e]);
+    else byMonth.set(key, [e]);
   }
-  const moneyByMonth = new Map<string, MoneyEntry[]>();
+  const money = new Map<string, Map<string, MoneyEntry[]>>();
   for (const m of state.money) {
-    if (m.walaId !== wala.id) continue;
-    const list = moneyByMonth.get(m.appliesToMonth);
+    let byMonth = money.get(m.walaId);
+    if (!byMonth) money.set(m.walaId, (byMonth = new Map()));
+    const list = byMonth.get(m.appliesToMonth);
     if (list) list.push(m);
-    else moneyByMonth.set(m.appliesToMonth, [m]);
+    else byMonth.set(m.appliesToMonth, [m]);
   }
-  const totalsFor = (m: string) => monthTotals(wala, m, today, entriesByMonth.get(m) ?? [], moneyByMonth.get(m) ?? []);
+  return { entries, money };
+}
+
+function billFor(state: AppState, wala: Wala, month: string, today: string, index: BillIndex): Bill {
+  const entriesByMonth = index.entries.get(wala.id) ?? new Map<string, DayEntry[]>();
+  const moneyByMonth = index.money.get(wala.id) ?? new Map<string, MoneyEntry[]>();
+  const gapRanges = archiveGapRanges(wala);
+  const totalsFor = (m: string, light = false) =>
+    monthTotals(wala, m, today, entriesByMonth.get(m) ?? [], moneyByMonth.get(m) ?? [], gapRanges, light);
   const cur = totalsFor(month);
   // pichla baqi: cumulative earlier months, computed never typed.
   // Guard caps the walk at 600 months (50 years) so a corrupt or
   // ancient startDate can never hang the bill; real walay start
   // within the event era, far inside the cap.
   let pichla = 0;
-  const firstCandidates = [monthOf(wala.startDate), ...moneyByMonth.keys()].sort();
+  // Fixed walay charge every active month, so their walk starts at
+  // startDate. Per-unit months with no entries and no money
+  // contribute zero, so their walk starts at the first recorded
+  // month instead of an ancient crafted startDate.
+  const firstCandidates =
+    wala.rateType === "perUnit"
+      ? [...entriesByMonth.keys(), ...moneyByMonth.keys()].sort()
+      : [monthOf(wala.startDate), ...moneyByMonth.keys()].sort();
   let cursor = firstCandidates[0] ?? month;
   const earliest = addMonths(month, -600);
   if (cursor < earliest) {
@@ -248,15 +301,27 @@ export function computeBill(state: AppState, walaId: string, month: string, toda
     cursor = earliest;
   }
   while (cursor < month) {
-    const t = totalsFor(cursor);
+    const t = totalsFor(cursor, true);
     pichla += t.kulPaisa - t.katautiPaisa - t.diyePaisa;
     cursor = addMonths(cursor, 1);
   }
   return {
-    walaId,
+    walaId: wala.id,
     month,
     ...cur,
     pichlaBaqiPaisa: pichla,
     baqiPaisa: pichla + cur.kulPaisa - cur.katautiPaisa - cur.diyePaisa
   };
+}
+
+export function computeBill(state: AppState, walaId: string, month: string, today: string): Bill | null {
+  const wala = state.walay.find((w) => w.id === walaId);
+  if (!wala) return null;
+  return billFor(state, wala, month, today, indexState(state));
+}
+
+/** Every wala's bill for one month, sharing a single record index. */
+export function computeBills(state: AppState, month: string, today: string): Map<string, Bill> {
+  const index = indexState(state);
+  return new Map(state.walay.map((wala) => [wala.id, billFor(state, wala, month, today, index)]));
 }

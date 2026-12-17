@@ -63,6 +63,8 @@ const STR = {
     futureBlocked: "Aanay wala din abhi nahi likh sakte.",
     offSchedule: "Aaj routine ka din nahi, phir bhi likh sakte hain.",
     blankWarn: "din khali hain, woh charge nahi huay.",
+    blankWarnOne: "din khali hai, woh charge nahi hua.",
+    dayOne: "din",
     fixBlanks: "Khali din routine se bhar dein",
     rangeNagha: "Naghay ki tareekhein",
     from: "Se",
@@ -169,7 +171,8 @@ const STR = {
     archivedEditNote: "Yeh wala archive shuda hai. Wapas lana hai to Walay list se Wapas layein karein.",
     rateFutureBlocked: "Rate aanay wali tareekh se nahi lag sakta. Aaj ya pehle ki tareekh chunein.",
     rateBeforeStart: "Rate wala ke shuru honay se pehle ki tareekh se nahi lag sakta.",
-    rangeMissingDate: "Dono tareekhein likhein, Se bhi aur Tak bhi."
+    rangeMissingDate: "Dono tareekhein likhein, Se bhi aur Tak bhi.",
+    backupTooBig: "Backup bohat bara hai, dobara import nahi hoga. Kuch purana hisaab kam karein."
   },
   ur: {
     tagline: "مہینے کا حساب، صرف تبدیلی لکھیں۔",
@@ -233,6 +236,8 @@ const STR = {
     futureBlocked: "آنے والے دن کو آیا نہیں لکھ سکتے۔",
     offSchedule: "آج روٹین کا دن نہیں، پھر بھی لکھ سکتے ہیں۔",
     blankWarn: "دن خالی ہیں، وہ چارج نہیں ہوئے۔",
+    blankWarnOne: "دن خالی ہے، وہ چارج نہیں ہوا۔",
+    dayOne: "دن",
     fixBlanks: "خالی دن روٹین سے بھر دیں",
     rangeNagha: "ناغے کی تاریخیں",
     from: "سے",
@@ -338,7 +343,8 @@ const STR = {
     archivedEditNote: "یہ والا آرکائیو شدہ ہے۔ واپس لانا ہے تو والوں کی فہرست سے واپس لائیں کریں۔",
     rateFutureBlocked: "ریٹ آنے والی تاریخ سے نہیں لگ سکتا۔ آج یا پہلے کی تاریخ چنیں۔",
     rateBeforeStart: "ریٹ والے کے شروع ہونے سے پہلے کی تاریخ سے نہیں لگ سکتا۔",
-    rangeMissingDate: "دونوں تاریخیں لکھیں، سے بھی اور تک بھی۔"
+    rangeMissingDate: "دونوں تاریخیں لکھیں، سے بھی اور تک بھی۔",
+    backupTooBig: "بیک اپ بہت بڑا ہے، دوبارہ امپورٹ نہیں ہوگا۔ کچھ پرانا حساب کم کریں۔"
   },
   en: {
     tagline: "Only record what changed.",
@@ -402,6 +408,8 @@ const STR = {
     futureBlocked: "A future day can't be marked yet.",
     offSchedule: "Not a routine day, you can still record it.",
     blankWarn: "days are blank, they were not charged.",
+    blankWarnOne: "day is blank, it was not charged.",
+    dayOne: "day",
     fixBlanks: "Fill blank days from routine",
     rangeNagha: "Missed range",
     from: "From",
@@ -508,7 +516,8 @@ const STR = {
     archivedEditNote: "This wala is archived. To bring it back, use Restore in the Walay list.",
     rateFutureBlocked: "A rate can't start on a future date. Choose today or an earlier date.",
     rateBeforeStart: "A rate can't start before this wala started.",
-    rangeMissingDate: "Write both dates, From and To."
+    rangeMissingDate: "Write both dates, From and To.",
+    backupTooBig: "This backup is too large to import again. Trim some old hisaab."
   }
 } as const;
 export type StrKey = keyof (typeof STR)["roman"];
