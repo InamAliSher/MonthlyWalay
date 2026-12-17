@@ -42,3 +42,4 @@ Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer 
 | 17 Dec 2026 | `26929d1` to `09a85f9` | `ad719b5c` | Copy, design and code audit fixes |
 | 17 Dec 2026 | `fff7d64` | `dbbe08f4` | Journey audit fixes, tests 25/25, Lighthouse perf 93, CLS 0 |
 | 17 Dec 2026 | `75664db` | `6fa24fae` | Demo reseed guard, pichla index, font preload, Lighthouse perf 94, CLS 0 |
+| 17 Dec 2026 | `31c1059` | `ed05f9b4` | Overnight manual/Gate2 audit fixes, tests 29/29 |
