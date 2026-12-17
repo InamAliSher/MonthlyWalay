@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { computeBill } from "../src/domain/bill";
-import { buildSeed } from "../src/domain/seed";
+import { buildSeed, reseedIfStaleDemo } from "../src/domain/seed";
 import { entryAmountPaisa, formatRs, parseQtyMilli } from "../src/domain/money";
 import { billText, normalizeWhatsapp } from "../src/domain/share";
 import { validateState } from "../src/domain/validate";
@@ -227,5 +227,66 @@ describe("guards and share text", () => {
     expect(text).toContain("*Baqi:");
     expect(text).not.toContain("\n*Baqi: Rs 0*");
     expect(text).toContain("Abhi tak ka hisaab hai.");
+  });
+});
+
+describe("demo aging and pichla guard", () => {
+  it("reseeds stale untouched demo, keeps edited or fresh demo", () => {
+    const stale = buildSeed("2026-12-20");
+    stale.lang = "ur";
+    const fresh = reseedIfStaleDemo(stale, "2027-03-15");
+    expect(fresh.seedStamp).toBe("2027-03-15");
+    expect(fresh.lang).toBe("ur");
+    expect(fresh.entries.some((e) => e.date.startsWith("2027-03"))).toBe(true);
+    const edited = buildSeed("2026-12-20");
+    edited.updatedAt = "2026-12-21T00:00:00.000Z";
+    expect(reseedIfStaleDemo(edited, "2027-03-15")).toBe(edited);
+    const recent = buildSeed("2026-12-20");
+    expect(reseedIfStaleDemo(recent, "2027-01-10")).toBe(recent);
+  });
+  it("ancient startDate pichla walk is capped, never hangs", () => {
+    const state = buildSeed("2026-12-20");
+    const cable = state.walay.find((w) => w.id === "demo-cable")!;
+    cable.startDate = "1900-01-01";
+    cable.rateHistory = [{ from: "1900-01-01", ratePaisa: 10000 }];
+    state.money = state.money.filter((m) => m.walaId !== "demo-cable");
+    const bill = computeBill(state, "demo-cable", "2026-12", "2026-12-20")!;
+    expect(bill.pichlaBaqiPaisa).toBe(600 * 10000);
+  });
+  it("multi-month generated pichla equals sum of earlier month nets", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 0, max: 500000 }), { minLength: 3, maxLength: 3 }),
+        (payments) => {
+          const state = buildSeed("2026-12-20");
+          state.money = state.money.filter((m) => m.walaId !== "demo-cable");
+          const months = ["2026-10", "2026-11", "2026-12"];
+          payments.forEach((amount, i) => {
+            if (amount > 0)
+              state.money.push({
+                id: `pay-${i}`,
+                walaId: "demo-cable",
+                date: `${months[i]}-05`,
+                appliesToMonth: months[i]!,
+                kind: "payment",
+                amountPaisa: amount
+              });
+          });
+          const dec = computeBill(state, "demo-cable", "2026-12", "2026-12-20")!;
+          const oct = computeBill(state, "demo-cable", "2026-10", "2026-12-20")!;
+          const nov = computeBill(state, "demo-cable", "2026-11", "2026-12-20")!;
+          // seed cable starts Nov 2026, so Oct net is only its payment
+          return dec.pichlaBaqiPaisa === oct.kulPaisa - oct.katautiPaisa - oct.diyePaisa + (nov.kulPaisa - nov.katautiPaisa - nov.diyePaisa);
+        }
+      ),
+      { seed: 11, numRuns: 200 }
+    );
+  });
+  it("segment amounts always sum to per-unit charges", () => {
+    const state = buildSeed("2026-12-31");
+    for (const wala of state.walay.filter((w) => w.rateType === "perUnit")) {
+      const bill = computeBill(state, wala.id, "2026-12", "2027-01-01")!;
+      expect(bill.segments.reduce((sum, s) => sum + s.amountPaisa, 0)).toBe(bill.chargesPaisa);
+    }
   });
 });
