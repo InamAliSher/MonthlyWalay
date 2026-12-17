@@ -971,7 +971,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
         <h3 className="font-extrabold text-[#1E4634]">
           <span dir="auto">{wala.name}</span> · {monthLabel(bill.month, lang)}
         </h3>
-        <span className="urdu text-2xl text-[#A93A2A]" lang="ur" aria-hidden>
+        <span className="urdu seal text-2xl text-[#A93A2A]" lang="ur" aria-hidden>
           م
         </span>
       </div>
