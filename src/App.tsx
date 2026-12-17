@@ -294,7 +294,7 @@ export default function App() {
             <div
               role="radiogroup"
               aria-label={t(lang, "language")}
-              className="flex overflow-hidden rounded-full border border-[#1E4634] bg-white/60"
+              className="flex max-w-full flex-wrap overflow-hidden rounded-3xl border border-[#1E4634] bg-white/60"
             >
               {(["ur", "roman", "en"] as Lang[]).map((l) => (
                 <button
@@ -669,7 +669,7 @@ function AajScreen(props: {
         >
           <ChevronLeft className="flip-rtl" />
         </button>
-        <h2 className="text-center text-lg font-extrabold text-[#1E4634]">
+        <h2 className="min-w-0 flex-1 break-words text-center text-lg font-extrabold text-[#1E4634]">
           {viewDate === props.today ? `${t(lang, "today")} · ` : ""}
           {dateLabel(viewDate, lang)}
         </h2>
@@ -730,7 +730,7 @@ function AajScreen(props: {
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {wala.rateType === "perUnit" && (
-                  <span className="flex items-center gap-1" dir="ltr">
+                  <span className="flex flex-wrap items-center gap-1" dir="ltr">
                     <button
                       aria-label="Quantity kam"
                       className="min-h-12 min-w-12 rounded-full border border-[#24507A] font-bold"
@@ -756,7 +756,7 @@ function AajScreen(props: {
                   disabled={viewDate > props.today}
                   title={viewDate > props.today ? t(lang, "futureBlocked") : undefined}
                   onClick={() => props.confirmDay(wala, viewDate)}
-                  className="min-h-12 flex-1 whitespace-nowrap rounded-xl bg-[#1E4634] px-2 text-sm font-bold text-[#F6F3EA] disabled:opacity-40"
+                  className="min-h-12 flex-1 rounded-xl bg-[#1E4634] px-2 text-sm font-bold text-[#F6F3EA] disabled:opacity-40"
                 >
                   {lang === "roman" ? CAME_VERB[wala.preset] : `${t(lang, "aaya")} ✓`}
                 </button>
@@ -1226,7 +1226,7 @@ function MahinaScreen({
         >
           <ChevronLeft className="flip-rtl" />
         </button>
-        <h2 className="text-lg font-extrabold text-[#1E4634]">{monthLabel(viewMonth, lang)}</h2>
+        <h2 className="min-w-0 flex-1 break-words text-center text-lg font-extrabold text-[#1E4634]">{monthLabel(viewMonth, lang)}</h2>
         <button
           aria-label="Next month"
           className="flex min-h-12 min-w-12 items-center justify-center rounded-full border border-[#1E4634]/40"
@@ -1355,7 +1355,7 @@ function SettingsScreen({
       <h2 className="text-lg font-extrabold text-[#1E4634]">{t(lang, "settings")}</h2>
       <div className={row}>
         <span>{t(lang, "language")}</span>
-        <span className="flex overflow-hidden rounded-full border border-[#1E4634]">
+        <span className="flex max-w-full flex-wrap overflow-hidden rounded-3xl border border-[#1E4634]">
           {(["ur", "roman", "en"] as Lang[]).map((l) => (
             <button
               key={l}

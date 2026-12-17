@@ -28,5 +28,5 @@ Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer 
 
 | Date (PKT) | Commit | Link                            | Note                  |
 | ---------- | ------ | ------------------------------- | --------------------- |
-| 17 Dec 2026 | bc6f751 | https://monthly-walay.pages.dev | Gate 1 live, deployment 42610660 |
-| 17 Dec 2026 | 10b4bbb | https://monthly-walay.pages.dev | Install prompt, deployment f7a1a3f9 |
+| 17 Dec 2026 | 71ae8dd | https://monthly-walay.pages.dev | Gate 1 live, deployment 42610660 |
+| 17 Dec 2026 | 6e01250 | https://monthly-walay.pages.dev | Gate 1 full MUST, deployment dc0f1cac |
