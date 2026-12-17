@@ -276,7 +276,7 @@ export default function App() {
 
   return (
     <div className="safha min-h-dvh">
-      <div className="mx-auto max-w-[480px] px-4 pb-28 pt-[max(1rem,env(safe-area-inset-top))]">
+      <div className="mx-auto max-w-[480px] px-4 md:max-w-[760px] pb-28 pt-[max(1rem,env(safe-area-inset-top))]">
         <header className="margin-line ps-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -427,7 +427,7 @@ export default function App() {
         aria-label="Tabs"
         className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-[#1E4634]/30 bg-[#F6F3EA]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
       >
-        <div className="relative mx-auto grid max-w-[480px] grid-cols-4">
+        <div className="relative mx-auto grid max-w-[480px] grid-cols-4 md:max-w-[760px]">
           {(
             [
               ["aaj", t(lang, "aaj"), Home],
@@ -701,7 +701,7 @@ function AajScreen(props: {
         </button>
       )}
       {rows.length === 0 && <p className="mt-6 rounded-xl bg-white/60 p-4">{t(lang, "emptyAaj")}</p>}
-      <ul className="mt-4 space-y-3">
+      <ul className="mt-4 grid gap-3 md:grid-cols-2">
         {rows.map((wala) => {
           const entry = props.entryFor(wala.id, viewDate);
           const scheduled = isScheduled(wala, viewDate);
@@ -820,7 +820,7 @@ function WalayScreen({
         ))}
       </div>
       {active.length === 0 && <p className="mt-6 rounded-xl bg-white/60 p-4">{t(lang, "emptyWalay")}</p>}
-      <ul className="mt-4 space-y-3">
+      <ul className="mt-4 grid gap-3 md:grid-cols-2">
         {active.map((wala) => {
           const Icon = ICONS[wala.preset];
           return (
@@ -1267,7 +1267,7 @@ function MahinaScreen({
           {totals.khali} {t(lang, "blankWarn")}
         </p>
       )}
-      <ul className="mt-4 space-y-3">
+      <ul className="mt-4 grid gap-3 md:grid-cols-2">
         {bills.map(
           ({ wala, bill }) =>
             bill && (
