@@ -43,7 +43,7 @@ export function addMonths(month: string, n: number): string {
   const m = Number(month.slice(5, 7)) - 1 + n;
   const yy = y + Math.floor(m / 12);
   const mm = ((m % 12) + 12) % 12;
-  return `${yy}-${pad(mm + 1)}`;
+  return `${String(yy).padStart(4, "0")}-${pad(mm + 1)}`;
 }
 export function eachDate(from: string, to: string): string[] {
   if (from > to) return [];

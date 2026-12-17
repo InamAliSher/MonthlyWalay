@@ -121,6 +121,24 @@ const STR = {
     corruptNote: "Purana data kharab mila, copy mehfooz kar li hai.",
     readOnly: "sirf parhne ke liye",
     unit: "Unit",
+    hideAmountsWarn: "Raqam chhupi hui hai, hisaab bhi chhupi raqam ke saath jayega.",
+    errorName: "Naam likhein.",
+    errorQty: "Miqdar sahi likhein.",
+    errorWhatsapp: "WhatsApp number sahi likhein (03xx wala).",
+    errorMonth: "Mahina sahi chunein.",
+    cardFail: "Card nahi bana. Text copy kar ke bhej dein.",
+    sentToast: "Bhej diya ✓ likh liya hai.",
+    archivedToast: "Archive ho gaya, Wapas layein se mil jayega.",
+    restoredToast: "Wapas aa gaya.",
+    deletedEntryToast: "Entry hata di.",
+    emptyAajFixed: "Sirf mahinay walay hain, aaj kuch confirm nahi karna.",
+    walaNotFound: "Yeh wala nahi mila. Shayad purana link hai.",
+    demoStale: "Demo purana hai.",
+    sabLikhLiya: "Sab likh liya hai.",
+    exportDone: "Backup download ho gaya.",
+    entryHata: "Entry hata dein (khali kar dein)",
+    importSummary: "walay, entries, paisay records. Maujooda hisaab badal jayega.",
+    perMonth: "/ mahina",
     offlineShort: "Offline"
   },
   ur: {
@@ -243,6 +261,24 @@ const STR = {
     corruptNote: "پرانا ڈیٹا خراب ملا، کاپی محفوظ کر لی ہے۔",
     readOnly: "صرف پڑھنے کے لیے",
     unit: "یونٹ",
+    hideAmountsWarn: "رقم چھپی ہوئی ہے، حساب بھی چھپی رقم کے ساتھ جائے گا۔",
+    errorName: "نام لکھیں۔",
+    errorQty: "مقدار صحیح لکھیں۔",
+    errorWhatsapp: "واٹس ایپ نمبر صحیح لکھیں۔",
+    errorMonth: "مہینہ صحیح چنیں۔",
+    cardFail: "کارڈ نہیں بنا۔ متن کاپی کر کے بھیج دیں۔",
+    sentToast: "بھیج دیا ✓ لکھ لیا ہے۔",
+    archivedToast: "محفوظ خانے میں چلا گیا، واپس لائیں سے مل جائے گا۔",
+    restoredToast: "واپس آ گیا۔",
+    deletedEntryToast: "اندراج ہٹا دیا۔",
+    emptyAajFixed: "صرف مہینے والے ہیں، آج کچھ تصدیق نہیں کرنا۔",
+    walaNotFound: "یہ والا نہیں ملا۔ شاید پرانا لنک ہے۔",
+    demoStale: "ڈیمو پرانا ہے۔",
+    sabLikhLiya: "سب لکھ لیا ہے۔",
+    exportDone: "بیک اپ ڈاؤن لوڈ ہو گیا۔",
+    entryHata: "اندراج ہٹا دیں (خالی کر دیں)",
+    importSummary: "والے، اندراج، پیسوں کے ریکارڈ۔ موجودہ حساب بدل جائے گا۔",
+    perMonth: "/ مہینہ",
     offlineShort: "آف لائن"
   },
   en: {
@@ -365,6 +401,24 @@ const STR = {
     corruptNote: "Old data was damaged; a copy has been kept safe.",
     readOnly: "read-only",
     unit: "Unit",
+    hideAmountsWarn: "Amounts are hidden, the bill will be sent with amounts hidden.",
+    errorName: "Write a name.",
+    errorQty: "Write a valid quantity.",
+    errorWhatsapp: "Write a valid WhatsApp number.",
+    errorMonth: "Choose a valid month.",
+    cardFail: "Card could not be made. Copy the text and send that.",
+    sentToast: "Marked as sent ✓.",
+    archivedToast: "Archived. Restore brings it back.",
+    restoredToast: "Restored.",
+    deletedEntryToast: "Entry removed.",
+    emptyAajFixed: "Only monthly walay here, nothing to confirm today.",
+    walaNotFound: "This wala was not found. The link may be old.",
+    demoStale: "This demo is old.",
+    sabLikhLiya: "Everything is written.",
+    exportDone: "Backup downloaded.",
+    entryHata: "Remove entry (make it khali)",
+    importSummary: "walay, entries, money records. Current hisaab will be replaced.",
+    perMonth: "/ month",
     offlineShort: "Offline"
   }
 } as const;
@@ -403,15 +457,37 @@ export const PRESET_NAMES: Record<Lang, Record<Preset, string>> = {
     other: "Other"
   }
 };
-export const CAME_VERB: Record<Preset, string> = {
-  doodh: "Aa gaya",
-  paani: "Aa gaya",
-  akhbar: "Aa gaya",
-  kaam: "Aa gayi hain",
-  roti: "Aa gayi",
-  cable: "Aa gaya",
-  van: "Aa gayi",
-  other: "Aa gaya"
+export const CAME_VERB: Record<Lang, Record<Preset, string>> = {
+  roman: {
+    doodh: "Aa gaya",
+    paani: "Aa gaya",
+    akhbar: "Aa gaya",
+    kaam: "Aa gayi hain",
+    roti: "Aa gayi",
+    cable: "Aa gaya",
+    van: "Aa gayi",
+    other: "Aa gaya"
+  },
+  ur: {
+    doodh: "آیا",
+    paani: "آیا",
+    akhbar: "آیا",
+    kaam: "آ گئی ہیں",
+    roti: "آ گئی",
+    cable: "آیا",
+    van: "آ گئی",
+    other: "آیا"
+  },
+  en: {
+    doodh: "Came",
+    paani: "Came",
+    akhbar: "Came",
+    kaam: "Came",
+    roti: "Came",
+    cable: "Came",
+    van: "Came",
+    other: "Came"
+  }
 };
 
 const UNIT_LABELS: Record<string, Record<Lang, string>> = {

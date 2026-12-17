@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { computeBill } from "../src/domain/bill";
 import { buildSeed, reseedIfStaleDemo } from "../src/domain/seed";
-import { entryAmountPaisa, formatRs, parseQtyMilli } from "../src/domain/money";
+import { entryAmountPaisa, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "../src/domain/money";
 import { billText, normalizeWhatsapp } from "../src/domain/share";
 import { validateState } from "../src/domain/validate";
 import type { AppState } from "../src/domain/types";
@@ -40,9 +40,9 @@ describe("seed bill", () => {
       const bill = computeBill(state, wala.id, "2026-12", today);
       expect(bill).not.toBeNull();
       if (wala.preset !== "cable") {
-        expect(
-          (bill?.aayaDays ?? 0) + (bill?.naghaDays ?? 0) + (bill?.khaliDays ?? 0) + (bill?.pendingDays ?? 0)
-        ).toBe((bill?.scheduledDays ?? 0) + (bill?.offScheduleDays ?? 0));
+        expect((bill?.aayaDays ?? 0) + (bill?.naghaDays ?? 0) + (bill?.khaliDays ?? 0) + (bill?.pendingDays ?? 0)).toBe(
+          (bill?.scheduledDays ?? 0) + (bill?.offScheduleDays ?? 0)
+        );
       }
       expect(bill?.baqiPaisa).toBe(
         (bill?.pichlaBaqiPaisa ?? 0) + (bill?.kulPaisa ?? 0) - (bill?.katautiPaisa ?? 0) - (bill?.diyePaisa ?? 0)
@@ -239,10 +239,14 @@ describe("demo aging and pichla guard", () => {
     expect(fresh.lang).toBe("ur");
     expect(fresh.entries.some((e) => e.date.startsWith("2027-03"))).toBe(true);
     const edited = buildSeed("2026-12-20");
-    edited.updatedAt = "2026-12-21T00:00:00.000Z";
+    edited.entries = edited.entries.slice(1);
     expect(reseedIfStaleDemo(edited, "2027-03-15")).toBe(edited);
+    const langOnly = buildSeed("2026-12-20");
+    langOnly.lang = "en";
+    langOnly.updatedAt = "2026-12-21T00:00:00.000Z";
+    expect(reseedIfStaleDemo(langOnly, "2026-12-24").seedStamp).toBe("2026-12-24");
     const recent = buildSeed("2026-12-20");
-    expect(reseedIfStaleDemo(recent, "2027-01-10")).toBe(recent);
+    expect(reseedIfStaleDemo(recent, "2026-12-22")).toBe(recent);
   });
   it("ancient startDate pichla walk is capped, never hangs", () => {
     const state = buildSeed("2026-12-20");
@@ -255,30 +259,27 @@ describe("demo aging and pichla guard", () => {
   });
   it("multi-month generated pichla equals sum of earlier month nets", () => {
     fc.assert(
-      fc.property(
-        fc.array(fc.integer({ min: 0, max: 500000 }), { minLength: 3, maxLength: 3 }),
-        (payments) => {
-          const state = buildSeed("2026-12-20");
-          state.money = state.money.filter((m) => m.walaId !== "demo-cable");
-          const months = ["2026-10", "2026-11", "2026-12"];
-          payments.forEach((amount, i) => {
-            if (amount > 0)
-              state.money.push({
-                id: `pay-${i}`,
-                walaId: "demo-cable",
-                date: `${months[i]}-05`,
-                appliesToMonth: months[i]!,
-                kind: "payment",
-                amountPaisa: amount
-              });
-          });
-          const dec = computeBill(state, "demo-cable", "2026-12", "2026-12-20")!;
-          const oct = computeBill(state, "demo-cable", "2026-10", "2026-12-20")!;
-          const nov = computeBill(state, "demo-cable", "2026-11", "2026-12-20")!;
-          // seed cable starts Nov 2026, so Oct net is only its payment
-          return dec.pichlaBaqiPaisa === oct.kulPaisa - oct.katautiPaisa - oct.diyePaisa + (nov.kulPaisa - nov.katautiPaisa - nov.diyePaisa);
-        }
-      ),
+      fc.property(fc.array(fc.integer({ min: 0, max: 500000 }), { minLength: 3, maxLength: 3 }), (payments) => {
+        const state = buildSeed("2026-12-20");
+        state.money = state.money.filter((m) => m.walaId !== "demo-cable");
+        const months = ["2026-10", "2026-11", "2026-12"];
+        payments.forEach((amount, i) => {
+          if (amount > 0)
+            state.money.push({
+              id: `pay-${i}`,
+              walaId: "demo-cable",
+              date: `${months[i]}-05`,
+              appliesToMonth: months[i]!,
+              kind: "payment",
+              amountPaisa: amount
+            });
+        });
+        const dec = computeBill(state, "demo-cable", "2026-12", "2026-12-20")!;
+        const oct = computeBill(state, "demo-cable", "2026-10", "2026-12-20")!;
+        const nov = computeBill(state, "demo-cable", "2026-11", "2026-12-20")!;
+        // seed cable starts Nov 2026, so Oct net is only its payment
+        return dec.pichlaBaqiPaisa === oct.kulPaisa - oct.katautiPaisa - oct.diyePaisa + (nov.kulPaisa - nov.katautiPaisa - nov.diyePaisa);
+      }),
       { seed: 11, numRuns: 200 }
     );
   });
@@ -287,6 +288,35 @@ describe("demo aging and pichla guard", () => {
     for (const wala of state.walay.filter((w) => w.rateType === "perUnit")) {
       const bill = computeBill(state, wala.id, "2026-12", "2027-01-01")!;
       expect(bill.segments.reduce((sum, s) => sum + s.amountPaisa, 0)).toBe(bill.chargesPaisa);
+    }
+  });
+});
+
+describe("money parsing and continuity", () => {
+  it("parseRs/rate bounds and lakh grouping", () => {
+    expect(parseRsToPaisa("0")).toBeNull();
+    expect(parseRateToPaisa("0")).toBe(0);
+    expect(parseRsToPaisa("1000000")).toBe(100_000_000);
+    expect(parseRsToPaisa("1000001")).toBeNull();
+    expect(parseRsToPaisa(".5")).toBeNull();
+    expect(formatRs(10_000_000)).toBe("Rs 1,00,000");
+    expect(formatRs(-1050)).toBe("-Rs 10.50");
+  });
+  it("entry amount matches BigInt round-half-up oracle", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 10_000_000 }), fc.integer({ min: 0, max: 100_000_000 }), (qty, rate) => {
+        const oracle = Number((BigInt(qty) * BigInt(rate) + 500n) / 1000n);
+        return entryAmountPaisa(qty, rate) === oracle;
+      }),
+      { seed: 3, numRuns: 500 }
+    );
+  });
+  it("baqi continuity: baqi(M) equals pichla(M+1) for seed walay", () => {
+    const state = buildSeed("2026-12-20");
+    for (const wala of state.walay) {
+      const dec = computeBill(state, wala.id, "2026-12", "2027-01-20")!;
+      const jan = computeBill(state, wala.id, "2027-01", "2027-01-20")!;
+      expect(jan.pichlaBaqiPaisa).toBe(dec.baqiPaisa);
     }
   });
 });

@@ -183,17 +183,32 @@ export function buildSeed(today: string): AppState {
 }
 
 /**
- * Demo aging guard: a seeded demo opened long after its seedStamp
- * shows a dead month (every day khali, baqi frozen). Reseed only
- * when the demo is untouched since seeding (updatedAt still equals
- * createdAt) and its seed month is older than last month, so a
- * demo the user has actually played with is never destroyed.
- * Language and hide-amounts preferences carry over.
+ * Demo aging guard: a seeded demo opened days later shows a dead
+ * month (every day khali, baqi frozen). Reseed only when the demo
+ * is fingerprint-pristine against a fresh seed for its seedStamp
+ * (language/hide-amounts toggles do not count as edits), so a demo
+ * the user has actually played with is never destroyed. Edited but
+ * stale demos keep their data and get a stale banner instead.
  */
+function seedFingerprint(state: AppState): string {
+  return JSON.stringify({
+    walay: state.walay,
+    entries: [...state.entries].sort((a, b) => `${a.walaId}|${a.date}`.localeCompare(`${b.walaId}|${b.date}`)),
+    money: state.money.map(({ id: _id, ...m }) => m).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  });
+}
+export function isStaleDemo(state: AppState, today: string): boolean {
+  if (!state.demoMode || !state.seedStamp || state.seedStamp >= today) return false;
+  const ageDays = (Date.parse(today) - Date.parse(state.seedStamp)) / 86_400_000;
+  return monthOf(state.seedStamp) !== monthOf(today) || ageDays >= 3;
+}
 export function reseedIfStaleDemo(state: AppState, today: string): AppState {
-  if (!state.demoMode || !state.seedStamp) return state;
-  if (state.updatedAt !== state.createdAt) return state;
-  if (monthOf(state.seedStamp) >= addMonths(monthOf(today), -1)) return state;
-  const fresh = buildSeed(today);
-  return { ...fresh, lang: state.lang, hideAmounts: state.hideAmounts };
+  if (!isStaleDemo(state, today) || !state.seedStamp) return state;
+  if (seedFingerprint(state) !== seedFingerprint(buildSeed(state.seedStamp))) return state;
+  return {
+    ...buildSeed(today),
+    lang: state.lang,
+    hideAmounts: state.hideAmounts,
+    ...(state.householdName ? { householdName: state.householdName } : {})
+  };
 }
