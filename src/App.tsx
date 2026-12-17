@@ -749,7 +749,14 @@ function WalayScreen({
                 <button
                   className="min-h-11 font-bold text-[#1E4634] underline"
                   onClick={() =>
-                    update((s) => ({ ...s, walay: s.walay.map((w) => { if (w.id !== wala.id) return w; const { archivedAt: _drop, ...rest } = w; return rest; }) }))
+                    update((s) => ({
+                      ...s,
+                      walay: s.walay.map((w) => {
+                        if (w.id !== wala.id) return w;
+                        const { archivedAt: _drop, ...rest } = w;
+                        return rest;
+                      })
+                    }))
                   }
                 >
                   {t(lang, "restore")}
@@ -1371,6 +1378,8 @@ function EditWalaForm({
   const wala = state.walay.find((w) => w.id === walaId);
   const [name, setName] = useState(wala?.name ?? "");
   const [qty, setQty] = useState(String((wala?.defaultQtyMilli ?? 1000) / 1000));
+  const [whatsapp, setWhatsapp] = useState(wala?.whatsapp ?? "");
+  const [days, setDays] = useState<number[]>(wala?.schedule ?? []);
   if (!wala) return null;
   return (
     <form
@@ -1380,7 +1389,18 @@ function EditWalaForm({
         if (!name.trim() || !(qtyMilli > 0)) return;
         update((s) => ({
           ...s,
-          walay: s.walay.map((w) => (w.id === walaId ? { ...w, name: name.trim(), defaultQtyMilli: qtyMilli } : w))
+          walay: s.walay.map((w) =>
+            w.id === walaId
+              ? {
+                  ...w,
+                  name: name.trim(),
+                  defaultQtyMilli: qtyMilli,
+                  ...(whatsapp.trim() ? { whatsapp: whatsapp.trim() } : {}),
+                  schedule: days,
+                  scheduleHistory: [...w.scheduleHistory, { from: todayLocal(), days }]
+                }
+              : w
+          )
         }));
         onClose();
       }}
@@ -1407,6 +1427,26 @@ function EditWalaForm({
           <input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" className={inputCls} required />
         </label>
       )}
+      <label className={`${labelCls} mt-3`}>
+        WhatsApp number (chahein to)
+        <input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} inputMode="tel" placeholder="92300…" className={inputCls} />
+      </label>
+      <fieldset className="mt-3">
+        <legend className="text-sm font-bold">{t(lang, "scheduled")}</legend>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {["Itwar", "Peer", "Mangal", "Budh", "Jumerat", "Juma", "Hafta"].map((label, d) => (
+            <button
+              type="button"
+              key={label}
+              aria-pressed={days.includes(d)}
+              onClick={() => setDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d].sort()))}
+              className={`min-h-11 rounded-full px-2 text-sm font-bold ${days.includes(d) ? "bg-[#1E4634] text-[#F6F3EA]" : "border border-[#1E4634]"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <button className={`${primaryCls} mt-5`}>{t(lang, "save")}</button>
       <button
         type="button"
