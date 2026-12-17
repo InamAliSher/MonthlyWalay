@@ -451,7 +451,7 @@ export default function App() {
 
       <nav
         aria-label="Tabs"
-        className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-register/30 bg-paper/95 pb-[env(safe-area-inset-bottom)] "
+        className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-register/30 bg-paper pb-[env(safe-area-inset-bottom)] "
       >
         <div className="relative mx-auto grid max-w-[480px] grid-cols-4 md:max-w-[760px]">
           {(
