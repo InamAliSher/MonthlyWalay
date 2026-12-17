@@ -181,7 +181,19 @@ export function computeBill(state: AppState, walaId: string, month: string, toda
   const firstCandidates = [monthOf(wala.startDate), ...moneyByMonth.keys()].sort();
   let cursor = firstCandidates[0] ?? month;
   const earliest = addMonths(month, -600);
-  if (cursor < earliest) cursor = earliest;
+  if (cursor < earliest) {
+    // money older than the cap still counts, folded in directly;
+    // only ancient fixed/per-unit charges are truncated by the cap
+    for (const [m, list] of moneyByMonth) {
+      if (m >= earliest || m >= month) continue;
+      for (const entry of list) {
+        if (entry.date > today) continue;
+        if (entry.kind === "bonus") pichla += entry.amountPaisa;
+        else pichla -= entry.amountPaisa;
+      }
+    }
+    cursor = earliest;
+  }
   while (cursor < month) {
     const t = totalsFor(cursor);
     pichla += t.kulPaisa - t.katautiPaisa - t.diyePaisa;
