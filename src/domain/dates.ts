@@ -19,6 +19,12 @@ export function isMonthKey(s: string): boolean {
   const m = Number(s.slice(5, 7));
   return y >= 2000 && y <= 2100 && m >= 1 && m <= 12;
 }
+export const nowIso = () => new Date().toISOString();
+export function daysBetween(from: string, to: string): number {
+  const a = parseDate(from);
+  const b = parseDate(to);
+  return (Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86400000;
+}
 export function todayLocal(now = new Date()): string {
   return fmtDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }

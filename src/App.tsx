@@ -23,7 +23,20 @@ import {
   X
 } from "lucide-react";
 import { computeBill, isScheduled, rateAt, type Bill } from "./domain/bill";
-import { addDays, addMonths, dateLabel, daysInMonth, isRealDate, monthLabel, monthOf, pad, todayLocal, weekday } from "./domain/dates";
+import {
+  addDays,
+  addMonths,
+  dateLabel,
+  daysBetween,
+  daysInMonth,
+  isRealDate,
+  monthLabel,
+  monthOf,
+  nowIso,
+  pad,
+  todayLocal,
+  weekday
+} from "./domain/dates";
 import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
 import { buildSeed, emptyState, isStaleDemo, reseedIfStaleDemo, uid } from "./domain/seed";
 import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
@@ -319,7 +332,7 @@ export default function App() {
     if (undoable) armUndoExpiry();
     setState((prev) => {
       if (undoable) setUndoStack((u) => [...u.slice(-19), prev]);
-      return { ...fn(prev), updatedAt: new Date().toISOString() };
+      return { ...fn(prev), updatedAt: nowIso() };
     });
   }, []);
   const undo = () => {
@@ -549,10 +562,7 @@ export default function App() {
               <button
                 className="mt-1 min-h-12 font-extrabold underline"
                 onClick={() =>
-                  downloadText(
-                    `monthly-walay-backup-${today}.json`,
-                    JSON.stringify({ ...stateRef.current, exportedAt: new Date().toISOString() })
-                  )
+                  downloadText(`monthly-walay-backup-${today}.json`, JSON.stringify({ ...stateRef.current, exportedAt: nowIso() }))
                 }
               >
                 {t(lang, "backup")}
@@ -688,7 +698,7 @@ export default function App() {
                 setUndoStack((u) => [...u.slice(-19), stateRef.current]);
                 armUndoExpiry();
                 replaceRef.current = true;
-                setState({ ...next, updatedAt: new Date().toISOString() });
+                setState({ ...next, updatedAt: nowIso() });
               }}
               clearUndo={() => setUndoStack([])}
               showToast={showToast}
@@ -1449,7 +1459,7 @@ function WalaDetail({
               showToast(t(lang, "futureBlocked"));
               return;
             }
-            if ((Date.parse(rangeTo) - Date.parse(rangeFrom)) / 86400000 > 92) {
+            if (daysBetween(rangeFrom, rangeTo) > 92) {
               showToast(t(lang, "rangeTooLong"));
               return;
             }
@@ -1823,7 +1833,7 @@ function SettingsScreen({
   const [importing, setImporting] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<{ message: string; danger?: boolean; run: () => void } | null>(null);
   const exportBackup = () => {
-    const blob = new Blob([JSON.stringify({ ...state, exportedAt: new Date().toISOString() })], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ ...state, exportedAt: nowIso() })], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -1867,7 +1877,7 @@ function SettingsScreen({
       setPendingConfirm({
         message: summary,
         run: () => {
-          const preserved = JSON.stringify({ ...before, exportedAt: new Date().toISOString() });
+          const preserved = JSON.stringify({ ...before, exportedAt: nowIso() });
           try {
             localStorage.setItem(`mw-${mode}-preimport`, preserved);
           } catch {
