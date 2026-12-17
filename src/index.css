@@ -16,6 +16,7 @@ html {
 }
 body {
   margin: 0;
+  overflow-x: clip;
   color: #1f2a24;
   font-family: "Public Sans Variable", system-ui, sans-serif;
 }
