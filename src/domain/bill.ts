@@ -36,6 +36,8 @@ export interface Bill {
   bonusPaisa: number;
   kulPaisa: number;
   diyePaisa: number;
+  advancePaisa: number;
+  paymentPaisa: number;
   katautiPaisa: number;
   pichlaBaqiPaisa: number;
   baqiPaisa: number;
@@ -115,13 +117,19 @@ function monthTotals(state: AppState, wala: Wala, month: string, today: string) 
   }
   let bonus = 0;
   let diye = 0;
+  let advance = 0;
+  let payment = 0;
   let katauti = 0;
   for (const m of state.money) {
     if (m.walaId !== wala.id || m.appliesToMonth !== month) continue;
     if (m.date > today) continue; // future cash not yet diye
     if (m.kind === "bonus") bonus += m.amountPaisa;
     else if (m.kind === "deduction") katauti += m.amountPaisa;
-    else diye += m.amountPaisa;
+    else {
+      diye += m.amountPaisa;
+      if (m.kind === "advance") advance += m.amountPaisa;
+      else payment += m.amountPaisa;
+    }
   }
   return {
     scheduledDays: scheduled.length,
@@ -137,6 +145,8 @@ function monthTotals(state: AppState, wala: Wala, month: string, today: string) 
     bonusPaisa: bonus,
     kulPaisa: charges + bonus,
     diyePaisa: diye,
+    advancePaisa: advance,
+    paymentPaisa: payment,
     katautiPaisa: katauti
   };
 }

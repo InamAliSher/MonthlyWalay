@@ -413,3 +413,13 @@ export const CAME_VERB: Record<Preset, string> = {
   van: "Aa gayi",
   other: "Aa gaya"
 };
+
+const UNIT_LABELS: Record<string, Record<Lang, string>> = {
+  litre: { roman: "litre", ur: "لیٹر", en: "litre" },
+  can: { roman: "can", ur: "کین", en: "can" },
+  akhbar: { roman: "akhbar", ur: "اخبار", en: "paper" },
+  roti: { roman: "roti", ur: "روٹی", en: "roti" },
+  mahina: { roman: "mahina", ur: "مہینہ", en: "month" },
+  daffa: { roman: "daffa", ur: "دفعہ", en: "time" }
+};
+export const unitLabelDisplay = (unitLabel: string, lang: Lang): string => UNIT_LABELS[unitLabel]?.[lang] ?? unitLabel;
