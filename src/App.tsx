@@ -1769,6 +1769,7 @@ function WalaForm({
         {def.rateType === "fixed" ? ` / ${unitLabelDisplay("mahina", lang)}` : ` / ${unitLabelDisplay(def.unitLabel, lang)}`}
         <input value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" className={inputCls} required placeholder="220" />
       </label>
+      {def.rateType === "fixed" && <p className="mt-2 text-sm font-semibold text-faint">{t(lang, "fixedFullMonthNote")}</p>}
       {def.rateType === "perUnit" && (
         <label className={`${labelCls} mt-3`}>
           {t(lang, "qty")} ({unitLabelDisplay(def.unitLabel, lang)})
@@ -1924,6 +1925,8 @@ function EditWalaForm({
         </p>
       )}
       <button className={`${primaryCls} mt-5`}>{t(lang, "save")}</button>
+      {wala.rateType === "fixed" && <p className="mt-3 text-sm font-semibold text-faint">{t(lang, "fixedFullMonthNote")}</p>}
+      <p className="mt-3 text-sm font-semibold text-faint">{t(lang, "pauseNote")}</p>
       <button
         type="button"
         className="mt-3 min-h-12 w-full font-bold text-margin"

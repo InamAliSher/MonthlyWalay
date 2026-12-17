@@ -142,7 +142,9 @@ const STR = {
     entryHata: "Entry hata dein (khali kar dein)",
     importSummary: "walay, entries, paisay records. Maujooda hisaab badal jayega.",
     perMonth: "/ mahina",
-    offlineShort: "Offline"
+    offlineShort: "Offline",
+    fixedFullMonthNote: "Is mahinay ka poora fixed lagega. Kam karna ho to katauti likhein.",
+    pauseNote: "Kuch arsay ke liye band karna hai to Archive karein, Wapas layein se hisaab wahin se chalega."
   },
   ur: {
     tagline: "مہینے کا حساب، صرف تبدیلی لکھیں۔",
@@ -285,7 +287,9 @@ const STR = {
     entryHata: "اندراج ہٹا دیں (خالی کر دیں)",
     importSummary: "والے، اندراج، پیسوں کے ریکارڈ۔ موجودہ حساب بدل جائے گا۔",
     perMonth: "/ مہینہ",
-    offlineShort: "آف لائن"
+    offlineShort: "آف لائن",
+    fixedFullMonthNote: "اس مہینے کا پورا فکسڈ لگے گا۔ کم کرنا ہو تو کٹوتی لکھیں۔",
+    pauseNote: "کچھ عرصے کے لیے بند کرنا ہے تو آرکائیو کریں، واپس لائیں سے حساب وہیں سے چلے گا۔"
   },
   en: {
     tagline: "Only record what changed.",
@@ -428,7 +432,9 @@ const STR = {
     entryHata: "Remove entry (make it khali)",
     importSummary: "walay, entries, money records. Current hisaab will be replaced.",
     perMonth: "/ month",
-    offlineShort: "Offline"
+    offlineShort: "Offline",
+    fixedFullMonthNote: "The full fixed amount applies this month. Use a deduction to reduce it.",
+    pauseNote: "To pause for a while, archive it. Restore picks the hisaab up from there."
   }
 } as const;
 export type StrKey = keyof (typeof STR)["roman"];

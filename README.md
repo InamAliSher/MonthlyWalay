@@ -14,7 +14,7 @@ At month end the baqi builds itself, with the working shown, ready to send on Wh
 
 Planned on paper before kickoff, including screens, copy drafts and demo data design. All code and the repository start Thu 17 Dec after 10:00 PM PKT, built during the 72 hours with AI assistance. Urdu is proofread by me, with AI checking.
 
-Honest limits: one browser, one hisaab, calendar months only, no sync yet. Clearing browser data deletes local data; export is the backup. Rates are user-entered; the app never claims a market rate.
+Honest limits: one browser, one hisaab, calendar months only, no sync yet. Clearing browser data deletes local data; export is the backup. Rates are user-entered; the app never claims a market rate. Fixed walay charge the full agreed month on a mid-month start or archive, with katauti for adjustments, and the app says so on screen. There is no separate pause: Archive plus Wapas layein is the break, and a whole month in that gap charges nothing. The demo seed blanks sit in the previous month when opened on the 1st or 2nd. An off-schedule nagha arriving through a hand-edited backup import is inert: it never charges and does not count in the bill.
 
 Live: https://monthly-walay.pages.dev
 
