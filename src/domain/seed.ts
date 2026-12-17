@@ -126,9 +126,9 @@ export function buildSeed(today: string): AppState {
   const entries: DayEntry[] = [];
   const curMonth = monthOf(today);
   // deliberate blanks in current month: doodh x2, roti x1 (latest possible days)
-  const curDays = eachDate(monthStart(curMonth), yday);
-  const doodhBlanks = new Set(curDays.slice(-3, -1));
-  const rotiBlank = curDays[curDays.length - 2];
+  const seedDays = eachDate(start, yday);
+  const doodhBlanks = new Set(seedDays.slice(-3, -1));
+  const rotiBlank = seedDays[seedDays.length - 2];
   for (const wala of walay) {
     if (wala.preset === "cable") continue;
     for (const date of eachDate(start, yday)) {
@@ -163,6 +163,8 @@ export function buildSeed(today: string): AppState {
   addMoney("demo-doodh", `${curMonth}-04`, curMonth, "advance", 4000, "Advance");
   addMoney("demo-akhbar", `${curMonth}-06`, curMonth, "payment", 1000);
   addMoney("demo-paani", `${curMonth}-08`, curMonth, "payment", 2000);
+  addMoney("demo-kaam", `${curMonth}-10`, curMonth, "bonus", 1000, "Eidi");
+  addMoney("demo-van", `${curMonth}-12`, curMonth, "deduction", 500, "Kam diye");
   void addDays;
   const now = new Date().toISOString();
   return {

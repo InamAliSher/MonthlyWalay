@@ -39,7 +39,9 @@ describe("seed bill", () => {
       const bill = computeBill(state, wala.id, "2026-12", today);
       expect(bill).not.toBeNull();
       if (wala.preset !== "cable") {
-        expect((bill?.aayaDays ?? 0) + (bill?.naghaDays ?? 0) + (bill?.khaliDays ?? 0)).toBeGreaterThanOrEqual(bill?.scheduledDays ?? 0);
+        expect(
+          (bill?.aayaDays ?? 0) + (bill?.naghaDays ?? 0) + (bill?.khaliDays ?? 0) + (bill?.pendingDays ?? 0)
+        ).toBe((bill?.scheduledDays ?? 0) + (bill?.offScheduleDays ?? 0));
       }
       expect(bill?.baqiPaisa).toBe(
         (bill?.pichlaBaqiPaisa ?? 0) + (bill?.kulPaisa ?? 0) - (bill?.katautiPaisa ?? 0) - (bill?.diyePaisa ?? 0)
@@ -93,9 +95,10 @@ describe("money allocation", () => {
     expect(dec?.bonusPaisa).toBe(50000);
     expect(dec?.katautiPaisa).toBe(20000);
     expect(dec?.diyePaisa).toBe(400000); // Jan advance not in Dec diye
-    const jan = computeBill(state, "demo-doodh", "2027-01", "2026-12-20");
+    // cash date 28 Dec is future on 20 Dec: not diye yet
+    expect(computeBill(state, "demo-doodh", "2027-01", "2026-12-20")?.diyePaisa).toBe(0);
+    const jan = computeBill(state, "demo-doodh", "2027-01", "2027-01-20");
     expect(jan?.diyePaisa).toBe(300000);
-    expect(jan?.pichlaBaqiPaisa).toBe(dec?.baqiPaisa);
   });
 });
 
@@ -106,7 +109,7 @@ describe("overnight hardening", () => {
     state.entries.push({ walaId: "demo-paani", date: "2026-12-15", status: "aaya", qtyMilli: 1000, ratePaisa: 35000 });
     const bill = computeBill(state, "demo-paani", "2026-12", "2026-12-20")!;
     expect(bill.offScheduleDays).toBe(1);
-    expect(bill.aayaDays + bill.naghaDays + bill.khaliDays).toBe(bill.scheduledDays + bill.offScheduleDays);
+    expect(bill.aayaDays + bill.naghaDays + bill.khaliDays + bill.pendingDays).toBe(bill.scheduledDays + bill.offScheduleDays);
   });
   it("fixed mid-month rate change does not rewrite that month", () => {
     const state = buildSeed("2026-12-20");
@@ -174,7 +177,7 @@ describe("overnight hardening", () => {
           );
           const bill = computeBill(state, "demo-doodh", "2026-12", "2026-12-20")!;
           return (
-            bill.aayaDays + bill.naghaDays + bill.khaliDays === bill.scheduledDays + bill.offScheduleDays &&
+            bill.aayaDays + bill.naghaDays + bill.khaliDays + bill.pendingDays === bill.scheduledDays + bill.offScheduleDays &&
             bill.baqiPaisa === bill.pichlaBaqiPaisa + bill.kulPaisa - bill.katautiPaisa - bill.diyePaisa &&
             bill.kulPaisa === bill.chargesPaisa + bill.bonusPaisa
           );

@@ -1,4 +1,4 @@
-import { addMonths, eachDate, monthEnd, monthOf, monthStart, weekday, yesterdayOf } from "./dates";
+import { addMonths, eachDate, monthEnd, monthOf, monthStart, weekday } from "./dates";
 import { entryAmountPaisa } from "./money";
 import type { AppState, DayEntry, Wala } from "./types";
 
@@ -30,6 +30,7 @@ export interface Bill {
   khaliDays: number;
   khaliDates: string[];
   offScheduleDays: number;
+  pendingDays: number;
   segments: BillSegment[];
   chargesPaisa: number;
   bonusPaisa: number;
@@ -44,20 +45,23 @@ export interface Bill {
 function monthTotals(state: AppState, wala: Wala, month: string, today: string) {
   const start = monthStart(month);
   const end = monthEnd(month);
-  const rangeEnd = [end, yesterdayOf(today), wala.archivedAt ?? end].sort()[0] ?? end;
+  const rangeEnd = [end, today, wala.archivedAt ?? end].sort()[0] ?? end;
   const rangeStart = wala.startDate > start ? wala.startDate : start;
   const scheduled = eachDate(rangeStart, rangeEnd).filter((d) => isScheduled(wala, d));
   const byDate = new Map<string, DayEntry>();
   for (const e of state.entries) if (e.walaId === wala.id && monthOf(e.date) === month) byDate.set(e.date, e);
   let aaya = 0;
   let nagha = 0;
+  let pendingDays = 0;
   const khaliDates: string[] = [];
   const segMap = new Map<number, BillSegment>();
   let charges = 0;
   for (const date of scheduled) {
     const e = byDate.get(date);
-    if (!e) khaliDates.push(date);
-    else if (e.status === "nagha") nagha += 1;
+    if (!e) {
+      if (date < today) khaliDates.push(date);
+      else pendingDays += 1;
+    } else if (e.status === "nagha") nagha += 1;
     else {
       aaya += 1;
       if (wala.rateType === "perUnit") {
@@ -80,7 +84,7 @@ function monthTotals(state: AppState, wala: Wala, month: string, today: string) 
     if (
       e.status === "aaya" &&
       !scheduled.includes(e.date) &&
-      e.date <= yesterdayOf(today) &&
+      e.date <= today &&
       e.date >= wala.startDate &&
       (!wala.archivedAt || e.date <= wala.archivedAt)
     ) {
@@ -114,6 +118,7 @@ function monthTotals(state: AppState, wala: Wala, month: string, today: string) 
   let katauti = 0;
   for (const m of state.money) {
     if (m.walaId !== wala.id || m.appliesToMonth !== month) continue;
+    if (m.date > today) continue; // future cash not yet diye
     if (m.kind === "bonus") bonus += m.amountPaisa;
     else if (m.kind === "deduction") katauti += m.amountPaisa;
     else diye += m.amountPaisa;
@@ -125,6 +130,7 @@ function monthTotals(state: AppState, wala: Wala, month: string, today: string) 
     khaliDays: khaliDates.length,
     khaliDates,
     offScheduleDays,
+    pendingDays,
     segments: [...segMap.values()].sort((a, b) => a.ratePaisa - b.ratePaisa),
     chargesPaisa: charges,
     fixedPaisa: fixed,
