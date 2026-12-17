@@ -13,8 +13,9 @@ const cleanName = (s: string) =>
         cp > 0x1f &&
         cp !== 0x7f &&
         !(cp >= 0x202a && cp <= 0x202e) &&
-        !(cp >= 0x2066 && cp <= 0x2069) &&
-        ![0x200e, 0x200f, 0x061c, 0x2060, 0xfeff].includes(cp) &&
+        !(cp >= 0x2066 && cp <= 0x206f) &&
+        !(cp >= 0xd800 && cp <= 0xdfff) &&
+        ![0x200b, 0x200e, 0x200f, 0x061c, 0x2060, 0xfeff, 0x00ad, 0x180e, 0x034f].includes(cp) &&
         !"*_~`<>".includes(ch)
       );
     })
@@ -22,14 +23,16 @@ const cleanName = (s: string) =>
     .replace(/\b(?:https?|ftp):\/\//gi, "")
     .replace(/\bwww\./gi, "www ")
     .replace(/@/g, "")
-    .replace(/(\w)\.(\w)/g, "$1. $2")
+    .replace(/\./g, ". ")
     .replace(/\s+/g, " ")
     .trim();
 
 export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today?: string): string {
   const lines: string[] = [];
+  const defaultNames = Object.values(PRESET_NAMES).map((m) => m[wala.preset]);
+  const shownName = defaultNames.includes(wala.name) ? PRESET_NAMES[lang][wala.preset] : cleanName(wala.name);
   lines.push(
-    `${t(lang, "assalam")}, ${cleanName(wala.name) || PRESET_NAMES[lang][wala.preset]}: ${monthLabel(bill.month, lang)} ${t(lang, "hisaabLine")}`
+    `${t(lang, "assalam")}, ${shownName || PRESET_NAMES[lang][wala.preset]}: ${monthLabel(bill.month, lang)} ${t(lang, "hisaabLine")}`
   );
   if (wala.rateType === "fixed") {
     lines.push(`${t(lang, "fixedMonth")}: ${formatRs(bill.fixedPaisa, hide)}`);
@@ -42,9 +45,9 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
       );
     }
   }
-  if (bill.scheduledDays + bill.offScheduleDays > 0)
+  if (bill.aayaDays + bill.naghaDays + bill.khaliDays > 0)
     lines.push(
-      `${t(lang, "aaya")} ${bill.aayaDays} · ${t(lang, "nagha")} ${bill.naghaDays} · ${t(lang, "khali")} ${bill.khaliDays} / ${bill.scheduledDays + bill.offScheduleDays} ${t(lang, "scheduled")}`
+      `${t(lang, "aaya")} ${bill.aayaDays} · ${t(lang, "nagha")} ${bill.naghaDays} · ${t(lang, "khali")} ${bill.khaliDays} / ${bill.aayaDays + bill.naghaDays + bill.khaliDays} ${t(lang, "scheduled")}`
     );
   if (bill.khaliDays > 0) lines.push(`${bill.khaliDays} ${t(lang, "blankWarn")}`);
   if (bill.bonusPaisa) lines.push(`${t(lang, "bonus")}: +${formatRs(bill.bonusPaisa, hide)}`);
@@ -70,9 +73,12 @@ export const whatsappUrl = (text: string, phone?: string) =>
   phone ? `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 export function normalizeWhatsapp(input: string): string | null {
-  let digits = input.replace(/\D/g, "");
+  const ascii = input.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  if (!/^[+0-9\s()-]+$/.test(ascii.trim())) return null;
+  let digits = ascii.replace(/\D/g, "");
   if (digits.startsWith("0092")) digits = digits.slice(2);
   else if (digits.startsWith("0")) digits = "92" + digits.slice(1);
   else if (/^3\d{9}$/.test(digits)) digits = "92" + digits;
-  return /^92\d{10}$/.test(digits) ? digits : null;
+  if (/^9203\d{9}$/.test(digits)) digits = "92" + digits.slice(3);
+  return /^923\d{9}$/.test(digits) ? digits : null;
 }
