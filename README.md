@@ -7,12 +7,12 @@ Monthly Walay is a small web app for the household walay who come every day or e
 At month end the baqi builds itself, with the working shown, ready to send on WhatsApp as text or a card image. Blank days are shown as khali and never charged quietly.
 
 - Roman Urdu first, Urdu script with RTL, English third
-- No signup, no account, no server. Hisaab stays in your browser
-- Works offline after the first load, installs like an app
+- No signup, no account, no backend. Hisaab stays in your browser
+- Designed to work offline after the first load and install where the browser supports it; real-phone and iOS proof pending
 - JSON backup export and import
-- Built solo by Ledger Express during Banao Express, 17 to 20 December 2026
+- Built solo by Ledger Express during Banao Express, starting 17 December 2026
 
-Planned on paper before kickoff, including screens, copy drafts and demo data design. All code and the repository start Thu 17 Dec after 10:00 PM PKT, built during the 72 hours with AI assistance. Urdu is proofread by me, with AI checking.
+Planned on paper before kickoff, including screens, copy drafts and demo data design. Code and commit history start Thu 17 Dec after 10:00 PM PKT, built during the 72 hours with AI assistance. Urdu proofread by me on a real phone is scheduled before submission; final wording will follow that check.
 
 Honest limits: one browser, one hisaab, calendar months only, no sync yet. Clearing browser data deletes local data; export is the backup. Rates are user-entered; the app never claims a market rate. Fixed walay charge the full agreed month on a mid-month start or archive, with katauti for adjustments, and the app says so on screen. There is no separate pause: Archive plus Wapas layein is the break, and a whole month in that gap charges nothing. The demo seed blanks sit in the previous month when opened on the 1st or 2nd. An off-schedule nagha arriving through a hand-edited backup import is inert: it never charges and does not count in the bill.
 
