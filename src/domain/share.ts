@@ -50,3 +50,11 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
 }
 export const whatsappUrl = (text: string, phone?: string) =>
   phone ? `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+export function normalizeWhatsapp(input: string): string | null {
+  let digits = input.replace(/\D/g, "");
+  if (digits.startsWith("0092")) digits = digits.slice(2);
+  else if (digits.startsWith("0")) digits = "92" + digits.slice(1);
+  else if (/^3\d{9}$/.test(digits)) digits = "92" + digits;
+  return /^92\d{10}$/.test(digits) ? digits : null;
+}

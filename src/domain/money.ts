@@ -27,3 +27,12 @@ export function parseRateToPaisa(input: string): number | null {
   if (input.trim() === "0") return 0;
   return parseRsToPaisa(input);
 }
+
+export function parseQtyMilli(input: string): number | null {
+  const clean = input.trim();
+  if (!/^\d+(\.\d{1,3})?$/.test(clean)) return null;
+  const [whole = "0", frac = ""] = clean.split(".");
+  const milli = Number(whole) * 1000 + Number(frac.padEnd(3, "0") || "0");
+  if (!Number.isSafeInteger(milli) || milli <= 0 || milli > 10_000_000) return null;
+  return milli;
+}

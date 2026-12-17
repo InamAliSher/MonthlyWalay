@@ -18,14 +18,17 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
     return { ok: false, error: "Data adhoora hai." };
   if (!Array.isArray(raw.walay) || !Array.isArray(raw.entries) || !Array.isArray(raw.money))
     return { ok: false, error: "Data adhoora hai." };
+  if (raw.walay.length > 200 || raw.entries.length > 50_000 || raw.money.length > 20_000)
+    return { ok: false, error: "Data had se bara hai." };
+  if (typeof raw.householdName === "string" && raw.householdName.length > 80) return { ok: false, error: "Data adhoora hai." };
   const ids = new Set<string>();
   for (const w of raw.walay) {
-    if (!isObj(w) || typeof w.id !== "string" || !w.id || ids.has(w.id)) return { ok: false, error: "Wala record sahi nahi." };
+    if (!isObj(w) || typeof w.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(w.id) || ids.has(w.id)) return { ok: false, error: "Wala record sahi nahi." };
     ids.add(w.id);
     if (!PRESETS.includes(String(w.preset)) || typeof w.name !== "string" || !w.name.trim())
       return { ok: false, error: "Wala naam/type sahi nahi." };
     if (!["perUnit", "fixed"].includes(String(w.rateType))) return { ok: false, error: "Rate type sahi nahi." };
-    if (!Array.isArray(w.rateHistory) || w.rateHistory.length === 0) return { ok: false, error: "Rate history khali hai." };
+    if (!Array.isArray(w.rateHistory) || w.rateHistory.length === 0 || w.rateHistory.length > 500) return { ok: false, error: "Rate history khali hai." };
     let lastFrom = "";
     for (const r of w.rateHistory) {
       if (!isObj(r) || typeof r.from !== "string" || !isRealDate(r.from) || !isInt(r.ratePaisa) || r.ratePaisa < 0)
@@ -46,7 +49,7 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
     if (!Array.isArray(w.schedule) || w.schedule.some((d) => !isInt(d) || d < 0 || d > 6) || new Set(w.schedule).size !== w.schedule.length)
       return { ok: false, error: "Schedule sahi nahi." };
     if (w.scheduleHistory !== undefined) {
-      if (!Array.isArray(w.scheduleHistory)) return { ok: false, error: "Schedule sahi nahi." };
+      if (!Array.isArray(w.scheduleHistory) || w.scheduleHistory.length > 500) return { ok: false, error: "Schedule sahi nahi." };
       let lastSched = "";
       for (const s of w.scheduleHistory) {
         if (!isObj(s) || typeof s.from !== "string" || !isRealDate(s.from) || s.from <= lastSched)
@@ -56,12 +59,12 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
         lastSched = s.from;
       }
     }
-    if (w.sentMonths !== undefined && (!Array.isArray(w.sentMonths) || w.sentMonths.some((m) => typeof m !== "string" || !isMonthKey(m))))
+    if (w.sentMonths !== undefined && (!Array.isArray(w.sentMonths) || w.sentMonths.length > 240 || w.sentMonths.some((m) => typeof m !== "string" || !isMonthKey(m))))
       return { ok: false, error: "Data adhoora hai." };
-    if (w.unitLabel !== undefined && (typeof w.unitLabel !== "string" || !w.unitLabel.trim()))
+    if (w.unitLabel !== undefined && (typeof w.unitLabel !== "string" || !w.unitLabel.trim() || w.unitLabel.length > 24))
       return { ok: false, error: "Wala record sahi nahi." };
     if (w.sortOrder !== undefined && !isInt(w.sortOrder)) return { ok: false, error: "Wala record sahi nahi." };
-    if (w.whatsapp !== undefined && typeof w.whatsapp !== "string") return { ok: false, error: "Wala record sahi nahi." };
+    if (w.whatsapp !== undefined && (typeof w.whatsapp !== "string" || w.whatsapp.length > 20)) return { ok: false, error: "Wala record sahi nahi." };
     if (typeof w.name === "string" && w.name.length > 80) return { ok: false, error: "Wala naam/type sahi nahi." };
     if (typeof w.startDate !== "string" || !isRealDate(w.startDate)) return { ok: false, error: "Start date sahi nahi." };
     if (
@@ -82,28 +85,64 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
       return { ok: false, error: "Entry miqdar sahi nahi." };
     if (e.ratePaisa !== undefined && (!isInt(e.ratePaisa) || e.ratePaisa < 0 || e.ratePaisa > 100_000_000))
       return { ok: false, error: "Entry rate sahi nahi." };
-    if (e.note !== undefined && typeof e.note !== "string") return { ok: false, error: "Entry sahi nahi." };
+    if (e.note !== undefined && (typeof e.note !== "string" || e.note.length > 200)) return { ok: false, error: "Entry sahi nahi." };
   }
   const moneyIds = new Set<string>();
   for (const m of raw.money) {
-    if (!isObj(m) || typeof m.id !== "string" || !m.id || moneyIds.has(m.id)) return { ok: false, error: "Paisay record sahi nahi." };
+    if (!isObj(m) || typeof m.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(m.id) || moneyIds.has(m.id)) return { ok: false, error: "Paisay record sahi nahi." };
     moneyIds.add(m.id);
     if (typeof m.walaId !== "string" || !ids.has(m.walaId)) return { ok: false, error: "Paisay ka wala nahi mila." };
-    if (m.note !== undefined && typeof m.note !== "string") return { ok: false, error: "Paisay record sahi nahi." };
+    if (m.note !== undefined && (typeof m.note !== "string" || m.note.length > 200)) return { ok: false, error: "Paisay record sahi nahi." };
     if (typeof m.date !== "string" || !isRealDate(m.date)) return { ok: false, error: "Paisay ki date sahi nahi." };
     if (typeof m.appliesToMonth !== "string" || !isMonthKey(m.appliesToMonth)) return { ok: false, error: "Mahina sahi nahi." };
     if (!KINDS.includes(String(m.kind))) return { ok: false, error: "Paisay ki qisam sahi nahi." };
     if (!isInt(m.amountPaisa) || m.amountPaisa <= 0 || m.amountPaisa > 100_000_000) return { ok: false, error: "Raqam had se bahar hai." };
   }
-  const state = raw as unknown as AppState;
-  // normalise optional fields
-  for (const w of state.walay) {
-    w.scheduleHistory ??= [];
-    w.sentMonths ??= [];
-    w.unitLabel ??= "daffa";
-    w.sortOrder ??= 99;
-  }
-  state.hideAmounts ??= false;
-  state.onboarded ??= true;
+  const r = raw as unknown as AppState;
+  const state: AppState = {
+    version: 1,
+    lang: r.lang,
+    demoMode: r.demoMode ?? false,
+    ...(r.seedStamp ? { seedStamp: r.seedStamp } : {}),
+    hideAmounts: r.hideAmounts ?? false,
+    householdName: r.householdName ?? "",
+    onboarded: r.onboarded ?? true,
+    walay: r.walay.map((w) => ({
+      id: w.id,
+      preset: w.preset,
+      name: w.name,
+      rateType: w.rateType,
+      unitLabel: w.unitLabel ?? "daffa",
+      rateHistory: w.rateHistory.map((x) => ({ from: x.from, ratePaisa: x.ratePaisa })),
+      defaultQtyMilli: w.defaultQtyMilli,
+      qtyStepMilli: w.qtyStepMilli,
+      schedule: [...w.schedule],
+      scheduleHistory: (w.scheduleHistory ?? []).map((x) => ({ from: x.from, days: [...x.days] })),
+      sentMonths: [...(w.sentMonths ?? [])],
+      startDate: w.startDate,
+      ...(w.archivedAt ? { archivedAt: w.archivedAt } : {}),
+      ...(w.whatsapp ? { whatsapp: w.whatsapp } : {}),
+      sortOrder: w.sortOrder ?? 99
+    })),
+    entries: r.entries.map((e) => ({
+      walaId: e.walaId,
+      date: e.date,
+      status: e.status,
+      ...(e.qtyMilli !== undefined ? { qtyMilli: e.qtyMilli } : {}),
+      ...(e.ratePaisa !== undefined ? { ratePaisa: e.ratePaisa } : {}),
+      ...(e.note !== undefined ? { note: e.note } : {})
+    })),
+    money: r.money.map((m) => ({
+      id: m.id,
+      walaId: m.walaId,
+      date: m.date,
+      appliesToMonth: m.appliesToMonth,
+      kind: m.kind,
+      amountPaisa: m.amountPaisa,
+      ...(m.note !== undefined ? { note: m.note } : {})
+    })),
+    createdAt: typeof r.createdAt === "string" ? r.createdAt : new Date(0).toISOString(),
+    updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : new Date(0).toISOString()
+  };
   return { ok: true, state };
 }

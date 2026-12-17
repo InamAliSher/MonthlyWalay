@@ -20,9 +20,10 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "prompt",
-      includeAssets: ["icons/icon-192.png", "icons/icon-512.png", "favicon.svg"],
       manifest: {
         name: "Monthly Walay",
+        id: "./",
+        categories: ["finance", "productivity"],
         short_name: "Monthly Walay",
         description: "Mahinay ka hisaab, sirf tabdeeli likhein.",
         lang: "ur-PK",
@@ -41,6 +42,7 @@ export default defineConfig({
       workbox: {
         navigateFallback: "index.html",
         globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],
+        globIgnores: ["**/*vietnamese*", "**/*latin-ext*"],
         maximumFileSizeToCacheInBytes: 900000
       }
     })

@@ -24,9 +24,9 @@ import {
 } from "lucide-react";
 import { computeBill, isScheduled, rateAt, type Bill } from "./domain/bill";
 import { addDays, addMonths, dateLabel, daysInMonth, monthLabel, monthOf, pad, todayLocal, weekday } from "./domain/dates";
-import { formatQty, formatRs, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
+import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
 import { buildSeed, emptyState, uid } from "./domain/seed";
-import { billText, whatsappUrl } from "./domain/share";
+import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
 import { validateState } from "./domain/validate";
 import { CAME_VERB, PRESET_NAMES, t } from "./i18n";
@@ -46,20 +46,26 @@ type Sheet =
 
 let corruptPreserved = false;
 function loadState(mode: "demo" | "real", today: string): AppState {
-  try {
-    const raw = localStorage.getItem(mode === "demo" ? DEMO_KEY : REAL_KEY);
-    if (raw) {
+  const raw = (() => {
+    try {
+      return localStorage.getItem(mode === "demo" ? DEMO_KEY : REAL_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  if (raw) {
+    try {
       const v = validateState(JSON.parse(raw));
       if (v.ok) return v.state;
+      throw new Error(v.error);
+    } catch {
       try {
-        localStorage.setItem(`mw-${mode}-corrupt-${Date.now()}`, raw);
+        localStorage.setItem(`mw-${mode}-corrupt`, raw);
         corruptPreserved = true;
       } catch {
-        /* noop */
+        corruptPreserved = true;
       }
     }
-  } catch {
-    /* fall through */
   }
   return mode === "demo" ? buildSeed(today) : emptyState();
 }
@@ -106,7 +112,16 @@ function radioKeys(e: React.KeyboardEvent<HTMLDivElement>) {
 }
 
 export default function App() {
-  const today = todayLocal();
+  const [today, setToday] = useState(todayLocal);
+  useEffect(() => {
+    const check = () => setToday((prev) => (prev === todayLocal() ? prev : todayLocal()));
+    const id = setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
   const [mode, setMode] = useState<"demo" | "real">(initialMode);
   const [state, setState] = useState<AppState>(() => loadState(initialMode(), today));
   const [tab, setTab] = useState<Tab>("aaj");
@@ -145,6 +160,7 @@ export default function App() {
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
       window.removeEventListener("mw-update-ready", upd);
+      window.removeEventListener("beforeinstallprompt", bip);
     };
   }, []);
   // hash nav
@@ -154,7 +170,7 @@ export default function App() {
       const [first, second] = h.split("/");
       if (first === "walay" && second) {
         setTab("walay");
-        setSelectedWala(second);
+        try { setSelectedWala(decodeURIComponent(second)); } catch { setSelectedWala(second); }
       } else if (first === "walay") {
         setTab("walay");
         setSelectedWala(null);
@@ -167,14 +183,14 @@ export default function App() {
     return () => window.removeEventListener("hashchange", parse);
   }, []);
   const nav = (next: Tab, walaId?: string) => {
-    location.hash = walaId ? `/walay/${walaId}` : `/${next}`;
+    location.hash = walaId ? `/walay/${encodeURIComponent(walaId)}` : `/${next}`;
   };
   // persistence, debounced + flush on hide
   useEffect(() => {
     const id = setTimeout(() => {
       try {
         localStorage.setItem(mode === "demo" ? DEMO_KEY : REAL_KEY, JSON.stringify(state));
-        localStorage.setItem(PREF_KEY, JSON.stringify({ mode }));
+        if (mode === "real") void navigator.storage?.persist?.().catch(() => false);
       } catch {
         setToast(t(lang, "storageFull"));
       }
@@ -183,6 +199,7 @@ export default function App() {
   }, [state, mode]);
   useEffect(() => {
     const flush = () => {
+      if (document.visibilityState === "visible" && document.hasFocus()) return;
       try {
         localStorage.setItem(mode === "demo" ? DEMO_KEY : REAL_KEY, JSON.stringify(stateRef.current));
       } catch {
@@ -218,12 +235,12 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), 6000);
   }, []);
   useEffect(() => {
-    if (corruptPreserved) showToast("Purana data kharab mila, copy mehfooz kar li hai. Backup import karein ya naya shuru karein.");
+    if (corruptPreserved) showToast(t(stateRef.current.lang, "corruptNote"));
     const onStorage = (e: StorageEvent) => {
       if (e.key === (mode === "demo" ? DEMO_KEY : REAL_KEY) && e.newValue) {
         try {
           const v = validateState(JSON.parse(e.newValue));
-          if (v.ok) setState(v.state);
+          if (v.ok) { setState(v.state); setUndoStack([]); }
         } catch {
           /* keep current */
         }
@@ -235,8 +252,10 @@ export default function App() {
   const switchMode = (next: "demo" | "real") => {
     try {
       localStorage.setItem(mode === "demo" ? DEMO_KEY : REAL_KEY, JSON.stringify(stateRef.current));
+      localStorage.setItem(PREF_KEY, JSON.stringify({ mode: next }));
     } catch {
-      /* noop */
+      showToast(t(lang, "storageFull"));
+      return;
     }
     setMode(next);
     setState(loadState(next, today));
@@ -248,6 +267,10 @@ export default function App() {
   const entryFor = (walaId: string, date: string) => state.entries.find((e) => e.walaId === walaId && e.date === date);
 
   const confirmDay = (wala: Wala, date: string, qtyMilli?: number) => {
+    if (qtyMilli !== undefined && (!Number.isSafeInteger(qtyMilli) || qtyMilli <= 0 || qtyMilli > 10_000_000)) {
+      showToast(t(lang, "errorAmount"));
+      return;
+    }
     if (date > today) {
       showToast(t(lang, "futureBlocked"));
       return;
@@ -256,7 +279,7 @@ export default function App() {
       ...s,
       entries: [
         ...s.entries.filter((e) => !(e.walaId === wala.id && e.date === date)),
-        { walaId: wala.id, date, status: "aaya" as const, qtyMilli: qtyMilli ?? wala.defaultQtyMilli, ratePaisa: rateAt(wala, date) }
+        { walaId: wala.id, date, status: "aaya" as const, qtyMilli: qtyMilli ?? wala.defaultQtyMilli, ratePaisa: entryFor(wala.id, date)?.ratePaisa ?? rateAt(wala, date) }
       ]
     }));
     showToast(t(lang, "saved"));
@@ -354,11 +377,7 @@ export default function App() {
               {t(lang, "updateReady")}{" "}
               <button
                 className="min-h-12 font-bold underline"
-                onClick={() => {
-                  const upd = (window as unknown as { __mwUpdateSW?: (r?: boolean) => Promise<void> }).__mwUpdateSW;
-                  if (upd) void upd(true);
-                  else location.reload();
-                }}
+                onClick={() => window.dispatchEvent(new CustomEvent("mw-apply-update"))}
               >
                 {t(lang, "reload")}
               </button>
@@ -369,7 +388,11 @@ export default function App() {
               className="mt-3 min-h-12 w-full rounded-xl border-2 border-register font-extrabold text-register"
               onClick={async () => {
                 const promptEvent = installPrompt as Event & { prompt: () => Promise<void> };
-                await promptEvent.prompt();
+                try {
+                  await promptEvent.prompt();
+                } catch {
+                  /* user dismissed */
+                }
                 setInstallPrompt(null);
               }}
             >
@@ -947,7 +970,15 @@ function WalaDetail({
   const [month, setMonth] = useState(monthOf(today));
   const [rangeFrom, setRangeFrom] = useState(today);
   const [rangeTo, setRangeTo] = useState(today);
-  if (!wala) return <p>{t(lang, "emptyWalay")}</p>;
+  if (!wala)
+    return (
+      <div className="ghost rounded-md p-4">
+        <p>{t(lang, "emptyWalay")}</p>
+        <button className="mt-3 min-h-12 rounded-md bg-register px-4 font-bold text-paper" onClick={onBack}>
+          {t(lang, "back")}
+        </button>
+      </div>
+    );
   const bill = computeBill(state, walaId, month, today);
   const firstWeekday = weekday(`${month}-01`);
   const cells: (string | null)[] = [
@@ -1000,7 +1031,7 @@ function WalaDetail({
         <button
           aria-label={t(lang, "prevMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
-          onClick={() => setMonth(addMonths(month, -1))}
+          onClick={() => setMonth(addMonths(month, -1) < "2020-01" ? month : addMonths(month, -1))}
         >
           <ChevronLeft className="flip-rtl" />
         </button>
@@ -1010,7 +1041,7 @@ function WalaDetail({
         <button
           aria-label={t(lang, "nextMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
-          onClick={() => setMonth(addMonths(month, 1))}
+          onClick={() => setMonth(addMonths(month, 1) > addMonths(monthOf(today), 12) ? month : addMonths(month, 1))}
         >
           <ChevronRight className="flip-rtl" />
         </button>
@@ -1277,7 +1308,7 @@ function MahinaScreen({
         <button
           aria-label={t(lang, "prevMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
-          onClick={() => setViewMonth(addMonths(viewMonth, -1))}
+          onClick={() => setViewMonth(addMonths(viewMonth, -1) < "2020-01" ? viewMonth : addMonths(viewMonth, -1))}
         >
           <ChevronLeft className="flip-rtl" />
         </button>
@@ -1285,7 +1316,7 @@ function MahinaScreen({
         <button
           aria-label={t(lang, "nextMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
-          onClick={() => setViewMonth(addMonths(viewMonth, 1))}
+          onClick={() => setViewMonth(addMonths(viewMonth, 1) > addMonths(monthOf(today), 12) ? viewMonth : addMonths(viewMonth, 1))}
         >
           <ChevronRight className="flip-rtl" />
         </button>
@@ -1395,10 +1426,15 @@ function SettingsScreen({
   };
   const importBackup = async (file: File) => {
     try {
+      if (file.size > 2_000_000) {
+        showToast(t(lang, "importError"));
+        return;
+      }
       const raw = JSON.parse(await file.text()) as unknown;
       const v = validateState(raw);
       if (!v.ok) {
-        showToast(v.error);
+        console.warn("import rejected:", v.error);
+        showToast(t(lang, "importError"));
         return;
       }
       const summary = `${v.state.walay.length} walay, ${v.state.entries.length} entries, ${v.state.money.length} paisay. ${t(lang, "importConfirm")}`;
@@ -1406,7 +1442,7 @@ function SettingsScreen({
       setState({ ...v.state, demoMode: mode === "demo" });
       showToast(t(lang, "saved"));
     } catch {
-      showToast("File parhi nahi gayi.");
+      showToast(t(lang, "importError"));
     }
   };
   const row = "flex min-h-14 w-full items-center justify-between gap-3 rounded-md bg-transparent p-4 text-start font-semibold";
@@ -1469,7 +1505,7 @@ function SettingsScreen({
       <input
         ref={fileRef}
         type="file"
-        accept="application/json"
+        accept="application/json,.json"
         className="hidden"
         aria-label={t(lang, "importBackup")}
         onChange={(e) => {
@@ -1483,7 +1519,7 @@ function SettingsScreen({
         onClick={() => {
           if (window.confirm(t(lang, "confirmDelete"))) {
             setState(mode === "demo" ? buildSeed(today) : { ...emptyState(lang), onboarded: true });
-            showToast(t(lang, "saved"));
+            showToast(t(lang, "deleted"));
           }
         }}
       >
@@ -1529,8 +1565,8 @@ function WalaForm({
       onSubmit={(e) => {
         e.preventDefault();
         const ratePaisa = parseRateToPaisa(rate);
-        const qtyMilli = Math.round(Number(qty) * 1000);
-        if (ratePaisa === null || !name.trim() || !(qtyMilli > 0)) {
+        const qtyMilli = parseQtyMilli(qty);
+        if (ratePaisa === null || !name.trim() || qtyMilli === null) {
           setError(t(lang, "errorAmount"));
           return;
         }
@@ -1539,7 +1575,7 @@ function WalaForm({
           preset,
           name: name.trim(),
           rateType: def.rateType,
-          unitLabel: unitLabel.trim() || def.unitLabel,
+          unitLabel: (unitLabel.trim() || def.unitLabel).slice(0, 24),
           rateHistory: [{ from: startDate, ratePaisa }],
           defaultQtyMilli: qtyMilli,
           qtyStepMilli: def.stepMilli,
@@ -1556,7 +1592,7 @@ function WalaForm({
       </h2>
       <label className={`${labelCls} mt-4`}>
         {t(lang, "name")}
-        <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} required />
+        <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className={inputCls} required />
       </label>
       <label className={`${labelCls} mt-3`}>
         {t(lang, "rate")}
@@ -1580,8 +1616,8 @@ function WalaForm({
       </label>
       {def.rateType === "perUnit" && (
         <label className={`${labelCls} mt-3`}>
-          Unit
-          <input value={unitLabel} onChange={(e) => setUnitLabel(e.target.value)} className={inputCls} />
+          {t(lang, "unit")}
+          <input value={unitLabel} maxLength={24} onChange={(e) => setUnitLabel(e.target.value)} className={inputCls} />
         </label>
       )}
       <button className={`${primaryCls} mt-5`}>{t(lang, "save")}</button>
@@ -1612,13 +1648,18 @@ function EditWalaForm({
   const [qty, setQty] = useState(String((wala?.defaultQtyMilli ?? 1000) / 1000));
   const [whatsapp, setWhatsapp] = useState(wala?.whatsapp ?? "");
   const [days, setDays] = useState<number[]>(wala?.schedule ?? []);
+  const [error, setError] = useState("");
   if (!wala) return null;
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const qtyMilli = Math.round(Number(qty) * 1000);
-        if (!name.trim() || !(qtyMilli > 0)) return;
+        const qtyMilli = parseQtyMilli(qty);
+        const normalizedWhatsapp = whatsapp.trim() ? normalizeWhatsapp(whatsapp) : null;
+        if (!name.trim() || qtyMilli === null || (whatsapp.trim() && !normalizedWhatsapp)) {
+          setError(t(lang, "errorAmount"));
+          return;
+        }
         update((s) => ({
           ...s,
           walay: s.walay.map((w) => {
@@ -1626,14 +1667,16 @@ function EditWalaForm({
             const { whatsapp: _oldWhatsapp, ...restWala } = w;
             return {
               ...restWala,
-              ...(whatsapp.trim() ? { whatsapp: whatsapp.replace(/\D/g, "").replace(/^0/, "92") } : {}),
+              ...(normalizedWhatsapp ? { whatsapp: normalizedWhatsapp } : {}),
               name: name.trim(),
               defaultQtyMilli: qtyMilli,
               schedule: days,
               scheduleHistory: [
                 ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
                 { from: todayLocal(), days }
-              ].filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
+              ]
+                .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
+                .sort((a, b) => a.from.localeCompare(b.from))
             };
           })
         }));
@@ -1643,10 +1686,10 @@ function EditWalaForm({
       <h2 className="text-lg font-extrabold text-register">{t(lang, "editWala")}</h2>
       <label className={`${labelCls} mt-4`}>
         {t(lang, "name")}
-        <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} required />
+        <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className={inputCls} required />
       </label>
       <label className={`${labelCls} mt-3`}>
-        {t(lang, "rate")} (read-only)
+        {t(lang, "rate")} ({t(lang, "readOnly")})
         <input value={formatRs(rateAt(wala, todayLocal()))} readOnly className={`${inputCls} bg-paper`} />
       </label>
       <button
@@ -1664,24 +1707,34 @@ function EditWalaForm({
       )}
       <label className={`${labelCls} mt-3`}>
         {t(lang, "whatsappNumber")}
-        <input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} inputMode="tel" placeholder="92300…" className={inputCls} />
+        <input value={whatsapp} maxLength={20} onChange={(e) => setWhatsapp(e.target.value)} inputMode="tel" placeholder="92300…" className={inputCls} />
       </label>
       <fieldset className="mt-3">
         <legend className="text-sm font-bold">{t(lang, "scheduled")}</legend>
         <div className="mt-1 flex flex-wrap gap-1">
-          {["Itwar", "Peer", "Mangal", "Budh", "Jumerat", "Juma", "Hafta"].map((label, d) => (
+          {(lang === "ur"
+            ? ["اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"]
+            : lang === "en"
+              ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+              : ["Itwar", "Peer", "Mangal", "Budh", "Jumerat", "Juma", "Hafta"]
+          ).map((label, d) => (
             <button
               type="button"
               key={label}
               aria-pressed={days.includes(d)}
               onClick={() => setDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d].sort()))}
-              className={`min-h-12 rounded-full px-2 text-sm font-bold ${days.includes(d) ? "bg-register text-paper" : "border border-register"}`}
+              className={`min-h-12 rounded-md px-2 text-sm font-bold ${days.includes(d) ? "bg-register text-paper" : "border border-register"}`}
             >
               {label}
             </button>
           ))}
         </div>
       </fieldset>
+      {error && (
+        <p role="alert" className="mt-2 text-sm font-bold text-margin">
+          {error}
+        </p>
+      )}
       <button className={`${primaryCls} mt-5`}>{t(lang, "save")}</button>
       <button
         type="button"
@@ -1760,7 +1813,7 @@ function RateForm({
       </label>
       <label className={`${labelCls} mt-3`}>
         {t(lang, "rateFrom")}
-        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} required />
+        <input type="date" value={from} min={wala.startDate} onChange={(e) => setFrom(e.target.value)} className={inputCls} required />
       </label>
       {error && (
         <p role="alert" className="mt-2 text-sm font-bold text-margin">
@@ -1857,7 +1910,7 @@ function MoneyForm({
       </label>
       <label className={`${labelCls} mt-3`}>
         {t(lang, "note")}
-        <input value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} />
+        <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={inputCls} />
       </label>
       {error && (
         <p role="alert" className="mt-2 text-sm font-bold text-margin">
@@ -1909,9 +1962,9 @@ function DayForm({
         disabled={date > today}
         className={`${primaryCls} mt-5`}
         onClick={() => {
-          const qtyMilli = Math.round(Number(qty) * 1000);
-          if (wala.rateType === "perUnit" && qtyMilli <= 0) markNagha(wala, date);
-          else confirmDay(wala, date, qtyMilli > 0 ? qtyMilli : wala.defaultQtyMilli);
+          const qtyMilli = parseQtyMilli(qty);
+          if (wala.rateType === "perUnit" && qtyMilli === null) markNagha(wala, date);
+          else confirmDay(wala, date, qtyMilli ?? wala.defaultQtyMilli);
           onClose();
         }}
       >
