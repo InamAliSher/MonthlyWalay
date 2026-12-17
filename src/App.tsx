@@ -575,7 +575,7 @@ function AajScreen(props: {
           className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => props.setViewDate(addDays(viewDate, -1))}
         >
-          <ChevronLeft className="rtl:rotate-180" />
+          <ChevronLeft className="flip-rtl" />
         </button>
         <h2 className="text-center text-lg font-extrabold text-[#1E4634]">
           {viewDate === props.today ? `${t(lang, "today")} · ` : ""}
@@ -586,7 +586,7 @@ function AajScreen(props: {
           className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => props.setViewDate(addDays(viewDate, 1))}
         >
-          <ChevronRight className="rtl:rotate-180" />
+          <ChevronRight className="flip-rtl" />
         </button>
       </div>
       {pending.length > 0 && viewDate <= props.today && (
@@ -660,7 +660,7 @@ function AajScreen(props: {
                   disabled={viewDate > props.today}
                   title={viewDate > props.today ? t(lang, "futureBlocked") : undefined}
                   onClick={() => props.confirmDay(wala, viewDate)}
-                  className="min-h-11 flex-1 rounded-xl bg-[#1E4634] px-3 font-bold text-[#F6F3EA] disabled:opacity-40"
+                  className="min-h-11 flex-1 whitespace-nowrap rounded-xl bg-[#1E4634] px-2 text-sm font-bold text-[#F6F3EA] disabled:opacity-40"
                 >
                   {lang === "roman" ? CAME_VERB[wala.preset] : `${t(lang, "aaya")} ✓`}
                 </button>
@@ -733,7 +733,7 @@ function WalayScreen({
                       : `${formatQty(wala.defaultQtyMilli)} ${wala.unitLabel} × ${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)}`}
                   </span>
                 </span>
-                <ChevronRight className="rtl:rotate-180" />
+                <ChevronRight className="flip-rtl" />
               </button>
             </li>
           );
@@ -797,7 +797,7 @@ function WalaDetail({
   return (
     <section>
       <button onClick={onBack} className="flex min-h-11 items-center gap-1 font-bold text-[#24507A]">
-        <ChevronLeft className="rtl:rotate-180" />
+        <ChevronLeft className="flip-rtl" />
         {t(lang, "back")}
       </button>
       <h2 className="text-xl font-extrabold text-[#1E4634]" dir="auto">
@@ -841,7 +841,7 @@ function WalaDetail({
           className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => setMonth(addMonths(month, -1))}
         >
-          <ChevronLeft className="rtl:rotate-180" />
+          <ChevronLeft className="flip-rtl" />
         </button>
         <h3 className="font-extrabold">
           {monthLabel(month, lang)} · {t(lang, "calendar")}
@@ -851,7 +851,7 @@ function WalaDetail({
           className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => setMonth(addMonths(month, 1))}
         >
-          <ChevronRight className="rtl:rotate-180" />
+          <ChevronRight className="flip-rtl" />
         </button>
       </div>
       <div className="mt-2 grid grid-cols-7 gap-1" dir={lang === "ur" ? "rtl" : "ltr"}>
@@ -1063,7 +1063,7 @@ function MahinaScreen({
           className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => setViewMonth(addMonths(viewMonth, -1))}
         >
-          <ChevronLeft className="rtl:rotate-180" />
+          <ChevronLeft className="flip-rtl" />
         </button>
         <h2 className="text-lg font-extrabold text-[#1E4634]">{monthLabel(viewMonth, lang)}</h2>
         <button
@@ -1071,7 +1071,7 @@ function MahinaScreen({
           className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[#1E4634]/40"
           onClick={() => setViewMonth(addMonths(viewMonth, 1))}
         >
-          <ChevronRight className="rtl:rotate-180" />
+          <ChevronRight className="flip-rtl" />
         </button>
       </div>
       <div className="tabular mt-4 grid grid-cols-2 gap-2 text-center" dir="ltr">
