@@ -5,6 +5,7 @@ import { buildSeed, reseedIfStaleDemo } from "../src/domain/seed";
 import { entryAmountPaisa, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "../src/domain/money";
 import { billText, normalizeWhatsapp } from "../src/domain/share";
 import { validateState } from "../src/domain/validate";
+import { isMonthKey, isRealDate } from "../src/domain/dates";
 import type { AppState } from "../src/domain/types";
 
 describe("money", () => {
@@ -404,5 +405,30 @@ describe("Gate2 expansion", () => {
     blank.entries = blank.entries.filter((e) => e.walaId !== "demo-doodh" || !e.date.startsWith("2026-12"));
     const bb = computeBill(blank, "demo-doodh", "2026-12", "2026-12-20")!;
     expect([bb.scheduledDays, bb.khaliDays, bb.pendingDays]).toEqual([20, 19, 1]);
+  });
+  it("audit regressions: sortOrder clamp, whatsapp normalize, year bounds, katauti label", () => {
+    const base = buildSeed("2026-12-20");
+    const poisoned = JSON.parse(JSON.stringify(base)) as AppState;
+    poisoned.walay[0]!.sortOrder = 61457;
+    const v = validateState(poisoned);
+    expect(v.ok).toBe(true);
+    if (v.ok) expect(v.state.walay[0]!.sortOrder).toBe(1000);
+    const wa = JSON.parse(JSON.stringify(base)) as AppState;
+    wa.walay[0]!.whatsapp = "0300 1234567";
+    const vw = validateState(wa);
+    expect(vw.ok).toBe(true);
+    if (vw.ok) expect(vw.state.walay[0]!.whatsapp).toBe("923001234567");
+    expect(isRealDate("0026-12-01")).toBe(false);
+    expect(isMonthKey("0026-01")).toBe(false);
+    const st = buildSeed("2026-12-20");
+    st.money = st.money.filter((m) => m.walaId !== "demo-cable");
+    st.money.push(
+      { id: "p1", walaId: "demo-cable", date: "2026-12-05", appliesToMonth: "2026-12", kind: "payment", amountPaisa: 10000 },
+      { id: "k9", walaId: "demo-cable", date: "2026-12-05", appliesToMonth: "2026-12", kind: "deduction", amountPaisa: 400000 }
+    );
+    const cable = st.walay.find((w) => w.id === "demo-cable")!;
+    const text = billText(cable, computeBill(st, "demo-cable", "2026-12", "2026-12-20")!, "roman", false, "2026-12-20");
+    expect(text).toContain("Aglay mahinay mein adjust hoga");
+    expect(text).not.toContain("*Zyada diye");
   });
 });

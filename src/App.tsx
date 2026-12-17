@@ -23,7 +23,7 @@ import {
   X
 } from "lucide-react";
 import { computeBill, isScheduled, rateAt, type Bill } from "./domain/bill";
-import { addDays, addMonths, dateLabel, daysInMonth, monthLabel, monthOf, pad, todayLocal, weekday } from "./domain/dates";
+import { addDays, addMonths, dateLabel, daysInMonth, isRealDate, monthLabel, monthOf, pad, todayLocal, weekday } from "./domain/dates";
 import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
 import { buildSeed, emptyState, isStaleDemo, reseedIfStaleDemo, uid } from "./domain/seed";
 import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
@@ -53,19 +53,36 @@ function loadState(mode: "demo" | "real", today: string): AppState {
       return null;
     }
   })();
-  if (raw) {
+  const tryLoad = (text: string | null): AppState | null => {
+    if (!text) return null;
     try {
-      const v = validateState(JSON.parse(raw));
-      if (v.ok) return mode === "demo" ? reseedIfStaleDemo(v.state, today) : v.state;
-      throw new Error(v.error);
+      const parsed = JSON.parse(text) as { walay?: { sortOrder?: unknown }[] };
+      if (Array.isArray(parsed.walay))
+        for (const w of parsed.walay)
+          if (typeof w.sortOrder === "number") w.sortOrder = Math.min(Math.max(Math.trunc(w.sortOrder), -1000), 1000);
+      const v = validateState(parsed);
+      return v.ok ? v.state : null;
     } catch {
-      try {
-        localStorage.setItem(`mw-${mode}-corrupt`, raw);
-        corruptPreserved = true;
-      } catch {
-        corruptPreserved = true;
-      }
+      return null;
     }
+  };
+  if (raw) {
+    const loaded = tryLoad(raw);
+    if (loaded) return mode === "demo" ? reseedIfStaleDemo(loaded, today) : loaded;
+    try {
+      localStorage.setItem(`mw-${mode}-corrupt`, raw);
+      corruptPreserved = true;
+    } catch {
+      corruptPreserved = false;
+    }
+    let corruptCopy: string | null = null;
+    try {
+      corruptCopy = localStorage.getItem(`mw-${mode}-corrupt`);
+    } catch {
+      corruptCopy = null;
+    }
+    const repaired = tryLoad(corruptCopy);
+    if (repaired) return mode === "demo" ? reseedIfStaleDemo(repaired, today) : repaired;
   }
   return mode === "demo" ? buildSeed(today) : emptyState();
 }
@@ -104,7 +121,7 @@ function radioKeys(e: React.KeyboardEvent<HTMLDivElement>) {
   if (e.key === "Home") next = 0;
   else if (e.key === "End") next = radios.length - 1;
   else {
-    const forward = e.key === "ArrowDown" || (e.key === "ArrowRight" ? !rtl : rtl);
+    const forward = e.key === "ArrowDown" || (e.key === "ArrowRight" ? !rtl : e.key === "ArrowLeft" ? rtl : false);
     next = (idx + (forward ? 1 : -1) + radios.length) % radios.length;
   }
   radios[next]?.focus();
@@ -148,7 +165,7 @@ export default function App() {
   const dir = lang === "ur" ? "rtl" : "ltr";
 
   useEffect(() => {
-    document.documentElement.lang = lang === "ur" ? "ur" : lang === "en" ? "en" : "ur-PK";
+    document.documentElement.lang = lang === "ur" ? "ur" : lang === "en" ? "en" : "ur-Latn-PK";
     document.documentElement.dir = dir;
   }, [lang, dir]);
   useEffect(() => {
@@ -293,10 +310,11 @@ export default function App() {
       showToast(t(lang, "errorAmount"));
       return;
     }
-    if (date > today) {
+    if (date > today || date < wala.startDate || (wala.archivedAt && date > wala.archivedAt)) {
       showToast(t(lang, "futureBlocked"));
       return;
     }
+    const prevEntry = entryFor(wala.id, date);
     update((s) => ({
       ...s,
       entries: [
@@ -306,7 +324,8 @@ export default function App() {
           date,
           status: "aaya" as const,
           qtyMilli: qtyMilli ?? wala.defaultQtyMilli,
-          ratePaisa: entryFor(wala.id, date)?.ratePaisa ?? rateAt(wala, date)
+          ratePaisa: prevEntry?.ratePaisa ?? rateAt(wala, date),
+          ...(prevEntry?.note ? { note: prevEntry.note } : {})
         }
       ]
     }));
@@ -324,7 +343,7 @@ export default function App() {
     }
     update((s) => ({
       ...s,
-      entries: [...s.entries.filter((e) => !(e.walaId === wala.id && e.date === date)), { walaId: wala.id, date, status: "nagha" as const }]
+      entries: [...s.entries.filter((e) => !(e.walaId === wala.id && e.date === date)), { walaId: wala.id, date, status: "nagha" as const, ...(entryFor(wala.id, date)?.note ? { note: entryFor(wala.id, date)!.note } : {}) }]
     }));
     showToast(t(lang, "saved"));
   };
@@ -602,7 +621,7 @@ export default function App() {
               today={today}
               onClose={() => setSheet(null)}
               onSave={(wala) => {
-                update((s) => ({ ...s, walay: [...s.walay, wala] }));
+                update((s) => ({ ...s, walay: [...s.walay, { ...wala, sortOrder: Math.max(0, ...s.walay.map((w) => w.sortOrder)) + 1 }] }));
                 setSheet(null);
                 showToast(t(lang, "saved"));
               }}
@@ -701,6 +720,16 @@ function SheetShell({
       (returnFocus.current as HTMLElement | null)?.focus?.();
     };
   }, []);
+  useEffect(() => {
+    const dlg = ref.current;
+    if (dlg?.open && !dlg.contains(document.activeElement)) {
+      const heading = dlg.querySelector("h2");
+      if (heading) {
+        heading.setAttribute("tabindex", "-1");
+        (heading as HTMLElement).focus();
+      }
+    }
+  }, [label]);
   return (
     <dialog
       ref={ref}
@@ -716,7 +745,7 @@ function SheetShell({
           <button
             aria-label={closeLabel}
             onClick={onClose}
-            className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
+            className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           >
             <X size={20} />
           </button>
@@ -780,7 +809,7 @@ function AajScreen(props: {
       <div className="flex items-center justify-between gap-2">
         <button
           aria-label={t(lang, "prevDay")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
+          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => props.setViewDate(addDays(viewDate, -1))}
         >
           <ChevronLeft className="flip-rtl" />
@@ -791,7 +820,7 @@ function AajScreen(props: {
         </h2>
         <button
           aria-label={t(lang, "nextDay")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
+          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => props.setViewDate(addDays(viewDate, 1))}
         >
           <ChevronRight className="flip-rtl" />
@@ -873,17 +902,17 @@ function AajScreen(props: {
                 {wala.rateType === "perUnit" && (
                   <span className="flex flex-wrap items-center gap-1" dir="ltr">
                     <button
-                      aria-label={t(lang, "qtyLess")}
+                      aria-label={`${displayName(wala, lang)} — ${t(lang, "qtyLess")}`}
                       className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
-                      disabled={viewDate > props.today || qty - wala.qtyStepMilli <= 0}
+                      disabled={viewDate > props.today || entry?.status === "nagha" || qty - wala.qtyStepMilli <= 0}
                       onClick={() => props.confirmDay(wala, viewDate, qty - wala.qtyStepMilli)}
                     >
                       −
                     </button>
                     <span className="tabular min-w-10 text-center font-bold">{formatQty(qty)}</span>
                     <button
-                      aria-label={t(lang, "qtyMore")}
-                      disabled={viewDate > props.today}
+                      aria-label={`${displayName(wala, lang)} — ${t(lang, "qtyMore")}`}
+                      disabled={viewDate > props.today || entry?.status === "nagha"}
                       className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
                       onClick={() => props.confirmDay(wala, viewDate, qty + wala.qtyStepMilli)}
                     >
@@ -893,6 +922,7 @@ function AajScreen(props: {
                 )}
                 <button
                   disabled={viewDate > props.today}
+                  aria-label={`${displayName(wala, lang)} — ${CAME_VERB[lang][wala.preset]}`}
                   aria-pressed={entry?.status === "aaya"}
                   title={viewDate > props.today ? t(lang, "futureBlocked") : undefined}
                   onClick={() => props.confirmDay(wala, viewDate, qty)}
@@ -902,6 +932,7 @@ function AajScreen(props: {
                 </button>
                 <button
                   disabled={viewDate > props.today || !scheduled}
+                  aria-label={`${displayName(wala, lang)} — ${t(lang, "nagha")}`}
                   aria-pressed={entry?.status === "nagha"}
                   title={viewDate > props.today ? t(lang, "futureBlocked") : !scheduled ? t(lang, "offSchedule") : undefined}
                   onClick={() => props.markNagha(wala, viewDate)}
@@ -1008,7 +1039,9 @@ function WalayScreen({
                         if (w.id !== wala.id) return w;
                         const { archivedAt: _drop, ...rest } = w;
                         const history = [
-                          ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
+                          ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory).filter(
+                            (point) => point.from <= todayLocal()
+                          ),
                           { from: todayLocal(), days: w.schedule }
                         ]
                           .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
@@ -1114,17 +1147,17 @@ function WalaDetail({
       <div className="mt-5 flex items-center justify-between">
         <button
           aria-label={t(lang, "prevMonth")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
+          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => setMonth(addMonths(month, -1) < "2020-01" ? month : addMonths(month, -1))}
         >
           <ChevronLeft className="flip-rtl" />
         </button>
-        <h3 className="font-extrabold">
+        <h3 className="min-w-0 flex-1 break-words text-center font-extrabold">
           {monthLabel(month, lang)} · {t(lang, "calendar")}
         </h3>
         <button
           aria-label={t(lang, "nextMonth")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
+          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => setMonth(addMonths(month, 1) > addMonths(monthOf(today), 12) ? month : addMonths(month, 1))}
         >
           <ChevronRight className="flip-rtl" />
@@ -1159,7 +1192,7 @@ function WalaDetail({
                 <button
                   key={date}
                   onClick={() => openSheet({ kind: "day", walaId, date })}
-                  aria-label={`${dateLabel(date, lang)} ${e?.status ?? (khali ? t(lang, "khali") : "")}`}
+                  aria-label={`${dateLabel(date, lang)} ${e ? t(lang, e.status) : khali ? t(lang, "khali") : scheduled ? t(lang, "scheduled") : ""}`}
                   className={`flex min-h-12 flex-col items-center justify-center rounded-md border text-sm font-semibold ${date === today ? "ring-2 ring-margin ring-offset-1 ring-offset-paper" : ""} ${
                     e?.status === "aaya"
                       ? "border-register bg-transparent font-extrabold text-register"
@@ -1212,7 +1245,7 @@ function WalaDetail({
               type="date"
               value={rangeFrom}
               onChange={(e) => setRangeFrom(e.target.value)}
-              className="mt-1 min-h-12 w-full rounded-lg border border-register/40 bg-paper px-2"
+              className="mt-1 min-h-12 w-full rounded-lg border border-register/70 bg-paper px-2"
             />
           </label>
           <label className="text-sm font-semibold">
@@ -1221,13 +1254,17 @@ function WalaDetail({
               type="date"
               value={rangeTo}
               onChange={(e) => setRangeTo(e.target.value)}
-              className="mt-1 min-h-12 w-full rounded-lg border border-register/40 bg-paper px-2"
+              className="mt-1 min-h-12 w-full rounded-lg border border-register/70 bg-paper px-2"
             />
           </label>
         </div>
         <button
           className="mt-3 min-h-12 w-full rounded-xl border-2 border-margin font-bold text-margin"
           onClick={() => {
+            if (!isRealDate(rangeFrom) || !isRealDate(rangeTo)) {
+              showToast(t(lang, "rangeReversed"));
+              return;
+            }
             if (rangeFrom > rangeTo) {
               showToast(t(lang, "rangeReversed"));
               return;
@@ -1295,7 +1332,7 @@ function WalaDetail({
 
 function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bill; hide: boolean }) {
   return (
-    <div className="mt-4 rounded-md border-2 border-register/40 bg-transparent p-4">
+    <div className="mt-4 rounded-md border-2 border-register/70 bg-transparent p-4">
       <div className="flex items-start justify-between">
         <h3 className="font-extrabold text-register">
           <span dir="auto">{displayName(wala, lang)}</span> · {monthLabel(bill.month, lang)}
@@ -1316,8 +1353,8 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
         ) : (
           bill.segments.map((seg) => (
             <p key={seg.ratePaisa} dir="ltr" className="text-start">
-              {formatQty(seg.qtyMilli)} {unitLabelDisplay(wala.unitLabel, lang)} × {formatRs(seg.ratePaisa, hide)} ={" "}
-              {formatRs(seg.amountPaisa, hide)} ({seg.days} {t(lang, "days")})
+              {formatQty(seg.qtyMilli)} {unitLabelDisplay(wala.unitLabel, lang)} ({seg.days} {t(lang, "days")},{" "}
+              {formatRs(seg.ratePaisa, hide)}): {formatRs(seg.amountPaisa, hide)}
             </p>
           ))
         )}
@@ -1417,7 +1454,7 @@ function MahinaScreen({
       <div className="flex items-center justify-between">
         <button
           aria-label={t(lang, "prevMonth")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
+          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => setViewMonth(addMonths(viewMonth, -1) < "2020-01" ? viewMonth : addMonths(viewMonth, -1))}
         >
           <ChevronLeft className="flip-rtl" />
@@ -1427,7 +1464,7 @@ function MahinaScreen({
         </h2>
         <button
           aria-label={t(lang, "nextMonth")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/40"
+          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => setViewMonth(addMonths(viewMonth, 1) > addMonths(monthOf(today), 12) ? viewMonth : addMonths(viewMonth, 1))}
         >
           <ChevronRight className="flip-rtl" />
@@ -1451,7 +1488,7 @@ function MahinaScreen({
                 </span>
               </p>
             ))}
-            <p className="mt-3 flex items-center justify-between">
+            <p className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <span className="text-lg font-extrabold text-register">{totals.baqi < 0 ? t(lang, "zyadaDiye") : t(lang, "baqi")}</span>
               <span
                 dir="ltr"
@@ -1492,15 +1529,17 @@ function MahinaScreen({
                     {bill.khaliDays} {t(lang, "khali")}
                   </p>
                 )}
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex flex-wrap gap-2">
                   <button
-                    className="flex min-h-12 flex-1 items-center justify-center gap-1 rounded-xl bg-register font-bold text-paper"
+                    aria-label={`${displayName(wala, lang)} — ${t(lang, "bhejein")}`}
+                    className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-register font-bold text-paper"
                     onClick={() => openSheet({ kind: "share", walaId: wala.id, month: viewMonth })}
                   >
                     <Share2 size={16} />
                     {t(lang, "bhejein")}
                   </button>
                   <button
+                    aria-label={`${displayName(wala, lang)} — ${t(lang, "adaigi")}`}
                     className="min-h-12 rounded-xl border border-ballpoint px-3 font-bold text-ballpoint"
                     onClick={() => openSheet({ kind: "money", walaId: wala.id, month: viewMonth })}
                   >
@@ -1549,7 +1588,7 @@ function SettingsScreen({
   const [importing, setImporting] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<{ message: string; danger?: boolean; run: () => void } | null>(null);
   const exportBackup = () => {
-    const blob = new Blob([JSON.stringify({ ...state, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ ...state, exportedAt: new Date().toISOString() })], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -1562,7 +1601,7 @@ function SettingsScreen({
     if (importing) return;
     setImporting(true);
     try {
-      if (file.size > 2_000_000) {
+      if (file.size > 12_000_000) {
         showToast(t(lang, "importError"));
         return;
       }
@@ -1589,13 +1628,13 @@ function SettingsScreen({
     }
   };
   const row =
-    "flex min-h-14 w-full items-center justify-between gap-3 rounded-md border border-register/30 bg-transparent p-4 text-start font-semibold";
+    "flex min-h-14 w-full flex-wrap items-center justify-between gap-3 rounded-md border border-register/30 bg-transparent p-4 text-start font-semibold";
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-extrabold text-register">{t(lang, "settings")}</h2>
       {pendingConfirm && (
-        <div role="alertdialog" aria-label={pendingConfirm.message} className="rounded-md border-2 border-margin bg-paper p-4">
-          <p className="font-semibold">{pendingConfirm.message}</p>
+        <SheetShell label={t(lang, "confirmAction")} closeLabel={t(lang, "close")} onClose={() => setPendingConfirm(null)}>
+          <h2 className="font-semibold">{pendingConfirm.message}</h2>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               className={`min-h-12 flex-1 rounded-md px-4 font-extrabold text-paper ${pendingConfirm.danger ? "bg-margin" : "bg-register"}`}
@@ -1615,7 +1654,7 @@ function SettingsScreen({
               {t(lang, "cancel")}
             </button>
           </div>
-        </div>
+        </SheetShell>
       )}
       <label className={row}>
         <span>{t(lang, "hideAmounts")}</span>
@@ -1698,7 +1737,7 @@ function SettingsScreen({
   );
 }
 
-const inputCls = "mt-1 min-h-12 w-full rounded-xl border border-register/40 bg-paper px-3";
+const inputCls = "mt-1 min-h-12 w-full rounded-xl border border-register/70 bg-paper px-3";
 const labelCls = "block text-sm font-bold";
 const primaryCls = "min-h-12 w-full rounded-xl bg-register font-extrabold text-paper disabled:opacity-40";
 
@@ -1753,7 +1792,7 @@ function WalaForm({
           scheduleHistory: [],
           startDate,
           sentMonths: [],
-          sortOrder: 1000 + (Date.now() % 100000)
+          sortOrder: 99
         });
       }}
     >
@@ -1852,10 +1891,13 @@ function EditWalaForm({
               name: name.trim(),
               defaultQtyMilli: qtyMilli,
               schedule: days,
-              scheduleHistory: [
-                ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
-                { from: todayLocal(), days }
-              ]
+              scheduleHistory:
+                JSON.stringify([...days].sort()) === JSON.stringify([...w.schedule].sort())
+                  ? w.scheduleHistory
+                  : [
+                      ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
+                      { from: todayLocal(), days }
+                    ]
                 .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
                 .sort((a, b) => a.from.localeCompare(b.from))
             };
@@ -1998,7 +2040,12 @@ function RateForm({
                 }
               : w
           ),
-          entries: s.entries.map((e) => (e.walaId === walaId && e.date >= from && e.status === "aaya" ? { ...e, ratePaisa } : e))
+          entries: s.entries.map((e) => {
+            const nextFrom = wala.rateHistory.find((r) => r.from > from)?.from;
+            return e.walaId === walaId && e.date >= from && (!nextFrom || e.date < nextFrom) && e.status === "aaya"
+              ? { ...e, ratePaisa }
+              : e;
+          })
         }));
         showToast(t(lang, "saved"));
         onClose();
@@ -2359,7 +2406,7 @@ function ShareSheet({
             update((s) => ({
               ...s,
               walay: s.walay.map((w) =>
-                w.id === walaId && !w.sentMonths.includes(month) ? { ...w, sentMonths: [...w.sentMonths, month] } : w
+                w.id === walaId && !w.sentMonths.includes(month) ? { ...w, sentMonths: [...w.sentMonths, month].slice(-240) } : w
               )
             }));
             showToast(t(lang, "sentToast"));
