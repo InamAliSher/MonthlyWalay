@@ -25,7 +25,7 @@ import {
 import { computeBill, isScheduled, rateAt, type Bill } from "./domain/bill";
 import { addDays, addMonths, dateLabel, daysInMonth, monthLabel, monthOf, pad, todayLocal, weekday } from "./domain/dates";
 import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
-import { buildSeed, emptyState, uid } from "./domain/seed";
+import { buildSeed, emptyState, reseedIfStaleDemo, uid } from "./domain/seed";
 import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
 import { validateState } from "./domain/validate";
@@ -56,7 +56,7 @@ function loadState(mode: "demo" | "real", today: string): AppState {
   if (raw) {
     try {
       const v = validateState(JSON.parse(raw));
-      if (v.ok) return v.state;
+      if (v.ok) return mode === "demo" ? reseedIfStaleDemo(v.state, today) : v.state;
       throw new Error(v.error);
     } catch {
       try {

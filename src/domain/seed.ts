@@ -181,3 +181,19 @@ export function buildSeed(today: string): AppState {
     updatedAt: now
   };
 }
+
+/**
+ * Demo aging guard: a seeded demo opened long after its seedStamp
+ * shows a dead month (every day khali, baqi frozen). Reseed only
+ * when the demo is untouched since seeding (updatedAt still equals
+ * createdAt) and its seed month is older than last month, so a
+ * demo the user has actually played with is never destroyed.
+ * Language and hide-amounts preferences carry over.
+ */
+export function reseedIfStaleDemo(state: AppState, today: string): AppState {
+  if (!state.demoMode || !state.seedStamp) return state;
+  if (state.updatedAt !== state.createdAt) return state;
+  if (monthOf(state.seedStamp) >= addMonths(monthOf(today), -1)) return state;
+  const fresh = buildSeed(today);
+  return { ...fresh, lang: state.lang, hideAmounts: state.hideAmounts };
+}
