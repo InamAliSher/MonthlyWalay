@@ -187,6 +187,7 @@ export default function App() {
     setViewMonth((m) => (m === monthOf(prev) ? monthOf(today) : m));
   }, [today]);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [bannerReloadConfirm, setBannerReloadConfirm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [corrupt, setCorrupt] = useState<CorruptInfo | null>(corruptInfo);
@@ -548,13 +549,7 @@ export default function App() {
               {isStaleDemo(state, today) && (
                 <p className="mt-1 text-xs font-bold text-margin">
                   {t(lang, "demoStale")}{" "}
-                  <button
-                    className="underline"
-                    onClick={() => {
-                      replaceRef.current = true;
-                      setState({ ...buildSeed(today), lang, hideAmounts: state.hideAmounts });
-                    }}
-                  >
+                  <button className="underline" onClick={() => setBannerReloadConfirm(true)}>
                     {t(lang, "reloadDemo")}
                   </button>
                 </p>
@@ -871,6 +866,34 @@ export default function App() {
               openSheet={setSheet}
             />
           )}
+        </SheetShell>
+      )}
+      {bannerReloadConfirm && (
+        <SheetShell label={t(lang, "confirmAction")} closeLabel={t(lang, "close")} onClose={() => setBannerReloadConfirm(false)}>
+          <h2 className="font-semibold">{t(lang, "reloadDemo")}?</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              className="min-h-12 flex-1 rounded-md bg-register px-4 font-extrabold text-paper"
+              onClick={() => {
+                setBannerReloadConfirm(false);
+                setUndoStack((u) => [...u.slice(-19), stateRef.current]);
+                armUndoExpiry();
+                replaceRef.current = true;
+                setState({ ...buildSeed(today), lang, hideAmounts: state.hideAmounts });
+                showToast(t(lang, "saved"));
+              }}
+            >
+              {t(lang, "confirmAction")}
+            </button>
+            <button
+              autoFocus
+              data-autofocus="true"
+              className="min-h-12 flex-1 rounded-md border border-register px-4 font-bold"
+              onClick={() => setBannerReloadConfirm(false)}
+            >
+              {t(lang, "cancel")}
+            </button>
+          </div>
         </SheetShell>
       )}
     </div>
@@ -2231,6 +2254,12 @@ function EditWalaForm({
       }}
     >
       <h2 className="text-lg font-extrabold text-register">{t(lang, "editWala")}</h2>
+      {wala.archivedAt && (
+        <p className="mt-2 text-sm font-semibold text-faint">
+          <span className="stamp text-faint">{t(lang, "archived")}</span> · {dateLabel(wala.archivedAt, lang)}
+          <span className="mt-1 block">{t(lang, "archivedEditNote")}</span>
+        </p>
+      )}
       <label className={`${labelCls} mt-4`}>
         {t(lang, "name")}
         <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className={inputCls} required />
@@ -2291,30 +2320,32 @@ function EditWalaForm({
       )}
       <button className={`${primaryCls} mt-5`}>{t(lang, "save")}</button>
       {wala.rateType === "fixed" && <p className="mt-3 text-sm font-semibold text-faint">{t(lang, "fixedFullMonthNote")}</p>}
-      <p className="mt-3 text-sm font-semibold text-faint">{t(lang, "pauseNote")}</p>
-      <button
-        type="button"
-        className="mt-3 min-h-12 w-full font-bold text-margin"
-        onClick={() => {
-          update((s) => ({
-            ...s,
-            walay: s.walay.map((w) => {
-              if (w.id !== walaId) return w;
-              const history = [
-                ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
-                { from: addDays(todayLocal(), 1), days: [] as number[] }
-              ]
-                .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
-                .sort((a, b) => a.from.localeCompare(b.from));
-              return { ...w, archivedAt: todayLocal(), scheduleHistory: history };
-            })
-          }));
-          showToast(t(lang, "archivedToast"));
-          onClose();
-        }}
-      >
-        {t(lang, "archive")}
-      </button>
+      {!wala.archivedAt && <p className="mt-3 text-sm font-semibold text-faint">{t(lang, "pauseNote")}</p>}
+      {!wala.archivedAt && (
+        <button
+          type="button"
+          className="mt-3 min-h-12 w-full font-bold text-margin"
+          onClick={() => {
+            update((s) => ({
+              ...s,
+              walay: s.walay.map((w) => {
+                if (w.id !== walaId) return w;
+                const history = [
+                  ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
+                  { from: addDays(todayLocal(), 1), days: [] as number[] }
+                ]
+                  .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
+                  .sort((a, b) => a.from.localeCompare(b.from));
+                return { ...w, archivedAt: todayLocal(), scheduleHistory: history };
+              })
+            }));
+            showToast(t(lang, "archivedToast"));
+            onClose();
+          }}
+        >
+          {t(lang, "archive")}
+        </button>
+      )}
     </form>
   );
 }
