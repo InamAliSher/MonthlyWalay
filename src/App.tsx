@@ -549,7 +549,7 @@ export default function App() {
           e.preventDefault();
           mainRef.current?.focus();
         }}
-        className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-register focus:px-4 focus:py-3 focus:font-bold focus:text-paper"
+        className="absolute -top-24 start-4 z-50 rounded-md bg-register px-4 py-3 font-bold text-paper focus:top-4"
       >
         {t(lang, "skipToHisaab")}
       </a>
