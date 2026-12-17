@@ -5,11 +5,14 @@ const PRESETS = ["doodh", "paani", "akhbar", "kaam", "roti", "cable", "van", "ot
 const KINDS = ["advance", "payment", "bonus", "deduction"];
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const normalizeWa = (input: string): string | null => {
-  let digits = input.replace(/\D/g, "");
+  const ascii = input.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  if (!/^[+0-9\s()-]+$/.test(ascii.trim())) return null;
+  let digits = ascii.replace(/\D/g, "");
   if (digits.startsWith("0092")) digits = digits.slice(2);
   else if (digits.startsWith("0")) digits = "92" + digits.slice(1);
   else if (/^3\d{9}$/.test(digits)) digits = "92" + digits;
-  return /^92\d{10}$/.test(digits) ? digits : null;
+  if (/^9203\d{9}$/.test(digits)) digits = "92" + digits.slice(3); // +92 (0)300 form
+  return /^923\d{9}$/.test(digits) ? digits : null; // Pakistan mobile only
 };
 const cleanText = (v: string) =>
   Array.from(v)
@@ -20,8 +23,9 @@ const cleanText = (v: string) =>
         cp > 0x1f &&
         cp !== 0x7f &&
         !(cp >= 0x202a && cp <= 0x202e) &&
-        !(cp >= 0x2066 && cp <= 0x2069) &&
-        ![0x200e, 0x200f, 0x061c, 0x2060, 0xfeff].includes(cp)
+        !(cp >= 0x2066 && cp <= 0x206f) &&
+        !(cp >= 0xd800 && cp <= 0xdfff) &&
+        ![0x200b, 0x200e, 0x200f, 0x061c, 0x2060, 0xfeff, 0x00ad, 0x180e, 0x034f].includes(cp)
       );
     })
     .map((ch) => (ch === "\n" || ch === "\r" || ch === "\t" ? " " : ch))
@@ -30,7 +34,14 @@ const cleanText = (v: string) =>
     .trim();
 const isInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
 
-export function validateState(raw: unknown): { ok: true; state: AppState } | { ok: false; error: string } {
+// `today` is passed only on file import: a backup must not smuggle
+// in what the UI blocks (future aaya that would charge itself when
+// the date arrives, future rate, future non-advance cash, entries
+// outside the wala's life). Stored-state load omits it, so a clock
+// change never makes a household's own data unreadable. A future
+// advance and the archive schedule point (tomorrow, days=[]) are
+// legitimate and stay allowed.
+export function validateState(raw: unknown, today?: string): { ok: true; state: AppState } | { ok: false; error: string } {
   if (!isObj(raw)) return { ok: false, error: "File sahi nahi hai." };
   if (raw.version !== 1) return { ok: false, error: "Version match nahi karta." };
   if (!["roman", "ur", "en"].includes(String(raw.lang))) return { ok: false, error: "Language sahi nahi." };
@@ -50,6 +61,7 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
     return { ok: false, error: "Data had se bara hai." };
   if (typeof raw.householdName === "string" && raw.householdName.length > 80) return { ok: false, error: "Data adhoora hai." };
   const ids = new Set<string>();
+  const lifespan = new Map<string, { start: string; archived?: string | undefined }>();
   for (const w of raw.walay) {
     if (!isObj(w) || typeof w.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(w.id) || ids.has(w.id))
       return { ok: false, error: "Wala record sahi nahi." };
@@ -57,6 +69,17 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
     if (!PRESETS.includes(String(w.preset)) || typeof w.name !== "string" || !w.name.trim())
       return { ok: false, error: "Wala naam/type sahi nahi." };
     if (!["perUnit", "fixed"].includes(String(w.rateType))) return { ok: false, error: "Rate type sahi nahi." };
+    const presetRate = {
+      doodh: "perUnit",
+      paani: "perUnit",
+      akhbar: "perUnit",
+      kaam: "fixed",
+      roti: "perUnit",
+      cable: "fixed",
+      van: "fixed",
+      other: "perUnit"
+    }[String(w.preset)];
+    if (presetRate && w.rateType !== presetRate) return { ok: false, error: "Rate type sahi nahi." };
     if (!Array.isArray(w.rateHistory) || w.rateHistory.length === 0 || w.rateHistory.length > 500)
       return { ok: false, error: "Rate history khali hai." };
     let lastFrom = "";
@@ -114,8 +137,16 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
     // future rate/schedule silently rewrites earlier months on import.
     const firstRate = (w.rateHistory as { from: string }[])[0];
     if (firstRate && firstRate.from > (w.startDate as string)) return { ok: false, error: "Rate history tartib mein nahi." };
-    const schedHist = (w.scheduleHistory ?? []) as { from: string }[];
+    const schedHist = (w.scheduleHistory ?? []) as { from: string; days: number[] }[];
     if (schedHist.length > 0 && schedHist[0]!.from > (w.startDate as string)) return { ok: false, error: "Schedule sahi nahi." };
+    lifespan.set(w.id, { start: w.startDate as string, archived: w.archivedAt as string | undefined });
+    if (today) {
+      if ((w.startDate as string) > today) return { ok: false, error: "Start date sahi nahi." };
+      if (typeof w.archivedAt === "string" && w.archivedAt > today) return { ok: false, error: "Archive date sahi nahi." };
+      if ((w.rateHistory as { from: string }[]).some((r) => r.from > today)) return { ok: false, error: "Rate sahi nahi." };
+      if (schedHist.some((x) => x.from > today && x.days.length > 0)) return { ok: false, error: "Schedule sahi nahi." };
+      if (((w.sentMonths ?? []) as string[]).some((m) => m > today.slice(0, 7))) return { ok: false, error: "Data adhoora hai." };
+    }
   }
   const dayKeys = new Set<string>();
   for (const e of raw.entries) {
@@ -130,6 +161,11 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
     if (e.ratePaisa !== undefined && (!isInt(e.ratePaisa) || e.ratePaisa < 0 || e.ratePaisa > 100_000_000))
       return { ok: false, error: "Entry rate sahi nahi." };
     if (e.note !== undefined && (typeof e.note !== "string" || e.note.length > 200)) return { ok: false, error: "Entry sahi nahi." };
+    if (today) {
+      const life = lifespan.get(e.walaId);
+      if (e.date > today || (life && (e.date < life.start || (life.archived && e.date > life.archived))))
+        return { ok: false, error: "Entry date sahi nahi." };
+    }
   }
   const moneyIds = new Set<string>();
   for (const m of raw.money) {
@@ -143,6 +179,9 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
     if (typeof m.appliesToMonth !== "string" || !isMonthKey(m.appliesToMonth)) return { ok: false, error: "Mahina sahi nahi." };
     if (!KINDS.includes(String(m.kind))) return { ok: false, error: "Paisay ki qisam sahi nahi." };
     if (!isInt(m.amountPaisa) || m.amountPaisa <= 0 || m.amountPaisa > 100_000_000) return { ok: false, error: "Raqam had se bahar hai." };
+    if (today && m.date > today && m.kind !== "advance") return { ok: false, error: "Paisay ki date sahi nahi." };
+    if (today && (m.appliesToMonth as string) > `${Number(today.slice(0, 4)) + 1}-${today.slice(5, 7)}`)
+      return { ok: false, error: "Mahina sahi nahi." };
   }
   const r = raw as unknown as AppState;
   const state: AppState = {
@@ -156,7 +195,7 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
     walay: r.walay.map((w) => ({
       id: w.id,
       preset: w.preset,
-      name: cleanText(w.name) || w.preset,
+      name: cleanText(w.name) || "Wala",
       rateType: w.rateType,
       unitLabel: cleanText(w.unitLabel ?? "daffa") || "daffa",
       rateHistory: w.rateHistory.map((x) => ({ from: x.from, ratePaisa: x.ratePaisa })),
@@ -174,8 +213,9 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
       walaId: e.walaId,
       date: e.date,
       status: e.status,
-      ...(e.qtyMilli !== undefined ? { qtyMilli: e.qtyMilli } : {}),
-      ...(e.ratePaisa !== undefined ? { ratePaisa: e.ratePaisa } : {}),
+      // nagha carries no quantity or rate; strip smuggled values
+      ...(e.status === "aaya" && e.qtyMilli !== undefined ? { qtyMilli: e.qtyMilli } : {}),
+      ...(e.status === "aaya" && e.ratePaisa !== undefined ? { ratePaisa: e.ratePaisa } : {}),
       ...(e.note !== undefined && cleanText(e.note) ? { note: cleanText(e.note) } : {})
     })),
     money: r.money.map((m) => ({
