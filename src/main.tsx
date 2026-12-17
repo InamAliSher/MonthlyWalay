@@ -32,6 +32,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
         <p>Kuch ghalat ho gaya. Aap ka hisaab is browser mein mehfooz hai, pehle raw copy download kar lein.</p>
         <p>
           <button
+            className="whitespace-nowrap"
             onClick={() => {
               const raw = localStorage.getItem("mw-real-v1") ?? localStorage.getItem("mw-demo-v1") ?? "{}";
               const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
@@ -42,7 +43,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             }}
           >
-            Raw backup download karein
+            Raw copy lein
           </button>
         </p>
         <p>
