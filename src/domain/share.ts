@@ -1,4 +1,4 @@
-import { monthLabel } from "./dates";
+import { dateLabel, monthLabel } from "./dates";
 import { formatQty, formatRs } from "./money";
 import type { Bill } from "./bill";
 import type { Lang, Wala } from "./types";
@@ -27,6 +27,21 @@ const cleanName = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * Label for a negative baqi. "Zyada diye" means cash was overpaid,
+ * so it is only honest when cash diye alone overpaid what was owed
+ * (pichla + kul), or the credit was carried in as pichla. A credit
+ * that exists only because of katauti adjusts next month instead,
+ * even if some cash was also paid. The old katauti>=diye heuristic
+ * mislabelled both directions.
+ */
+export function negativeBaqiLabelKey(
+  bill: Pick<Bill, "diyePaisa" | "katautiPaisa" | "pichlaBaqiPaisa" | "kulPaisa">
+): "adjustNext" | "zyadaDiye" {
+  // Without katauti there would be no credit: katauti created it.
+  return bill.katautiPaisa > 0 && bill.pichlaBaqiPaisa + bill.kulPaisa - bill.diyePaisa >= 0 ? "adjustNext" : "zyadaDiye";
+}
+
 export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today?: string): string {
   const lines: string[] = [];
   const defaultNames = Object.values(PRESET_NAMES).map((m) => m[wala.preset]);
@@ -41,7 +56,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
       lines.push(
         // No false multiplication: per-day rounding means total qty x
         // rate can differ by paisa from the summed daily amounts.
-        `${formatQty(seg.qtyMilli)} ${cleanName(unitLabelDisplay(wala.unitLabel, lang)) || "daffa"} (${seg.days} ${t(lang, "days")}, ${formatRs(seg.ratePaisa, hide)}): ${formatRs(seg.amountPaisa, hide)}`
+        `${formatQty(seg.qtyMilli)} ${cleanName(unitLabelDisplay(wala.unitLabel, lang)) || "daffa"} (${seg.days} ${t(lang, seg.days === 1 ? "dayOne" : "days")}${bill.segments.length > 1 ? `, ${dateLabel(seg.fromDate, lang)}${seg.toDate !== seg.fromDate ? `–${dateLabel(seg.toDate, lang)}` : ""}` : ""}, ${formatRs(seg.ratePaisa, hide)}): ${formatRs(seg.amountPaisa, hide)}`
       );
     }
   }
@@ -49,7 +64,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
     lines.push(
       `${t(lang, "aaya")} ${bill.aayaDays} · ${t(lang, "nagha")} ${bill.naghaDays} · ${t(lang, "khali")} ${bill.khaliDays} / ${bill.aayaDays + bill.naghaDays + bill.khaliDays} ${t(lang, "scheduled")}`
     );
-  if (bill.khaliDays > 0) lines.push(`${bill.khaliDays} ${t(lang, "blankWarn")}`);
+  if (bill.khaliDays > 0) lines.push(`${bill.khaliDays} ${t(lang, bill.khaliDays === 1 ? "blankWarnOne" : "blankWarn")}`);
   if (bill.bonusPaisa) lines.push(`${t(lang, "bonus")}: +${formatRs(bill.bonusPaisa, hide)}`);
   lines.push(`${t(lang, "kul")}: ${formatRs(bill.kulPaisa, hide)}`);
   if (bill.pichlaBaqiPaisa > 0) lines.push(`${t(lang, "pichlaBaqi")}: ${formatRs(bill.pichlaBaqiPaisa, hide)}`);
@@ -60,7 +75,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
   if (bill.katautiPaisa) lines.push(`${t(lang, "katauti")}: ${formatRs(bill.katautiPaisa, hide)}`);
   lines.push(
     bill.baqiPaisa < 0
-      ? `*${t(lang, bill.katautiPaisa > 0 && bill.katautiPaisa >= bill.diyePaisa ? "adjustNext" : "zyadaDiye")}: ${formatRs(-bill.baqiPaisa, hide)}*`
+      ? `*${t(lang, negativeBaqiLabelKey(bill))}: ${formatRs(-bill.baqiPaisa, hide)}*`
       : `*${t(lang, "baqi")}: ${formatRs(bill.baqiPaisa, hide)}*`
   );
   if (today && bill.month === today.slice(0, 7)) lines.push(t(lang, "abhiTak"));

@@ -57,7 +57,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
   }
   if (!Array.isArray(raw.walay) || !Array.isArray(raw.entries) || !Array.isArray(raw.money))
     return { ok: false, error: "Data adhoora hai." };
-  if (raw.walay.length > 200 || raw.entries.length > 50_000 || raw.money.length > 20_000)
+  if (raw.walay.length > 100 || raw.entries.length > 50_000 || raw.money.length > 20_000)
     return { ok: false, error: "Data had se bara hai." };
   if (typeof raw.householdName === "string" && raw.householdName.length > 80) return { ok: false, error: "Data adhoora hai." };
   const ids = new Set<string>();
@@ -80,7 +80,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
       other: "perUnit"
     }[String(w.preset)];
     if (presetRate && w.rateType !== presetRate) return { ok: false, error: "Rate type sahi nahi." };
-    if (!Array.isArray(w.rateHistory) || w.rateHistory.length === 0 || w.rateHistory.length > 500)
+    if (!Array.isArray(w.rateHistory) || w.rateHistory.length === 0 || w.rateHistory.length > 240)
       return { ok: false, error: "Rate history khali hai." };
     let lastFrom = "";
     for (const r of w.rateHistory) {
@@ -102,7 +102,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
     if (!Array.isArray(w.schedule) || w.schedule.some((d) => !isInt(d) || d < 0 || d > 6) || new Set(w.schedule).size !== w.schedule.length)
       return { ok: false, error: "Schedule sahi nahi." };
     if (w.scheduleHistory !== undefined) {
-      if (!Array.isArray(w.scheduleHistory) || w.scheduleHistory.length > 500) return { ok: false, error: "Schedule sahi nahi." };
+      if (!Array.isArray(w.scheduleHistory) || w.scheduleHistory.length > 240) return { ok: false, error: "Schedule sahi nahi." };
       let lastSched = "";
       for (const s of w.scheduleHistory) {
         if (!isObj(s) || typeof s.from !== "string" || !isRealDate(s.from) || s.from <= lastSched)
@@ -230,6 +230,11 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
     createdAt: typeof r.createdAt === "string" ? r.createdAt : new Date(0).toISOString(),
     updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : new Date(0).toISOString()
   };
+  // Import/export size alignment: a backup this app exports
+  // (state + exportedAt) must fit back under the 12 MB import file
+  // cap, so an imported state whose rebuilt form is already near
+  // the cap is rejected here instead of becoming un-reimportable.
+  if (today && JSON.stringify(state).length > 11_000_000) return { ok: false, error: "Data had se bara hai." };
   return { ok: true, state };
 }
 
@@ -258,10 +263,21 @@ export function salvageState(raw: unknown): SalvageResult | null {
     createdAt: typeof raw.createdAt === "string" && !Number.isNaN(Date.parse(raw.createdAt)) ? raw.createdAt : new Date(0).toISOString(),
     updatedAt: typeof raw.updatedAt === "string" && !Number.isNaN(Date.parse(raw.updatedAt)) ? raw.updatedAt : new Date(0).toISOString()
   };
+  // Shell fields that were present but invalid are silently
+  // replaced above; count each one as dropped so the banner's
+  // kept/dropped numbers never understate the damage.
   let dropped = 0;
+  if (raw.version !== 1) dropped += 1;
+  if (!["roman", "ur", "en"].includes(String(raw.lang))) dropped += 1;
+  for (const key of ["demoMode", "hideAmounts", "onboarded"] as const)
+    if (raw[key] !== undefined && typeof raw[key] !== "boolean") dropped += 1;
+  if (raw.householdName !== undefined && (typeof raw.householdName !== "string" || raw.householdName.length > 80)) dropped += 1;
+  if (raw.seedStamp !== undefined && (typeof raw.seedStamp !== "string" || !isRealDate(raw.seedStamp))) dropped += 1;
+  for (const key of ["createdAt", "updatedAt"] as const)
+    if (raw[key] !== undefined && (typeof raw[key] !== "string" || Number.isNaN(Date.parse(raw[key] as string)))) dropped += 1;
   const walay: unknown[] = [];
   const seenWala = new Set<string>();
-  for (const w of raw.walay.slice(0, 200)) {
+  for (const w of raw.walay.slice(0, 100)) {
     const id = isObj(w) && typeof w.id === "string" ? w.id : "";
     const probe = validateState({ ...shell, walay: [w], entries: [], money: [] });
     if (probe.ok && !seenWala.has(id)) {
@@ -269,7 +285,7 @@ export function salvageState(raw: unknown): SalvageResult | null {
       walay.push(probe.state.walay[0]);
     } else dropped += 1;
   }
-  dropped += Math.max(0, raw.walay.length - 200);
+  dropped += Math.max(0, raw.walay.length - 100);
   const entries: unknown[] = [];
   const seenDay = new Set<string>();
   for (const e of raw.entries.slice(0, 50_000)) {
