@@ -144,7 +144,18 @@ const STR = {
     perMonth: "/ mahina",
     offlineShort: "Offline",
     fixedFullMonthNote: "Is mahinay ka poora fixed lagega. Kam karna ho to katauti likhein.",
-    pauseNote: "Kuch arsay ke liye band karna hai to Archive karein, Wapas layein se hisaab wahin se chalega."
+    pauseNote: "Kuch arsay ke liye band karna hai to Archive karein, Wapas layein se hisaab wahin se chalega.",
+    mainNav: "Main hisay",
+    corruptSalvage: "Kharab data mila. Jo record bach sakay woh load kar liye hain, asal kharab copy bhi mehfooz hai.",
+    downloadCorrupt: "Kharab copy download karein",
+    keptRecords: "record bachay",
+    droppedRecords: "kharab record chhoray",
+    preImport: "Import se pehle wala hisaab download karein",
+    importDemoWarn: "Aap demo mein hain: import demo mein aayega, asli hisaab nahi badlega.",
+    importPreserveNote: "Import se pehle maujooda hisaab ki copy mehfooz kar ke download kar di jayegi.",
+    shareFuture: "Yeh aanay walay mahinay ka hisaab hai, abhi bhejna sahi nahi.",
+    shareBeforeStart: "Yeh mahina wala ke shuru honay se pehle ka hai, bhejna sahi nahi.",
+    crossTabMerged: "Doosri tab ki tabdeeli mila li hai."
   },
   ur: {
     tagline: "مہینے کا حساب، صرف تبدیلی لکھیں۔",
@@ -289,7 +300,18 @@ const STR = {
     perMonth: "/ مہینہ",
     offlineShort: "آف لائن",
     fixedFullMonthNote: "اس مہینے کا پورا فکسڈ لگے گا۔ کم کرنا ہو تو کٹوتی لکھیں۔",
-    pauseNote: "کچھ عرصے کے لیے بند کرنا ہے تو آرکائیو کریں، واپس لائیں سے حساب وہیں سے چلے گا۔"
+    pauseNote: "کچھ عرصے کے لیے بند کرنا ہے تو آرکائیو کریں، واپس لائیں سے حساب وہیں سے چلے گا۔",
+    mainNav: "اہم حصے",
+    corruptSalvage: "خراب ڈیٹا ملا۔ جو ریکارڈ بچ سکے وہ لوڈ کر لیے ہیں، اصل خراب کاپی بھی محفوظ ہے۔",
+    downloadCorrupt: "خراب کاپی ڈاؤن لوڈ کریں",
+    keptRecords: "ریکارڈ بچے",
+    droppedRecords: "خراب ریکارڈ چھوڑے",
+    preImport: "امپورٹ سے پہلے والا حساب ڈاؤن لوڈ کریں",
+    importDemoWarn: "آپ ڈیمو میں ہیں: امپورٹ ڈیمو میں آئے گا، اصلی حساب نہیں بدلے گا۔",
+    importPreserveNote: "امپورٹ سے پہلے موجودہ حساب کی کاپی محفوظ کر کے ڈاؤن لوڈ کر دی جائے گی۔",
+    shareFuture: "یہ آنے والے مہینے کا حساب ہے، ابھی بھیجنا صحیح نہیں۔",
+    shareBeforeStart: "یہ مہینہ والے کے شروع ہونے سے پہلے کا ہے، بھیجنا صحیح نہیں۔",
+    crossTabMerged: "دوسری ٹیب کی تبدیلی ملا لی ہے۔"
   },
   en: {
     tagline: "Only record what changed.",
@@ -434,7 +456,18 @@ const STR = {
     perMonth: "/ month",
     offlineShort: "Offline",
     fixedFullMonthNote: "The full fixed amount applies this month. Use a deduction to reduce it.",
-    pauseNote: "To pause for a while, archive it. Restore picks the hisaab up from there."
+    pauseNote: "To pause for a while, archive it. Restore picks the hisaab up from there.",
+    mainNav: "Main sections",
+    corruptSalvage: "Damaged data was found. Every record that could be saved has been loaded, and the original damaged copy is kept safe.",
+    downloadCorrupt: "Download damaged copy",
+    keptRecords: "records saved",
+    droppedRecords: "damaged records dropped",
+    preImport: "Download the hisaab from before the import",
+    importDemoWarn: "You are in the demo: the import will land in the demo, your real hisaab will not change.",
+    importPreserveNote: "Before importing, a copy of the current hisaab will be kept safe and downloaded.",
+    shareFuture: "This is a future month's hisaab, sending it now would be wrong.",
+    shareBeforeStart: "This month is before this wala started, sending it would be wrong.",
+    crossTabMerged: "Changes from the other tab have been merged in."
   }
 } as const;
 export type StrKey = keyof (typeof STR)["roman"];

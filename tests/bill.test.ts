@@ -432,3 +432,56 @@ describe("Gate2 expansion", () => {
     expect(text).not.toContain("*Zyada diye");
   });
 });
+
+import { mergeStates } from "../src/domain/merge";
+import { salvageState } from "../src/domain/validate";
+
+describe("cross-tab merge and corrupt salvage", () => {
+  it("merge keeps both tabs' records, respects deletion, last writer wins conflicts", () => {
+    const base = buildSeed("2026-12-20");
+    const local = JSON.parse(JSON.stringify(base)) as AppState;
+    const remote = JSON.parse(JSON.stringify(base)) as AppState;
+    local.updatedAt = "2026-12-20T10:00:00.000Z";
+    remote.updatedAt = "2026-12-20T11:00:00.000Z";
+    // local adds a money record and deletes an entry
+    local.money.push({
+      id: "local-1",
+      walaId: "demo-doodh",
+      date: "2026-12-20",
+      appliesToMonth: "2026-12",
+      kind: "payment",
+      amountPaisa: 1000
+    });
+    const deleted = local.entries[0]!;
+    local.entries = local.entries.slice(1);
+    // remote adds a different entry, edits the same wala name as local
+    remote.entries.push({ walaId: "demo-paani", date: "2026-12-20", status: "nagha" });
+    local.walay[0]!.name = "Local naam";
+    remote.walay[0]!.name = "Remote naam";
+    const merged = mergeStates(base, local, remote);
+    expect(merged.money.some((m) => m.id === "local-1")).toBe(true);
+    expect(merged.entries.some((e) => e.walaId === "demo-paani" && e.date === "2026-12-20" && e.status === "nagha")).toBe(true);
+    expect(merged.entries.some((e) => e.walaId === deleted.walaId && e.date === deleted.date)).toBe(false);
+    expect(merged.walay[0]!.name).toBe("Remote naam"); // newer updatedAt
+    expect(validateState(JSON.parse(JSON.stringify(merged))).ok).toBe(true);
+    // local newer flips the conflict winner
+    local.updatedAt = "2026-12-20T12:00:00.000Z";
+    expect(mergeStates(base, local, remote).walay[0]!.name).toBe("Local naam");
+  });
+  it("salvage keeps valid records, drops damaged ones with counts", () => {
+    const raw = JSON.parse(JSON.stringify(buildSeed("2026-12-20"))) as AppState;
+    const totalEntries = raw.entries.length;
+    raw.walay.push({ ...raw.walay[0]!, id: "bad wala!", name: "" });
+    raw.entries.push({ walaId: "ghost", date: "2026-12-01", status: "aaya" });
+    raw.entries.push({ walaId: "demo-doodh", date: "2026-13-40", status: "aaya" });
+    raw.money.push({ id: "bad", walaId: "demo-doodh", date: "2026-12-01", appliesToMonth: "2026-12", kind: "payment", amountPaisa: -5 });
+    expect(validateState(raw).ok).toBe(false);
+    const salvaged = salvageState(raw)!;
+    expect(salvaged.keptWalay).toBe(7);
+    expect(salvaged.keptEntries).toBe(totalEntries);
+    expect(salvaged.dropped).toBe(4);
+    expect(validateState(JSON.parse(JSON.stringify(salvaged.state))).ok).toBe(true);
+    expect(salvageState({ nope: true })).toBeNull();
+    expect(salvageState("junk")).toBeNull();
+  });
+});
