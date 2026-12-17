@@ -159,7 +159,14 @@ const STR = {
     importPreserveNote: "Import se pehle maujooda hisaab ki copy mehfooz kar ke download kar di jayegi.",
     shareFuture: "Yeh aanay walay mahinay ka hisaab hai, abhi bhejna sahi nahi.",
     shareBeforeStart: "Yeh mahina wala ke shuru honay se pehle ka hai, bhejna sahi nahi.",
-    crossTabMerged: "Doosri tab ki tabdeeli mila li hai."
+    crossTabMerged: "Doosri tab ki tabdeeli mila li hai.",
+    archivedDayBlocked: "Yeh wala archive shuda hai, archive ke baad ka din nahi likh sakte.",
+    beforeStartBlocked: "Yeh din wala ke shuru honay se pehle ka hai.",
+    fixedNoRoutineBlocked: "Yeh mahinay ka fixed wala hai, roz ka routine nahi, is liye din confirm nahi hota.",
+    archivedEditNote: "Yeh wala archive shuda hai. Wapas lana hai to Walay list se Wapas layein karein.",
+    rateFutureBlocked: "Rate aanay wali tareekh se nahi lag sakta. Aaj ya pehle ki tareekh chunein.",
+    rateBeforeStart: "Rate wala ke shuru honay se pehle ki tareekh se nahi lag sakta.",
+    rangeMissingDate: "Dono tareekhein likhein, Se bhi aur Tak bhi."
   },
   ur: {
     tagline: "مہینے کا حساب، صرف تبدیلی لکھیں۔",
@@ -319,7 +326,14 @@ const STR = {
     importPreserveNote: "امپورٹ سے پہلے موجودہ حساب کی کاپی محفوظ کر کے ڈاؤن لوڈ کر دی جائے گی۔",
     shareFuture: "یہ آنے والے مہینے کا حساب ہے، ابھی بھیجنا صحیح نہیں۔",
     shareBeforeStart: "یہ مہینہ والے کے شروع ہونے سے پہلے کا ہے، بھیجنا صحیح نہیں۔",
-    crossTabMerged: "دوسری ٹیب کی تبدیلی ملا لی ہے۔"
+    crossTabMerged: "دوسری ٹیب کی تبدیلی ملا لی ہے۔",
+    archivedDayBlocked: "یہ والا آرکائیو شدہ ہے، آرکائیو کے بعد کا دن نہیں لکھ سکتے۔",
+    beforeStartBlocked: "یہ دن والے کے شروع ہونے سے پہلے کا ہے۔",
+    fixedNoRoutineBlocked: "یہ مہینے کا فکسڈ والا ہے، روز کا روٹین نہیں، اس لیے دن کی تصدیق نہیں ہوتی۔",
+    archivedEditNote: "یہ والا آرکائیو شدہ ہے۔ واپس لانا ہے تو والوں کی فہرست سے واپس لائیں کریں۔",
+    rateFutureBlocked: "ریٹ آنے والی تاریخ سے نہیں لگ سکتا۔ آج یا پہلے کی تاریخ چنیں۔",
+    rateBeforeStart: "ریٹ والے کے شروع ہونے سے پہلے کی تاریخ سے نہیں لگ سکتا۔",
+    rangeMissingDate: "دونوں تاریخیں لکھیں، سے بھی اور تک بھی۔"
   },
   en: {
     tagline: "Only record what changed.",
@@ -479,7 +493,14 @@ const STR = {
     importPreserveNote: "Before importing, a copy of the current hisaab will be kept safe and downloaded.",
     shareFuture: "This is a future month's hisaab, sending it now would be wrong.",
     shareBeforeStart: "This month is before this wala started, sending it would be wrong.",
-    crossTabMerged: "Changes from the other tab have been merged in."
+    crossTabMerged: "Changes from the other tab have been merged in.",
+    archivedDayBlocked: "This wala is archived, days after the archive date can't be marked.",
+    beforeStartBlocked: "This day is before this wala started.",
+    fixedNoRoutineBlocked: "This is a fixed monthly wala with no daily routine, so there is no day to confirm.",
+    archivedEditNote: "This wala is archived. To bring it back, use Restore in the Walay list.",
+    rateFutureBlocked: "A rate can't start on a future date. Choose today or an earlier date.",
+    rateBeforeStart: "A rate can't start before this wala started.",
+    rangeMissingDate: "Write both dates, From and To."
   }
 } as const;
 export type StrKey = keyof (typeof STR)["roman"];

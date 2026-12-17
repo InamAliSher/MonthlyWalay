@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { computeBill } from "../src/domain/bill";
-import { buildSeed, reseedIfStaleDemo } from "../src/domain/seed";
+import { computeBill, dayConfirmBlock, rangeNaghaBlock, rateFromBlock } from "../src/domain/bill";
+import { buildSeed, emptyState, reseedIfStaleDemo } from "../src/domain/seed";
 import { entryAmountPaisa, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "../src/domain/money";
 import { billText, normalizeWhatsapp } from "../src/domain/share";
 import { validateState } from "../src/domain/validate";
@@ -498,5 +498,54 @@ describe("cross-tab merge and corrupt salvage", () => {
     expect(validateState(JSON.parse(JSON.stringify(salvaged.state))).ok).toBe(true);
     expect(salvageState({ nope: true })).toBeNull();
     expect(salvageState("junk")).toBeNull();
+  });
+});
+
+describe("manual-pass Fri guards", () => {
+  const today = "2026-12-18";
+  const seed = buildSeed(today);
+  const doodh = seed.walay.find((w) => w.id === "demo-doodh")!;
+  const cable = seed.walay.find((w) => w.id === "demo-cable")!;
+  const kaam = seed.walay.find((w) => w.id === "demo-kaam")!;
+
+  it("dayConfirmBlock: archived post-archive day blocked, archive day itself allowed", () => {
+    const archived = { ...doodh, archivedAt: "2026-12-13" };
+    expect(dayConfirmBlock(archived, "2026-12-16", today)).toBe("archived");
+    expect(dayConfirmBlock(archived, "2026-12-13", today)).toBeNull();
+    expect(dayConfirmBlock(archived, "2026-12-12", today)).toBeNull();
+  });
+  it("dayConfirmBlock: fixed no-routine (cable) blocked, fixed with routine and per-unit off-schedule allowed", () => {
+    expect(dayConfirmBlock(cable, "2026-12-17", today)).toBe("fixedNoRoutine");
+    expect(dayConfirmBlock(cable, today, today)).toBe("fixedNoRoutine");
+    // kaam is fixed Mon-Sat; 2026-12-13 is a Sunday (off-schedule) but has a routine
+    expect(dayConfirmBlock(kaam, "2026-12-13", today)).toBeNull();
+    const paani = seed.walay.find((w) => w.id === "demo-paani")!;
+    expect(dayConfirmBlock(paani, "2026-12-17", today)).toBeNull();
+  });
+  it("dayConfirmBlock: future and before-start keep their own reasons", () => {
+    expect(dayConfirmBlock(doodh, "2026-12-19", today)).toBe("future");
+    expect(dayConfirmBlock(doodh, "2026-10-31", today)).toBe("beforeStart");
+    expect(dayConfirmBlock(doodh, today, today)).toBeNull();
+  });
+  it("rateFromBlock: future and before-start blocked, today allowed", () => {
+    expect(rateFromBlock(doodh, "2026-12-28", today)).toBe("future");
+    expect(rateFromBlock(doodh, "2020-01-01", today)).toBe("beforeStart");
+    expect(rateFromBlock(doodh, "", today)).toBe("invalid");
+    expect(rateFromBlock(doodh, today, today)).toBeNull();
+  });
+  it("rangeNaghaBlock: missing date is its own reason, not reversed", () => {
+    expect(rangeNaghaBlock("", "2026-12-17", today)).toBe("missing");
+    expect(rangeNaghaBlock("2026-12-17", "", today)).toBe("missing");
+    expect(rangeNaghaBlock("", "", today)).toBe("missing");
+    expect(rangeNaghaBlock("2026-12-17", "2026-12-10", today)).toBe("reversed");
+    expect(rangeNaghaBlock("2026-12-19", "2026-12-21", today)).toBe("future");
+    expect(rangeNaghaBlock("2026-09-01", "2026-12-17", today)).toBe("tooLong");
+    expect(rangeNaghaBlock("2026-12-10", "2026-12-17", today)).toBeNull();
+  });
+  it("emptyState carries lang and hideAmounts through a wipe", () => {
+    const wiped = emptyState("en", true);
+    expect(wiped.lang).toBe("en");
+    expect(wiped.hideAmounts).toBe(true);
+    expect(emptyState().hideAmounts).toBe(false);
   });
 });

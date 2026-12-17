@@ -22,21 +22,17 @@ import {
   WifiOff,
   X
 } from "lucide-react";
-import { computeBill, isScheduled, rateAt, type Bill } from "./domain/bill";
 import {
-  addDays,
-  addMonths,
-  dateLabel,
-  daysBetween,
-  daysInMonth,
-  isRealDate,
-  monthLabel,
-  monthOf,
-  nowIso,
-  pad,
-  todayLocal,
-  weekday
-} from "./domain/dates";
+  computeBill,
+  dayConfirmBlock,
+  isScheduled,
+  rangeNaghaBlock,
+  rateAt,
+  rateFromBlock,
+  type Bill,
+  type DayConfirmBlock
+} from "./domain/bill";
+import { addDays, addMonths, dateLabel, daysInMonth, monthLabel, monthOf, nowIso, pad, todayLocal, weekday } from "./domain/dates";
 import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
 import { buildSeed, emptyState, isStaleDemo, reseedIfStaleDemo, uid } from "./domain/seed";
 import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
@@ -128,6 +124,19 @@ const ICONS: Record<Preset, typeof Milk> = {
   van: Bus,
   other: ShoppingBasket
 };
+
+function dayBlockMessage(lang: Lang, block: DayConfirmBlock): string {
+  return t(
+    lang,
+    block === "future"
+      ? "futureBlocked"
+      : block === "archived"
+        ? "archivedDayBlocked"
+        : block === "beforeStart"
+          ? "beforeStartBlocked"
+          : "fixedNoRoutineBlocked"
+  );
+}
 
 function displayName(wala: Wala, lang: Lang): string {
   const defaults = Object.values(PRESET_NAMES).map((m) => m[wala.preset]);
@@ -418,8 +427,9 @@ export default function App() {
       showToast(t(lang, "errorAmount"));
       return;
     }
-    if (date > today || date < wala.startDate || (wala.archivedAt && date > wala.archivedAt)) {
-      showToast(t(lang, "futureBlocked"));
+    const block = dayConfirmBlock(wala, date, today);
+    if (block) {
+      showToast(dayBlockMessage(lang, block));
       return;
     }
     const prevEntry = entryFor(wala.id, date);
@@ -1029,6 +1039,7 @@ function AajScreen(props: {
         {rows.map((wala) => {
           const entry = props.entryFor(wala.id, viewDate);
           const scheduled = isScheduled(wala, viewDate);
+          const block = dayConfirmBlock(wala, viewDate, props.today);
           const Icon = ICONS[wala.preset];
           const qty = entry?.qtyMilli ?? wala.defaultQtyMilli;
           const rate = entry?.ratePaisa ?? rateAt(wala, viewDate);
@@ -1081,7 +1092,7 @@ function AajScreen(props: {
                     <button
                       aria-label={`${displayName(wala, lang)} — ${t(lang, "qtyLess")}`}
                       className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
-                      disabled={viewDate > props.today || entry?.status === "nagha" || qty - wala.qtyStepMilli <= 0}
+                      disabled={!!block || entry?.status === "nagha" || qty - wala.qtyStepMilli <= 0}
                       onClick={() => props.confirmDay(wala, viewDate, qty - wala.qtyStepMilli)}
                     >
                       −
@@ -1089,7 +1100,7 @@ function AajScreen(props: {
                     <span className="tabular min-w-10 text-center font-bold">{formatQty(qty)}</span>
                     <button
                       aria-label={`${displayName(wala, lang)} — ${t(lang, "qtyMore")}`}
-                      disabled={viewDate > props.today || entry?.status === "nagha"}
+                      disabled={!!block || entry?.status === "nagha"}
                       className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
                       onClick={() => props.confirmDay(wala, viewDate, qty + wala.qtyStepMilli)}
                     >
@@ -1098,10 +1109,10 @@ function AajScreen(props: {
                   </span>
                 )}
                 <button
-                  disabled={viewDate > props.today}
+                  disabled={!!block}
                   aria-label={`${displayName(wala, lang)} — ${CAME_VERB[lang][wala.preset]}`}
                   aria-pressed={entry?.status === "aaya"}
-                  title={viewDate > props.today ? t(lang, "futureBlocked") : undefined}
+                  title={block ? dayBlockMessage(lang, block) : undefined}
                   onClick={() => props.confirmDay(wala, viewDate, qty)}
                   className="min-h-12 min-w-[6.5rem] flex-1 whitespace-nowrap rounded-md bg-register px-2 text-sm font-bold text-paper disabled:opacity-40"
                 >
@@ -1447,20 +1458,20 @@ function WalaDetail({
         <button
           className="mt-3 min-h-12 w-full rounded-xl border-2 border-margin font-bold text-margin"
           onClick={() => {
-            if (!isRealDate(rangeFrom) || !isRealDate(rangeTo)) {
-              showToast(t(lang, "rangeReversed"));
-              return;
-            }
-            if (rangeFrom > rangeTo) {
-              showToast(t(lang, "rangeReversed"));
-              return;
-            }
-            if (rangeFrom > today) {
-              showToast(t(lang, "futureBlocked"));
-              return;
-            }
-            if (daysBetween(rangeFrom, rangeTo) > 92) {
-              showToast(t(lang, "rangeTooLong"));
+            const rangeBlock = rangeNaghaBlock(rangeFrom, rangeTo, today);
+            if (rangeBlock) {
+              showToast(
+                t(
+                  lang,
+                  rangeBlock === "missing"
+                    ? "rangeMissingDate"
+                    : rangeBlock === "reversed"
+                      ? "rangeReversed"
+                      : rangeBlock === "future"
+                        ? "futureBlocked"
+                        : "rangeTooLong"
+                )
+              );
               return;
             }
             update((s) => {
@@ -2340,6 +2351,13 @@ function RateForm({
           setError(t(lang, "errorAmount"));
           return;
         }
+        const fromBlock = rateFromBlock(wala, from, today);
+        if (fromBlock) {
+          setError(
+            t(lang, fromBlock === "future" ? "rateFutureBlocked" : fromBlock === "beforeStart" ? "rateBeforeStart" : "rangeMissingDate")
+          );
+          return;
+        }
         update((s) => ({
           ...s,
           walay: s.walay.map((w) =>
@@ -2376,7 +2394,15 @@ function RateForm({
       </label>
       <label className={`${labelCls} mt-3`}>
         {t(lang, "rateFrom")}
-        <input type="date" value={from} min={wala.startDate} onChange={(e) => setFrom(e.target.value)} className={inputCls} required />
+        <input
+          type="date"
+          value={from}
+          min={wala.startDate}
+          max={today}
+          onChange={(e) => setFrom(e.target.value)}
+          className={inputCls}
+          required
+        />
       </label>
       {error && (
         <p role="alert" className="mt-2 text-sm font-bold text-margin">
@@ -2513,6 +2539,8 @@ function DayForm({
   const [qty, setQty] = useState(String((entry?.qtyMilli ?? wala?.defaultQtyMilli ?? 1000) / 1000));
   const [error, setError] = useState("");
   if (!wala) return null;
+  const block = dayConfirmBlock(wala, date, today);
+  const blockWhy = block ? dayBlockMessage(lang, block) : null;
   return (
     <div>
       <h2 className="text-lg font-extrabold text-register">
@@ -2521,13 +2549,25 @@ function DayForm({
       {wala.rateType === "perUnit" && (
         <label className={`${labelCls} mt-4`}>
           {t(lang, "qty")} ({unitLabelDisplay(wala.unitLabel, lang)})
-          <input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" className={inputCls} />
+          <input
+            value={qty}
+            disabled={!!block}
+            onChange={(e) => setQty(e.target.value)}
+            inputMode="decimal"
+            className={`${inputCls} disabled:opacity-40`}
+          />
         </label>
       )}
       <button
-        disabled={date > today}
+        disabled={!!block}
+        title={blockWhy ?? undefined}
+        aria-describedby={blockWhy ? "day-block-why" : undefined}
         className={`${primaryCls} mt-5`}
         onClick={() => {
+          if (block) {
+            setError(dayBlockMessage(lang, block));
+            return;
+          }
           const qtyMilli = parseQtyMilli(qty);
           if (wala.rateType === "perUnit" && qtyMilli === null) {
             setError(t(lang, "errorQty"));
@@ -2544,9 +2584,14 @@ function DayForm({
           {error}
         </p>
       )}
-      {date > today && <p className="mt-1 text-sm text-margin">{t(lang, "futureBlocked")}</p>}
+      {blockWhy && (
+        <p id="day-block-why" className="mt-1 text-sm font-semibold text-margin">
+          {blockWhy}
+        </p>
+      )}
       <button
-        disabled={date > today || !isScheduled(wala, date)}
+        disabled={!!block || !isScheduled(wala, date)}
+        title={blockWhy ?? undefined}
         className="mt-3 min-h-12 w-full rounded-xl border-2 border-margin font-extrabold text-margin disabled:opacity-40"
         onClick={() => {
           markNagha(wala, date);
@@ -2555,7 +2600,7 @@ function DayForm({
       >
         {t(lang, "nagha")}
       </button>
-      {!isScheduled(wala, date) && date <= today && <p className="mt-1 text-sm text-ballpoint">{t(lang, "offSchedule")}</p>}
+      {!block && !isScheduled(wala, date) && date <= today && <p className="mt-1 text-sm text-ballpoint">{t(lang, "offSchedule")}</p>}
       {entry && (
         <button
           className="mt-3 min-h-12 w-full font-semibold text-faint"
