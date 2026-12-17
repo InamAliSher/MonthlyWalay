@@ -135,6 +135,13 @@ export default function App() {
   const [updateReady, setUpdateReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<Event | null>(null);
   const [onboardStep, setOnboardStep] = useState(0);
+  const [justTicked, setJustTicked] = useState<ReadonlySet<string>>(new Set());
+  const tickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const markTicked = (keys: string[]) => {
+    setJustTicked(new Set(keys));
+    if (tickTimer.current) clearTimeout(tickTimer.current);
+    tickTimer.current = setTimeout(() => setJustTicked(new Set()), 700);
+  };
   const stateRef = useRef(state);
   stateRef.current = state;
   const lang = state.lang;
@@ -218,13 +225,20 @@ export default function App() {
     };
   }, [mode]);
 
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const armUndoExpiry = () => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setUndoStack([]), 30_000);
+  };
   const update = useCallback((fn: (s: AppState) => AppState, undoable = true) => {
+    if (undoable) armUndoExpiry();
     setState((prev) => {
       if (undoable) setUndoStack((u) => [...u.slice(-19), prev]);
       return { ...fn(prev), updatedAt: new Date().toISOString() };
     });
   }, []);
   const undo = () => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
     setUndoStack((u) => {
       const last = u[u.length - 1];
       if (last) setState(last);
@@ -296,6 +310,7 @@ export default function App() {
         }
       ]
     }));
+    markTicked([`${wala.id}|${date}`]);
     showToast(t(lang, "saved"));
   };
   const markNagha = (wala: Wala, date: string) => {
@@ -330,6 +345,9 @@ export default function App() {
       }
       return { ...s, entries };
     });
+    markTicked(
+      state.walay.filter((w) => !w.archivedAt && w.preset !== "cable" && isScheduled(w, date)).map((w) => `${w.id}|${date}`)
+    );
     showToast(t(lang, "saved"));
   };
 
@@ -447,6 +465,7 @@ export default function App() {
               confirmDay={confirmDay}
               markNagha={markNagha}
               confirmRoutine={confirmRoutine}
+              justTicked={justTicked}
               hide={state.hideAmounts}
               onOpen={(id) => nav("walay", id)}
               onGoWalay={() => nav("walay")}
@@ -750,6 +769,7 @@ function AajScreen(props: {
   confirmDay: (w: Wala, date: string, qty?: number) => void;
   markNagha: (w: Wala, date: string) => void;
   confirmRoutine: (date: string) => void;
+  justTicked: ReadonlySet<string>;
   hide: boolean;
   onOpen: (id: string) => void;
   onGoWalay: () => void;
@@ -832,7 +852,7 @@ function AajScreen(props: {
                         {t(lang, "aaya")}{" "}
                         <svg key={`${wala.id}-${viewDate}`} className="inline h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden>
                           <polyline
-                            className="tick-draw"
+                            className={props.justTicked.has(`${wala.id}|${viewDate}`) ? "tick-draw" : undefined}
                             points="4 13 10 19 20 6"
                             stroke="currentColor"
                             strokeWidth="3"
@@ -1523,6 +1543,7 @@ function SettingsScreen({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<{ message: string; danger?: boolean; run: () => void } | null>(null);
   const exportBackup = () => {
     const blob = new Blob([JSON.stringify({ ...state, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -1549,9 +1570,14 @@ function SettingsScreen({
         return;
       }
       const summary = `${v.state.walay.length} / ${v.state.entries.length} / ${v.state.money.length} ${t(lang, "importSummary")}`;
-      if (!window.confirm(summary)) return;
-      setState({ ...v.state, demoMode: mode === "demo" });
-      showToast(t(lang, "saved"));
+      const next = v.state;
+      setPendingConfirm({
+        message: summary,
+        run: () => {
+          setState({ ...next, demoMode: mode === "demo" });
+          showToast(t(lang, "saved"));
+        }
+      });
     } catch {
       showToast(t(lang, "importError"));
     } finally {
@@ -1563,21 +1589,27 @@ function SettingsScreen({
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-extrabold text-register">{t(lang, "settings")}</h2>
-      <div className={row}>
-        <span>{t(lang, "language")}</span>
-        <span className="flex max-w-full flex-wrap overflow-hidden rounded-md border border-register">
-          {(["ur", "roman", "en"] as Lang[]).map((l) => (
+      {pendingConfirm && (
+        <div role="alertdialog" aria-label={pendingConfirm.message} className="rounded-md border-2 border-margin bg-paper p-4">
+          <p className="font-semibold">{pendingConfirm.message}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
             <button
-              key={l}
-              aria-pressed={lang === l}
-              onClick={() => update((s) => ({ ...s, lang: l }), false)}
-              className={`min-h-12 px-3 text-sm font-bold ${lang === l ? "bg-register text-paper" : ""}`}
+              autoFocus
+              className={`min-h-12 flex-1 rounded-md px-4 font-extrabold text-paper ${pendingConfirm.danger ? "bg-margin" : "bg-register"}`}
+              onClick={() => {
+                const run = pendingConfirm.run;
+                setPendingConfirm(null);
+                run();
+              }}
             >
-              {l === "ur" ? "اردو" : l === "roman" ? "Roman" : "English"}
+              {t(lang, "confirmAction")}
             </button>
-          ))}
-        </span>
-      </div>
+            <button className="min-h-12 flex-1 rounded-md border border-register px-4 font-bold" onClick={() => setPendingConfirm(null)}>
+              {t(lang, "cancel")}
+            </button>
+          </div>
+        </div>
+      )}
       <label className={row}>
         <span>{t(lang, "hideAmounts")}</span>
         <input
@@ -1600,12 +1632,15 @@ function SettingsScreen({
       {mode === "demo" && (
         <button
           className={row}
-          onClick={() => {
-            if (window.confirm(t(lang, "reloadDemo") + "?")) {
-              setState({ ...buildSeed(today), lang, hideAmounts: state.hideAmounts });
-              showToast(t(lang, "saved"));
-            }
-          }}
+          onClick={() =>
+            setPendingConfirm({
+              message: t(lang, "reloadDemo") + "?",
+              run: () => {
+                setState({ ...buildSeed(today), lang, hideAmounts: state.hideAmounts });
+                showToast(t(lang, "saved"));
+              }
+            })
+          }
         >
           {t(lang, "reloadDemo")}
         </button>
@@ -1630,14 +1665,18 @@ function SettingsScreen({
       />
       <button
         className={`${row} text-margin`}
-        onClick={() => {
-          if (window.confirm(t(lang, "confirmDelete"))) {
-            setState(
-              mode === "demo" ? { ...buildSeed(today), lang, hideAmounts: state.hideAmounts } : { ...emptyState(lang), onboarded: true }
-            );
-            showToast(mode === "demo" ? t(lang, "saved") : t(lang, "deleted"));
-          }
-        }}
+        onClick={() =>
+          setPendingConfirm({
+            message: t(lang, "confirmDelete"),
+            danger: true,
+            run: () => {
+              setState(
+                mode === "demo" ? { ...buildSeed(today), lang, hideAmounts: state.hideAmounts } : { ...emptyState(lang), onboarded: true }
+              );
+              showToast(mode === "demo" ? t(lang, "saved") : t(lang, "deleted"));
+            }
+          })
+        }
       >
         <span className="flex items-center gap-2">
           <Trash2 size={18} />
