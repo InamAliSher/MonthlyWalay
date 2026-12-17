@@ -27,7 +27,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <main style={{ fontFamily: "system-ui, sans-serif", background: "#F6F3EA", color: "#1F2A24", minHeight: "100dvh", padding: "2rem 1rem" }}>
+      <main className="safha min-h-dvh px-4 py-8 text-ink">
         <h1>Monthly Walay</h1>
         <p>Kuch ghalat ho gaya. Aap ka hisaab is browser mein mehfooz hai, pehle raw copy download kar lein.</p>
         <p>

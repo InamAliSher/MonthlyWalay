@@ -9,6 +9,7 @@
   --color-ballpoint: #24507a;
   --color-margin: #a93a2a;
   --color-faint: #55615a;
+  --shadow-hard: 3px 3px 0 color-mix(in srgb, var(--color-ink) 25%, transparent);
 }
 
 @theme {

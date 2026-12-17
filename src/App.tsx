@@ -502,7 +502,7 @@ export default function App() {
       {!toast && undoStack.length > 0 && (
         <button
           onClick={undo}
-          className="fixed bottom-24 end-4 z-30 flex min-h-12 items-center gap-1 rounded-full bg-ink px-4 font-bold text-paper shadow-[3px_3px_0_rgba(31,42,36,0.25)]"
+          className="fixed bottom-24 end-4 z-30 flex min-h-12 items-center gap-1 rounded-full bg-ink px-4 font-bold text-paper shadow-hard"
         >
           <Undo2 size={16} />
           {t(lang, "undo")}
@@ -512,7 +512,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed inset-x-4 bottom-24 z-30 mx-auto flex max-w-[440px] flex-wrap items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3 text-paper shadow-[3px_3px_0_rgba(31,42,36,0.25)]"
+          className="fixed inset-x-4 bottom-24 z-30 mx-auto flex max-w-[440px] flex-wrap items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3 text-paper shadow-hard"
         >
           <span className="text-sm">{toast}</span>
           {undoStack.length > 0 && (
