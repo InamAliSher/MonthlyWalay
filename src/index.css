@@ -1,0 +1,96 @@
+@import "@fontsource-variable/public-sans";
+@import "@fontsource-variable/noto-nastaliq-urdu";
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f6f3ea;
+  --color-ink: #1f2a24;
+  --color-register: #1e4634;
+  --color-ballpoint: #24507a;
+  --color-margin: #a93a2a;
+  --color-rule: #c9d4e4;
+  --font-sans: "Public Sans Variable", system-ui, sans-serif;
+}
+html {
+  background: #f6f3ea;
+}
+body {
+  margin: 0;
+  color: #1f2a24;
+  font-family: "Public Sans Variable", system-ui, sans-serif;
+}
+[lang="ur"] body,
+.urdu {
+  font-family: "Noto Nastaliq Urdu Variable", serif;
+  line-height: 2;
+}
+.safha {
+  background-color: #f6f3ea;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 35px,
+    rgba(36, 80, 122, 0.16) 35px,
+    rgba(36, 80, 122, 0.16) 36px
+  );
+}
+.margin-line {
+  border-inline-start: 2px solid rgba(169, 58, 42, 0.55);
+}
+.ghost {
+  border: 1.5px dashed rgba(36, 80, 122, 0.55);
+  background: rgba(255, 255, 255, 0.35);
+}
+.stamp {
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  padding: 0 0.4rem;
+  transform: rotate(-2deg);
+  display: inline-block;
+  font-weight: 700;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+:focus-visible {
+  outline: 3px solid #24507a;
+  outline-offset: 2px;
+}
+dialog::backdrop {
+  background: rgba(31, 42, 36, 0.45);
+}
+dialog {
+  border: none;
+  padding: 0;
+  background: transparent;
+  max-width: 100vw;
+}
+.sheet {
+  background: #f6f3ea;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -12px 40px rgba(31, 42, 36, 0.25);
+}
+.tick-draw {
+  stroke-dasharray: 30;
+  stroke-dashoffset: 30;
+  animation: tick 0.35s ease-out forwards;
+}
+@keyframes tick {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

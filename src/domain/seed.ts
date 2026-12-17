@@ -1,0 +1,181 @@
+import { addDays, addMonths, eachDate, monthEnd, monthOf, monthStart, weekday, yesterdayOf } from "./dates";
+import { isScheduled } from "./bill";
+import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
+
+let seq = 0;
+export const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq += 1).toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+export function emptyState(lang: AppState["lang"] = "roman"): AppState {
+  const now = new Date().toISOString();
+  return {
+    version: 1,
+    lang,
+    demoMode: false,
+    hideAmounts: false,
+    onboarded: false,
+    walay: [],
+    entries: [],
+    money: [],
+    createdAt: now,
+    updatedAt: now
+  };
+}
+
+export function buildSeed(today: string): AppState {
+  const prevMonth = addMonths(monthOf(today), -1);
+  const start = monthStart(prevMonth);
+  const yday = yesterdayOf(today);
+  const mk = (
+    partial: Partial<Wala> & Pick<Wala, "id" | "preset" | "name" | "rateType" | "unitLabel" | "schedule" | "sortOrder">,
+    rateRs: number,
+    qtyMilli: number,
+    stepMilli: number
+  ): Wala => ({
+    rateHistory: [{ from: start, ratePaisa: rateRs * 100 }],
+    defaultQtyMilli: qtyMilli,
+    qtyStepMilli: stepMilli,
+    scheduleHistory: [],
+    startDate: start,
+    sentMonths: [],
+    ...partial
+  });
+  const walay: Wala[] = [
+    mk(
+      {
+        id: "demo-doodh",
+        preset: "doodh",
+        name: "Doodh wala",
+        rateType: "perUnit",
+        unitLabel: "litre",
+        schedule: [0, 1, 2, 3, 4, 5, 6],
+        sortOrder: 1
+      },
+      220,
+      2000,
+      500
+    ),
+    mk(
+      {
+        id: "demo-akhbar",
+        preset: "akhbar",
+        name: "Akhbar wala",
+        rateType: "perUnit",
+        unitLabel: "akhbar",
+        schedule: [0, 1, 2, 3, 4, 5, 6],
+        sortOrder: 2
+      },
+      60,
+      1000,
+      1000
+    ),
+    mk(
+      {
+        id: "demo-roti",
+        preset: "roti",
+        name: "Roti wala",
+        rateType: "perUnit",
+        unitLabel: "roti",
+        schedule: [0, 1, 2, 3, 4, 5, 6],
+        sortOrder: 3
+      },
+      25,
+      8000,
+      1000
+    ),
+    mk(
+      { id: "demo-paani", preset: "paani", name: "Paani wala", rateType: "perUnit", unitLabel: "can", schedule: [1, 3, 5], sortOrder: 4 },
+      350,
+      1000,
+      1000
+    ),
+    mk(
+      { id: "demo-cable", preset: "cable", name: "Cable wala", rateType: "fixed", unitLabel: "mahina", schedule: [], sortOrder: 5 },
+      1500,
+      1000,
+      1000
+    ),
+    mk(
+      {
+        id: "demo-van",
+        preset: "van",
+        name: "School van",
+        rateType: "fixed",
+        unitLabel: "mahina",
+        schedule: [1, 2, 3, 4, 5],
+        sortOrder: 6
+      },
+      8000,
+      1000,
+      1000
+    ),
+    mk(
+      {
+        id: "demo-kaam",
+        preset: "kaam",
+        name: "Kaam wali",
+        rateType: "fixed",
+        unitLabel: "mahina",
+        schedule: [1, 2, 3, 4, 5, 6],
+        sortOrder: 7
+      },
+      25000,
+      1000,
+      1000
+    )
+  ];
+  const entries: DayEntry[] = [];
+  const curMonth = monthOf(today);
+  // deliberate blanks in current month: doodh x2, roti x1 (latest possible days)
+  const curDays = eachDate(monthStart(curMonth), yday);
+  const doodhBlanks = new Set(curDays.slice(-3, -1));
+  const rotiBlank = curDays[curDays.length - 2];
+  for (const wala of walay) {
+    if (wala.preset === "cable") continue;
+    for (const date of eachDate(start, yday)) {
+      if (!isScheduled(wala, date)) continue;
+      if (wala.id === "demo-doodh" && doodhBlanks.has(date)) continue;
+      if (wala.id === "demo-roti" && date === rotiBlank) continue;
+      const dayNum = Number(date.slice(8, 10));
+      const isNagha =
+        (wala.id === "demo-doodh" && dayNum === 9) ||
+        (wala.id === "demo-roti" && dayNum === 14) ||
+        (wala.id === "demo-kaam" && dayNum === 21 && weekday(date) !== 0);
+      if (isNagha) entries.push({ walaId: wala.id, date, status: "nagha" });
+      else
+        entries.push({
+          walaId: wala.id,
+          date,
+          status: "aaya",
+          qtyMilli: wala.defaultQtyMilli,
+          ratePaisa: wala.rateHistory[0]?.ratePaisa ?? 0
+        });
+    }
+  }
+  const money: MoneyEntry[] = [];
+  const addMoney = (walaId: string, date: string, applies: string, kind: MoneyEntry["kind"], rs: number, note?: string) => {
+    if (date <= yday)
+      money.push({ id: uid("m"), walaId, date, appliesToMonth: applies, kind, amountPaisa: rs * 100, ...(note ? { note } : {}) });
+  };
+  addMoney("demo-doodh", `${prevMonth}-05`, prevMonth, "advance", 5000, "Advance");
+  addMoney("demo-kaam", monthEnd(prevMonth), prevMonth, "payment", 25000);
+  addMoney("demo-van", `${prevMonth}-03`, prevMonth, "payment", 8000);
+  addMoney("demo-cable", `${prevMonth}-10`, prevMonth, "payment", 1500);
+  addMoney("demo-doodh", `${curMonth}-04`, curMonth, "advance", 4000, "Advance");
+  addMoney("demo-akhbar", `${curMonth}-06`, curMonth, "payment", 1000);
+  addMoney("demo-paani", `${curMonth}-08`, curMonth, "payment", 2000);
+  void addDays;
+  const now = new Date().toISOString();
+  return {
+    version: 1,
+    lang: "roman",
+    demoMode: true,
+    seedStamp: today,
+    hideAmounts: false,
+    onboarded: true,
+    walay,
+    entries,
+    money,
+    createdAt: now,
+    updatedAt: now
+  };
+}
