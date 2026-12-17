@@ -1,6 +1,6 @@
 import type { Lang, Preset } from "./domain/types";
 
-export const STR = {
+const STR = {
   roman: {
     tagline: "Mahinay ka hisaab, sirf tabdeeli likhein.",
     demo: "Demo",

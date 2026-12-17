@@ -7,7 +7,7 @@ export function rateAt(wala: Wala, date: string): number {
   for (const point of wala.rateHistory) if (point.from <= date) rate = point.ratePaisa;
   return rate;
 }
-export function scheduleAt(wala: Wala, date: string): number[] {
+function scheduleAt(wala: Wala, date: string): number[] {
   let days = wala.schedule;
   for (const point of wala.scheduleHistory) if (point.from <= date) days = point.days;
   return days;
@@ -15,7 +15,7 @@ export function scheduleAt(wala: Wala, date: string): number[] {
 export const isScheduled = (wala: Wala, date: string) =>
   date >= wala.startDate && (!wala.archivedAt || date <= wala.archivedAt) && scheduleAt(wala, date).includes(weekday(date));
 
-export interface BillSegment {
+interface BillSegment {
   ratePaisa: number;
   days: number;
   qtyMilli: number;
@@ -163,9 +163,4 @@ export function computeBill(state: AppState, walaId: string, month: string, toda
     pichlaBaqiPaisa: pichla,
     baqiPaisa: pichla + cur.kulPaisa - cur.katautiPaisa - cur.diyePaisa
   };
-}
-export function blankDates(state: AppState, wala: Wala, today: string): string[] {
-  const month = monthOf(today);
-  const bill = computeBill(state, wala.id, month, today);
-  return bill?.khaliDates ?? [];
 }

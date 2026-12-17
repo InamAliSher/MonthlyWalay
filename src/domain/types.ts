@@ -3,11 +3,11 @@ export type Preset = "doodh" | "paani" | "akhbar" | "kaam" | "roti" | "cable" | 
 export type RateType = "perUnit" | "fixed";
 export type MoneyKind = "advance" | "payment" | "bonus" | "deduction";
 
-export interface RatePoint {
+interface RatePoint {
   from: string; // YYYY-MM-DD
   ratePaisa: number;
 }
-export interface SchedulePoint {
+interface SchedulePoint {
   from: string;
   days: number[]; // 0=Sunday .. 6=Saturday
 }
