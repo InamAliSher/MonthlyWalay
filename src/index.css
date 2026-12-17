@@ -98,3 +98,7 @@ dialog {
 .urdu { line-height: 2.2; }
 [lang="ur"] button, [lang="ur"] .stamp { line-height: 1.9; }
 .seal { line-height: 2.2; padding-top: .2em; }
+@media print {
+  nav, button { display: none !important; }
+  body { background: #fff; }
+}
