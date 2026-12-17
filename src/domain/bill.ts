@@ -1,4 +1,4 @@
-import { addMonths, eachDate, monthEnd, monthOf, monthStart, weekday } from "./dates";
+import { addMonths, daysBetween, eachDate, isRealDate, monthEnd, monthOf, monthStart, weekday } from "./dates";
 import { entryAmountPaisa } from "./money";
 import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
 
@@ -14,6 +14,41 @@ function scheduleAt(wala: Wala, date: string): number[] {
 }
 export const isScheduled = (wala: Wala, date: string) =>
   date >= wala.startDate && (!wala.archivedAt || date <= wala.archivedAt) && scheduleAt(wala, date).includes(weekday(date));
+
+/**
+ * Why a day cannot be confirmed (Aa gaya) for this wala, or null
+ * when it can. A fixed wala with no routine days on that date
+ * (cable-style schedule=[]) has no visit to log: confirming would
+ * create a meaningless entry the bill ignores. Per-unit walay
+ * keep the off-schedule path, which charges.
+ */
+export type DayConfirmBlock = "future" | "archived" | "beforeStart" | "fixedNoRoutine";
+export function dayConfirmBlock(wala: Wala, date: string, today: string): DayConfirmBlock | null {
+  if (date > today) return "future";
+  if (wala.archivedAt && date > wala.archivedAt) return "archived";
+  if (date < wala.startDate) return "beforeStart";
+  if (wala.rateType === "fixed" && scheduleAt(wala, date).length === 0) return "fixedNoRoutine";
+  return null;
+}
+
+/** Why a new rate cannot start on `from`, or null when it can. */
+export type RateFromBlock = "invalid" | "future" | "beforeStart";
+export function rateFromBlock(wala: Wala, from: string, today: string): RateFromBlock | null {
+  if (!isRealDate(from)) return "invalid";
+  if (from > today) return "future";
+  if (from < wala.startDate) return "beforeStart";
+  return null;
+}
+
+/** Why a range-nagha cannot apply, or null when it can. */
+export type RangeNaghaBlock = "missing" | "reversed" | "future" | "tooLong";
+export function rangeNaghaBlock(from: string, to: string, today: string): RangeNaghaBlock | null {
+  if (!isRealDate(from) || !isRealDate(to)) return "missing";
+  if (from > to) return "reversed";
+  if (from > today) return "future";
+  if (daysBetween(from, to) > 92) return "tooLong";
+  return null;
+}
 
 interface BillSegment {
   ratePaisa: number;

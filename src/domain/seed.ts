@@ -5,13 +5,13 @@ import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
 let seq = 0;
 export const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq += 1).toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
 
-export function emptyState(lang: AppState["lang"] = "roman"): AppState {
+export function emptyState(lang: AppState["lang"] = "roman", hideAmounts = false): AppState {
   const now = new Date().toISOString();
   return {
     version: 1,
     lang,
     demoMode: false,
-    hideAmounts: false,
+    hideAmounts,
     onboarded: false,
     walay: [],
     entries: [],
