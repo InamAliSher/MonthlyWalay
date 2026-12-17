@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 function commitHash(): string {
@@ -12,10 +12,39 @@ function commitHash(): string {
   }
 }
 
+// Preload the two fonts first paint actually uses, so the swap
+// lands before layout settles instead of shifting the safha (CLS).
+function fontPreload(): Plugin {
+  return {
+    name: "mw-font-preload",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, ctx) {
+        const files = Object.keys(ctx.bundle ?? {}).filter(
+          (f) => f.includes("public-sans-latin-wght-normal") || f.includes("noto-nastaliq-urdu-arabic-wght-normal")
+        );
+        return files.map((f) => ({
+          tag: "link",
+          attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: true, href: `./${f}` },
+          injectTo: "head" as const
+        }));
+      }
+    }
+  };
+}
+
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: (id: string) => (id.includes("node_modules/react") ? "react-vendor" : undefined)
+      }
+    }
+  },
   base: "./",
   define: { __COMMIT__: JSON.stringify(commitHash()) },
   plugins: [
+    fontPreload(),
     react(),
     tailwindcss(),
     VitePWA({
