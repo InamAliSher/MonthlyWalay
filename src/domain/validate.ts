@@ -4,6 +4,13 @@ import type { AppState } from "./types";
 const PRESETS = ["doodh", "paani", "akhbar", "kaam", "roti", "cable", "van", "other"];
 const KINDS = ["advance", "payment", "bonus", "deduction"];
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const normalizeWa = (input: string): string | null => {
+  let digits = input.replace(/\D/g, "");
+  if (digits.startsWith("0092")) digits = digits.slice(2);
+  else if (digits.startsWith("0")) digits = "92" + digits.slice(1);
+  else if (/^3\d{9}$/.test(digits)) digits = "92" + digits;
+  return /^92\d{10}$/.test(digits) ? digits : null;
+};
 const isInt = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
 
 export function validateState(raw: unknown): { ok: true; state: AppState } | { ok: false; error: string } {
@@ -75,9 +82,9 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
       return { ok: false, error: "Data adhoora hai." };
     if (w.unitLabel !== undefined && (typeof w.unitLabel !== "string" || !w.unitLabel.trim() || w.unitLabel.length > 24))
       return { ok: false, error: "Wala record sahi nahi." };
-    if (w.sortOrder !== undefined && (!isInt(w.sortOrder) || w.sortOrder < -1000 || w.sortOrder > 1000))
+    if (w.sortOrder !== undefined && (!isInt(w.sortOrder) || w.sortOrder < -1000 || w.sortOrder > 1_000_000))
       return { ok: false, error: "Wala record sahi nahi." };
-    if (w.whatsapp !== undefined && (typeof w.whatsapp !== "string" || w.whatsapp.length > 20 || !/^\+?[\d\s-]{10,20}$/.test(w.whatsapp)))
+    if (w.whatsapp !== undefined && (typeof w.whatsapp !== "string" || w.whatsapp.length > 20 || !normalizeWa(w.whatsapp)))
       return { ok: false, error: "Wala record sahi nahi." };
     if (typeof w.name === "string" && w.name.length > 80) return { ok: false, error: "Wala naam/type sahi nahi." };
     if (typeof w.startDate !== "string" || !isRealDate(w.startDate)) return { ok: false, error: "Start date sahi nahi." };
@@ -143,8 +150,8 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
       sentMonths: [...(w.sentMonths ?? [])],
       startDate: w.startDate,
       ...(w.archivedAt ? { archivedAt: w.archivedAt } : {}),
-      ...(w.whatsapp ? { whatsapp: w.whatsapp } : {}),
-      sortOrder: w.sortOrder ?? 99
+      ...(w.whatsapp ? { whatsapp: normalizeWa(w.whatsapp)! } : {}),
+      sortOrder: Math.min(Math.max(w.sortOrder ?? 99, -1000), 1000)
     })),
     entries: r.entries.map((e) => ({
       walaId: e.walaId,

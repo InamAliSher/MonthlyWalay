@@ -2,7 +2,7 @@ import { monthLabel } from "./dates";
 import { formatQty, formatRs } from "./money";
 import type { Bill } from "./bill";
 import type { Lang, Wala } from "./types";
-import { t, unitLabelDisplay } from "../i18n";
+import { PRESET_NAMES, t, unitLabelDisplay } from "../i18n";
 
 const cleanName = (s: string) =>
   Array.from(s)
@@ -17,7 +17,7 @@ const cleanName = (s: string) =>
 
 export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today?: string): string {
   const lines: string[] = [];
-  lines.push(`${t(lang, "assalam")}, ${cleanName(wala.name)}: ${monthLabel(bill.month, lang)} ${t(lang, "hisaabLine")}`);
+  lines.push(`${t(lang, "assalam")}, ${cleanName(wala.name) || PRESET_NAMES[lang][wala.preset]}: ${monthLabel(bill.month, lang)} ${t(lang, "hisaabLine")}`);
   if (wala.rateType === "fixed") {
     lines.push(`${t(lang, "fixedMonth")}: ${formatRs(bill.fixedPaisa, hide)}`);
   } else {
@@ -25,7 +25,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
       lines.push(
         // No false multiplication: per-day rounding means total qty x
         // rate can differ by paisa from the summed daily amounts.
-        `${formatQty(seg.qtyMilli)} ${cleanName(unitLabelDisplay(wala.unitLabel, lang))} (${seg.days} ${t(lang, "days")}, ${formatRs(seg.ratePaisa, hide)}): ${formatRs(seg.amountPaisa, hide)}`
+        `${formatQty(seg.qtyMilli)} ${cleanName(unitLabelDisplay(wala.unitLabel, lang)) || unitLabelDisplay(wala.unitLabel, lang)} (${seg.days} ${t(lang, "days")}, ${formatRs(seg.ratePaisa, hide)}): ${formatRs(seg.amountPaisa, hide)}`
       );
     }
   }
@@ -44,7 +44,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
   if (bill.katautiPaisa) lines.push(`${t(lang, "katauti")}: ${formatRs(bill.katautiPaisa, hide)}`);
   lines.push(
     bill.baqiPaisa < 0
-      ? `*${t(lang, bill.diyePaisa > 0 || bill.pichlaBaqiPaisa < 0 ? "zyadaDiye" : "adjustNext")}: ${formatRs(-bill.baqiPaisa, hide)}*`
+      ? `*${t(lang, bill.katautiPaisa > 0 && bill.katautiPaisa >= bill.diyePaisa ? "adjustNext" : "zyadaDiye")}: ${formatRs(-bill.baqiPaisa, hide)}*`
       : `*${t(lang, "baqi")}: ${formatRs(bill.baqiPaisa, hide)}*`
   );
   if (today && bill.month === today.slice(0, 7)) lines.push(t(lang, "abhiTak"));

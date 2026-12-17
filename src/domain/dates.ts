@@ -9,13 +9,15 @@ function parseDate(s: string): { y: number; m: number; d: number } {
 export function isRealDate(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const { y, m, d } = parseDate(s);
+  if (y < 2000 || y > 2100) return false;
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 export function isMonthKey(s: string): boolean {
   if (!/^\d{4}-\d{2}$/.test(s)) return false;
+  const y = Number(s.slice(0, 4));
   const m = Number(s.slice(5, 7));
-  return m >= 1 && m <= 12;
+  return y >= 2000 && y <= 2100 && m >= 1 && m <= 12;
 }
 export function todayLocal(now = new Date()): string {
   return fmtDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
