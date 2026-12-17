@@ -111,6 +111,8 @@ dialog {
   nav, button, dialog, input, select, textarea, .fixed, [role="radiogroup"], [role="alert"], [role="status"], a[href^="https://wa.me"] { display: none !important; }
   body, .safha { background: #fff; background-image: none; }
   .margin-line { border-inline-start: none; }
+  .mahina-screen > *:not(.print-summary) { display: none !important; }
+  .print-summary { color: #000; }
 }
 
 [lang="ur"] nav button {

@@ -35,7 +35,7 @@ import { CAME_VERB, PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
 const DEMO_KEY = "mw-demo-v1";
 const REAL_KEY = "mw-real-v1";
 const PREF_KEY = "mw-prefs-v1";
-type Tab = "aaj" | "walay" | "mahina" | "settings";
+type Tab = "aaj" | "walay" | "mahina" | "settings" | "notfound";
 type Sheet =
   | { kind: "addWala"; preset: Preset }
   | { kind: "editWala"; walaId: string }
@@ -229,7 +229,8 @@ export default function App() {
         setSelectedWala(null);
       } else if (first === "mahina") setTab("mahina");
       else if (first === "settings") setTab("settings");
-      else setTab("aaj");
+      else if (first === "" || first === "aaj") setTab("aaj");
+      else setTab("notfound");
     };
     parse();
     window.addEventListener("hashchange", parse);
@@ -611,7 +612,15 @@ export default function App() {
         </header>
 
         <main className="margin-line mt-4 ps-3">
-          {showOnboarding ? (
+          {tab === "notfound" ? (
+            <section className="ghost mt-6 rounded-md p-4">
+              <h2 className="text-lg font-extrabold text-register">{t(lang, "pageNotFound")}</h2>
+              <p className="mt-2 text-sm">{t(lang, "pageNotFoundBody")}</p>
+              <button className="mt-3 min-h-12 rounded-md bg-register px-4 font-bold text-paper" onClick={() => nav("aaj")}>
+                {t(lang, "goAaj")}
+              </button>
+            </section>
+          ) : showOnboarding ? (
             <Onboarding
               step={onboardStep}
               lang={lang}
@@ -1617,7 +1626,32 @@ function MahinaScreen({
   void update;
   void showToast;
   return (
-    <section>
+    <section className="mahina-screen">
+      <div className="print-summary hidden print:block">
+        <h2 className="text-lg font-extrabold text-register">
+          {t(lang, "printSummary")} · {monthLabel(viewMonth, lang)}
+        </h2>
+        {viewMonth === monthOf(today) && <p className="mt-1 text-sm font-semibold">{t(lang, "abhiTak")}</p>}
+        <div className="tabular mt-3 space-y-1 text-sm">
+          <p>{t(lang, "kul")}: {formatRs(totals.kul, state.hideAmounts)}</p>
+          <p>{t(lang, "diye")}: {formatRs(totals.diye, state.hideAmounts)}</p>
+          <p>{t(lang, "katauti")}: {formatRs(totals.katauti, state.hideAmounts)}</p>
+          <p>{t(lang, "pichlaBaqi")}: {formatRs(totals.pichla, state.hideAmounts)}</p>
+          <p className="font-extrabold">
+            {totals.baqi < 0 ? t(lang, "zyadaDiye") : t(lang, "baqi")}: {formatRs(Math.abs(totals.baqi), state.hideAmounts)}
+          </p>
+          {totals.khali > 0 && <p>{totals.khali} {t(lang, "blankWarn")}</p>}
+        </div>
+        <ul className="tabular mt-4 space-y-2 text-sm">
+          {bills.map(({ wala, bill }) => bill && (
+            <li key={wala.id} className="border-b border-register/30 pb-2">
+              <span className="font-bold" dir="auto">{displayName(wala, lang)}</span>
+              {" — "}{t(lang, "kul")} {formatRs(bill.kulPaisa, state.hideAmounts)} · {t(lang, "diye")} {formatRs(bill.diyePaisa, state.hideAmounts)} · {t(lang, "baqi")} {formatRs(bill.baqiPaisa, state.hideAmounts)}
+              {bill.khaliDays > 0 && <> · {bill.khaliDays} {t(lang, "khali")}</>}
+            </li>
+          ))}
+        </ul>
+      </div>
       <div className="flex items-center justify-between">
         <button
           aria-label={t(lang, "prevMonth")}
