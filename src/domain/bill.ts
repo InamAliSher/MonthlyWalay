@@ -28,7 +28,7 @@ function scheduleAt(wala: Wala, date: string): number[] {
 // non-empty segment is an archived interval, not a cable-style
 // no-routine wala. Precomputed once per wala as [from, to) ranges
 // so monthTotals never rescans the whole history per day.
-export function archiveGapRanges(wala: Wala): [string, string][] {
+function archiveGapRanges(wala: Wala): [string, string][] {
   const ranges: [string, string][] = [];
   let seenNonEmpty = wala.schedule.length > 0 && wala.scheduleHistory.length === 0;
   let gapFrom: string | null = null;
