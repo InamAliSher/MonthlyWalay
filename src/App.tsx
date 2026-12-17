@@ -87,6 +87,7 @@ export default function App() {
   const [undoStack, setUndoStack] = useState<AppState[]>([]);
   const [online, setOnline] = useState(navigator.onLine);
   const [updateReady, setUpdateReady] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<Event | null>(null);
   const [onboardStep, setOnboardStep] = useState(0);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -104,6 +105,11 @@ export default function App() {
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
     window.addEventListener("mw-update-ready", upd);
+    const bip = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener("beforeinstallprompt", bip);
     return () => {
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
@@ -291,6 +297,18 @@ export default function App() {
                 {t(lang, "reload")}
               </button>
             </div>
+          )}
+          {installPrompt && (
+            <button
+              className="mt-3 min-h-12 w-full rounded-xl border-2 border-[#1E4634] font-extrabold text-[#1E4634]"
+              onClick={async () => {
+                const promptEvent = installPrompt as Event & { prompt: () => Promise<void> };
+                await promptEvent.prompt();
+                setInstallPrompt(null);
+              }}
+            >
+              Monthly Walay phone par lagayein (install)
+            </button>
           )}
           {!online && <p className="mt-2 text-xs text-[#A93A2A]">{t(lang, "offline")}</p>}
         </header>
