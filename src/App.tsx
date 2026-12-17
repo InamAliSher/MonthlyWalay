@@ -1633,23 +1633,47 @@ function MahinaScreen({
         </h2>
         {viewMonth === monthOf(today) && <p className="mt-1 text-sm font-semibold">{t(lang, "abhiTak")}</p>}
         <div className="tabular mt-3 space-y-1 text-sm">
-          <p>{t(lang, "kul")}: {formatRs(totals.kul, state.hideAmounts)}</p>
-          <p>{t(lang, "diye")}: {formatRs(totals.diye, state.hideAmounts)}</p>
-          <p>{t(lang, "katauti")}: {formatRs(totals.katauti, state.hideAmounts)}</p>
-          <p>{t(lang, "pichlaBaqi")}: {formatRs(totals.pichla, state.hideAmounts)}</p>
+          <p>
+            {t(lang, "kul")}: {formatRs(totals.kul, state.hideAmounts)}
+          </p>
+          <p>
+            {t(lang, "diye")}: {formatRs(totals.diye, state.hideAmounts)}
+          </p>
+          <p>
+            {t(lang, "katauti")}: {formatRs(totals.katauti, state.hideAmounts)}
+          </p>
+          <p>
+            {t(lang, "pichlaBaqi")}: {formatRs(totals.pichla, state.hideAmounts)}
+          </p>
           <p className="font-extrabold">
             {totals.baqi < 0 ? t(lang, "zyadaDiye") : t(lang, "baqi")}: {formatRs(Math.abs(totals.baqi), state.hideAmounts)}
           </p>
-          {totals.khali > 0 && <p>{totals.khali} {t(lang, "blankWarn")}</p>}
+          {totals.khali > 0 && (
+            <p>
+              {totals.khali} {t(lang, "blankWarn")}
+            </p>
+          )}
         </div>
         <ul className="tabular mt-4 space-y-2 text-sm">
-          {bills.map(({ wala, bill }) => bill && (
-            <li key={wala.id} className="border-b border-register/30 pb-2">
-              <span className="font-bold" dir="auto">{displayName(wala, lang)}</span>
-              {" — "}{t(lang, "kul")} {formatRs(bill.kulPaisa, state.hideAmounts)} · {t(lang, "diye")} {formatRs(bill.diyePaisa, state.hideAmounts)} · {t(lang, "baqi")} {formatRs(bill.baqiPaisa, state.hideAmounts)}
-              {bill.khaliDays > 0 && <> · {bill.khaliDays} {t(lang, "khali")}</>}
-            </li>
-          ))}
+          {bills.map(
+            ({ wala, bill }) =>
+              bill && (
+                <li key={wala.id} className="border-b border-register/30 pb-2">
+                  <span className="font-bold" dir="auto">
+                    {displayName(wala, lang)}
+                  </span>
+                  {" — "}
+                  {t(lang, "kul")} {formatRs(bill.kulPaisa, state.hideAmounts)} · {t(lang, "diye")}{" "}
+                  {formatRs(bill.diyePaisa, state.hideAmounts)} · {t(lang, "baqi")} {formatRs(bill.baqiPaisa, state.hideAmounts)}
+                  {bill.khaliDays > 0 && (
+                    <>
+                      {" "}
+                      · {bill.khaliDays} {t(lang, "khali")}
+                    </>
+                  )}
+                </li>
+              )
+          )}
         </ul>
       </div>
       <div className="flex items-center justify-between">
@@ -1823,8 +1847,15 @@ function SettingsScreen({
         showToast(t(lang, "importError"));
         return;
       }
-      const names = v.state.walay.slice(0, 8).map((w) => w.name).join(", ");
-      const numbers = v.state.walay.filter((w) => w.whatsapp).slice(0, 8).map((w) => `${w.name}: ${w.whatsapp}`).join("\n");
+      const names = v.state.walay
+        .slice(0, 8)
+        .map((w) => w.name)
+        .join(", ");
+      const numbers = v.state.walay
+        .filter((w) => w.whatsapp)
+        .slice(0, 8)
+        .map((w) => `${w.name}: ${w.whatsapp}`)
+        .join("\n");
       const summary =
         `${v.state.walay.length} / ${v.state.entries.length} / ${v.state.money.length} ${t(lang, "importSummary")}` +
         `\n${v.state.demoMode ? "Demo" : "Real"} backup${names ? `: ${names}${v.state.walay.length > 8 ? "…" : ""}` : ""}` +
