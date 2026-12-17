@@ -28,7 +28,8 @@ import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } 
 import { buildSeed, emptyState, isStaleDemo, reseedIfStaleDemo, uid } from "./domain/seed";
 import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
-import { validateState } from "./domain/validate";
+import { mergeStates } from "./domain/merge";
+import { salvageState, validateState } from "./domain/validate";
 import { CAME_VERB, PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
 
 const DEMO_KEY = "mw-demo-v1";
@@ -44,7 +45,11 @@ type Sheet =
   | { kind: "share"; walaId: string; month: string }
   | null;
 
-let corruptPreserved = false;
+interface CorruptInfo {
+  kept: number;
+  dropped: number;
+}
+let corruptInfo: CorruptInfo | null = null;
 function loadState(mode: "demo" | "real", today: string): AppState {
   const raw = (() => {
     try {
@@ -66,23 +71,29 @@ function loadState(mode: "demo" | "real", today: string): AppState {
       return null;
     }
   };
+  corruptInfo = null;
   if (raw) {
     const loaded = tryLoad(raw);
     if (loaded) return mode === "demo" ? reseedIfStaleDemo(loaded, today) : loaded;
     try {
       localStorage.setItem(`mw-${mode}-corrupt`, raw);
-      corruptPreserved = true;
     } catch {
-      corruptPreserved = false;
+      /* copy may not fit; salvage below still runs from memory */
     }
-    let corruptCopy: string | null = null;
+    let salvaged = null;
     try {
-      corruptCopy = localStorage.getItem(`mw-${mode}-corrupt`);
+      salvaged = salvageState(JSON.parse(raw));
     } catch {
-      corruptCopy = null;
+      salvaged = null;
     }
-    const repaired = tryLoad(corruptCopy);
-    if (repaired) return mode === "demo" ? reseedIfStaleDemo(repaired, today) : repaired;
+    if (salvaged && salvaged.keptWalay + salvaged.keptEntries + salvaged.keptMoney > 0) {
+      corruptInfo = {
+        kept: salvaged.keptWalay + salvaged.keptEntries + salvaged.keptMoney,
+        dropped: salvaged.dropped
+      };
+      return mode === "demo" ? reseedIfStaleDemo(salvaged.state, today) : salvaged.state;
+    }
+    corruptInfo = { kept: 0, dropped: salvaged?.dropped ?? 0 };
   }
   return mode === "demo" ? buildSeed(today) : emptyState();
 }
@@ -139,14 +150,27 @@ export default function App() {
       document.removeEventListener("visibilitychange", check);
     };
   }, []);
+  const prevTodayRef = useRef(today);
   const [mode, setMode] = useState<"demo" | "real">(initialMode);
   const [state, setState] = useState<AppState>(() => loadState(initialMode(), today));
   const [tab, setTab] = useState<Tab>("aaj");
   const [selectedWala, setSelectedWala] = useState<string | null>(null);
   const [viewDate, setViewDate] = useState(today);
   const [viewMonth, setViewMonth] = useState(monthOf(today));
+  useEffect(() => {
+    const prev = prevTodayRef.current;
+    if (prev === today) return;
+    prevTodayRef.current = today;
+    setViewDate((d) => (d === prev ? today : d));
+    setViewMonth((m) => (m === monthOf(prev) ? monthOf(today) : m));
+  }, [today]);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState(false);
+  const [corrupt, setCorrupt] = useState<CorruptInfo | null>(corruptInfo);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const toastRef = useRef<HTMLDivElement>(null);
+  const undoPillRef = useRef<HTMLButtonElement>(null);
   const [undoStack, setUndoStack] = useState<AppState[]>([]);
   const [online, setOnline] = useState(navigator.onLine);
   const [updateReady, setUpdateReady] = useState(false);
@@ -213,26 +237,60 @@ export default function App() {
   const nav = (next: Tab, walaId?: string) => {
     location.hash = walaId ? `/walay/${encodeURIComponent(walaId)}` : `/${next}`;
   };
-  // persistence, debounced + flush on hide
-  useEffect(() => {
-    const id = setTimeout(() => {
+  // persistence, debounced + flush on hide. Cross-tab: baseRef is
+  // the last state this tab synced with storage; a save first
+  // three-way merges anything another tab wrote since then, so
+  // neither tab's records are silently overwritten.
+  const baseRef = useRef(state);
+  const replaceRef = useRef(false);
+  const persistNow = useCallback(
+    (current: AppState): boolean => {
+      const key = mode === "demo" ? DEMO_KEY : REAL_KEY;
+      let toWrite = current;
       try {
-        localStorage.setItem(mode === "demo" ? DEMO_KEY : REAL_KEY, JSON.stringify(state));
+        if (!replaceRef.current) {
+          const storedRaw = localStorage.getItem(key);
+          if (storedRaw && storedRaw !== JSON.stringify(baseRef.current)) {
+            let stored: AppState | null = null;
+            try {
+              const v = validateState(JSON.parse(storedRaw));
+              if (v.ok) stored = v.state;
+            } catch {
+              stored = null;
+            }
+            if (stored) {
+              toWrite = mergeStates(baseRef.current, current, stored);
+              if (JSON.stringify(toWrite) !== JSON.stringify(current)) setState(toWrite);
+            } else {
+              try {
+                localStorage.setItem(`mw-${mode}-corrupt`, storedRaw);
+              } catch {
+                /* keep going; the write below may still fit */
+              }
+            }
+          }
+        }
+        localStorage.setItem(key, JSON.stringify(toWrite));
+        baseRef.current = toWrite;
+        replaceRef.current = false;
+        setStorageError(false);
         if (mode === "real") void navigator.storage?.persist?.().catch(() => false);
+        return true;
       } catch {
-        setToast(t(lang, "storageFull"));
+        setStorageError(true);
+        return false;
       }
-    }, 250);
+    },
+    [mode]
+  );
+  useEffect(() => {
+    const id = setTimeout(() => persistNow(state), 250);
     return () => clearTimeout(id);
-  }, [state, mode]);
+  }, [state, persistNow]);
   useEffect(() => {
     const flush = () => {
       if (document.visibilityState === "visible" && document.hasFocus()) return;
-      try {
-        localStorage.setItem(mode === "demo" ? DEMO_KEY : REAL_KEY, JSON.stringify(stateRef.current));
-      } catch {
-        /* keep in memory */
-      }
+      persistNow(stateRef.current);
     };
     document.addEventListener("visibilitychange", flush);
     window.addEventListener("pagehide", flush);
@@ -240,12 +298,15 @@ export default function App() {
       document.removeEventListener("visibilitychange", flush);
       window.removeEventListener("pagehide", flush);
     };
-  }, [mode]);
+  }, [persistNow]);
 
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const armUndoExpiry = () => {
     if (undoTimer.current) clearTimeout(undoTimer.current);
-    undoTimer.current = setTimeout(() => setUndoStack([]), 30_000);
+    undoTimer.current = setTimeout(() => {
+      if (undoPillRef.current && document.activeElement === undoPillRef.current) headingRef.current?.focus();
+      setUndoStack([]);
+    }, 30_000);
   };
   const update = useCallback((fn: (s: AppState) => AppState, undoable = true) => {
     if (undoable) armUndoExpiry();
@@ -256,6 +317,11 @@ export default function App() {
   }, []);
   const undo = () => {
     if (undoTimer.current) clearTimeout(undoTimer.current);
+    if (
+      (toastRef.current && toastRef.current.contains(document.activeElement)) ||
+      (undoPillRef.current && document.activeElement === undoPillRef.current)
+    )
+      headingRef.current?.focus();
     setUndoStack((u) => {
       const last = u[u.length - 1];
       if (last) setState(last);
@@ -267,38 +333,60 @@ export default function App() {
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 6000);
+    toastTimer.current = setTimeout(() => {
+      if (toastRef.current && toastRef.current.contains(document.activeElement)) headingRef.current?.focus();
+      setToast(null);
+    }, 6000);
   }, []);
   useEffect(() => {
-    if (corruptPreserved) showToast(t(stateRef.current.lang, "corruptNote"));
     const onStorage = (e: StorageEvent) => {
-      if (e.key === (mode === "demo" ? DEMO_KEY : REAL_KEY) && e.newValue) {
-        try {
-          const v = validateState(JSON.parse(e.newValue));
-          if (v.ok) {
-            setState(v.state);
-            setUndoStack([]);
-          }
-        } catch {
-          /* keep current */
+      if (e.key !== (mode === "demo" ? DEMO_KEY : REAL_KEY) || !e.newValue) return;
+      try {
+        const v = validateState(JSON.parse(e.newValue));
+        if (!v.ok) return;
+        const localDiverged = JSON.stringify(stateRef.current) !== JSON.stringify(baseRef.current);
+        const merged = mergeStates(baseRef.current, stateRef.current, v.state);
+        baseRef.current = v.state;
+        if (JSON.stringify(merged) !== JSON.stringify(stateRef.current)) {
+          setState(merged);
+          setUndoStack([]);
+          if (localDiverged) showToast(t(merged.lang, "crossTabMerged"));
         }
+      } catch {
+        /* keep current */
       }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [mode, showToast]);
   const switchMode = (next: "demo" | "real") => {
-    try {
-      localStorage.setItem(mode === "demo" ? DEMO_KEY : REAL_KEY, JSON.stringify(stateRef.current));
-      localStorage.setItem(PREF_KEY, JSON.stringify({ mode: next }));
-    } catch {
+    if (!persistNow(stateRef.current)) {
       showToast(t(lang, "storageFull"));
       return;
     }
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify({ mode: next }));
+    } catch {
+      setStorageError(true);
+      showToast(t(lang, "storageFull"));
+      return;
+    }
+    const loaded = { ...loadState(next, today), lang };
     setMode(next);
-    setState({ ...loadState(next, today), lang });
+    baseRef.current = loaded;
+    replaceRef.current = false;
+    setCorrupt(corruptInfo);
+    setState(loaded);
     setUndoStack([]);
     nav("aaj");
+  };
+  const downloadText = (name: string, text: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const activeWalay = useMemo(() => state.walay.filter((w) => !w.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder), [state.walay]);
@@ -343,7 +431,15 @@ export default function App() {
     }
     update((s) => ({
       ...s,
-      entries: [...s.entries.filter((e) => !(e.walaId === wala.id && e.date === date)), { walaId: wala.id, date, status: "nagha" as const, ...(entryFor(wala.id, date)?.note ? { note: entryFor(wala.id, date)!.note } : {}) }]
+      entries: [
+        ...s.entries.filter((e) => !(e.walaId === wala.id && e.date === date)),
+        {
+          walaId: wala.id,
+          date,
+          status: "nagha" as const,
+          ...(entryFor(wala.id, date)?.note ? { note: entryFor(wala.id, date)!.note } : {})
+        }
+      ]
     }));
     showToast(t(lang, "saved"));
   };
@@ -376,7 +472,7 @@ export default function App() {
         <header className="margin-line ps-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="min-w-0 break-words text-2xl font-extrabold text-register">
+              <h1 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-2xl font-extrabold text-register">
                 Monthly Walay{" "}
                 <span className="urdu text-2xl font-normal" lang="ur">
                   منٹھلی والے
@@ -408,7 +504,7 @@ export default function App() {
             </div>
             {!online && (
               <span role="status" className="flex items-center gap-1 text-xs font-semibold text-margin">
-                <WifiOff size={14} /> {t(lang, "offlineShort")}
+                <WifiOff size={14} aria-hidden /> {t(lang, "offlineShort")}
               </span>
             )}
           </div>
@@ -422,7 +518,13 @@ export default function App() {
               {isStaleDemo(state, today) && (
                 <p className="mt-1 text-xs font-bold text-margin">
                   {t(lang, "demoStale")}{" "}
-                  <button className="underline" onClick={() => setState({ ...buildSeed(today), lang, hideAmounts: state.hideAmounts })}>
+                  <button
+                    className="underline"
+                    onClick={() => {
+                      replaceRef.current = true;
+                      setState({ ...buildSeed(today), lang, hideAmounts: state.hideAmounts });
+                    }}
+                  >
                     {t(lang, "reloadDemo")}
                   </button>
                 </p>
@@ -433,6 +535,48 @@ export default function App() {
             <p role="status" className="mt-3 rounded-xl border border-ballpoint/50 p-3 text-sm">
               {t(lang, "offline")}
             </p>
+          )}
+          {storageError && (
+            <div role="alert" className="mt-3 rounded-xl border-2 border-margin p-3 text-sm font-bold text-margin">
+              <p>{t(lang, "storageFull")}</p>
+              <button
+                className="mt-1 min-h-12 font-extrabold underline"
+                onClick={() =>
+                  downloadText(
+                    `monthly-walay-backup-${today}.json`,
+                    JSON.stringify({ ...stateRef.current, exportedAt: new Date().toISOString() })
+                  )
+                }
+              >
+                {t(lang, "backup")}
+              </button>
+            </div>
+          )}
+          {corrupt && (
+            <div role="alert" className="mt-3 rounded-xl border-2 border-margin p-3 text-sm">
+              <p className="font-bold text-margin">{t(lang, "corruptSalvage")}</p>
+              <p className="mt-1">
+                {corrupt.kept} {t(lang, "keptRecords")} · {corrupt.dropped} {t(lang, "droppedRecords")}
+              </p>
+              <div className="mt-1 flex flex-wrap gap-3">
+                <button
+                  className="min-h-12 font-extrabold text-register underline"
+                  onClick={() => {
+                    try {
+                      const rawCopy = localStorage.getItem(`mw-${mode}-corrupt`);
+                      if (rawCopy) downloadText(`monthly-walay-kharab-copy-${today}.json`, rawCopy);
+                    } catch {
+                      /* copy unavailable */
+                    }
+                  }}
+                >
+                  {t(lang, "downloadCorrupt")}
+                </button>
+                <button className="min-h-12 font-semibold underline" onClick={() => setCorrupt(null)}>
+                  {t(lang, "close")}
+                </button>
+              </div>
+            </div>
           )}
           {updateReady && (
             <div className="mt-3 rounded-xl bg-register p-3 text-sm text-paper">
@@ -527,6 +671,7 @@ export default function App() {
               switchMode={switchMode}
               setState={(next) => {
                 setUndoStack((u) => [...u.slice(-19), stateRef.current]);
+                replaceRef.current = true;
                 setState(next);
               }}
               showToast={showToast}
@@ -541,7 +686,7 @@ export default function App() {
       </div>
 
       <nav
-        aria-label="Tabs"
+        aria-label={t(lang, "mainNav")}
         className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-register/30 bg-paper pb-[env(safe-area-inset-bottom)] "
       >
         <div className="relative mx-auto grid max-w-[480px] grid-cols-[repeat(4,minmax(0,1fr))] md:max-w-[760px]">
@@ -570,25 +715,28 @@ export default function App() {
         </div>
       </nav>
 
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {toast ?? ""}
+      </div>
       {!toast && undoStack.length > 0 && (
         <button
+          ref={undoPillRef}
           onClick={undo}
           className="fixed bottom-24 end-4 z-30 flex min-h-12 items-center gap-1 rounded-full bg-ink px-4 font-bold text-paper shadow-hard"
         >
-          <Undo2 size={16} />
+          <Undo2 size={16} aria-hidden />
           {t(lang, "undo")}
         </button>
       )}
       {toast && (
         <div
-          role="status"
-          aria-live="polite"
+          ref={toastRef}
           className="fixed inset-x-4 bottom-24 z-30 mx-auto flex max-w-[440px] flex-wrap items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3 text-paper shadow-hard"
         >
           <span className="text-sm">{toast}</span>
           {undoStack.length > 0 && (
             <button onClick={undo} className="flex min-h-12 items-center gap-1 font-bold text-paper">
-              <Undo2 size={16} />
+              <Undo2 size={16} aria-hidden />
               {t(lang, "undo")}
             </button>
           )}
@@ -717,7 +865,9 @@ function SheetShell({
       }
     }
     return () => {
-      (returnFocus.current as HTMLElement | null)?.focus?.();
+      const target = returnFocus.current as HTMLElement | null;
+      if (target && target.isConnected && target !== document.body) target.focus();
+      else document.querySelector<HTMLElement>("h1")?.focus();
     };
   }, []);
   useEffect(() => {
@@ -747,7 +897,7 @@ function SheetShell({
             onClick={onClose}
             className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           >
-            <X size={20} />
+            <X size={20} aria-hidden />
           </button>
         </div>
         {children}
@@ -812,7 +962,7 @@ function AajScreen(props: {
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => props.setViewDate(addDays(viewDate, -1))}
         >
-          <ChevronLeft className="flip-rtl" />
+          <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
         <h2 className="min-w-0 flex-1 text-center text-lg font-extrabold text-register [overflow-wrap:normal]">
           {viewDate === props.today ? `${t(lang, "today")} · ` : ""}
@@ -823,7 +973,7 @@ function AajScreen(props: {
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => props.setViewDate(addDays(viewDate, 1))}
         >
-          <ChevronRight className="flip-rtl" />
+          <ChevronRight className="flip-rtl" aria-hidden />
         </button>
       </div>
       {pending.length > 0 && viewDate <= props.today && (
@@ -1015,7 +1165,7 @@ function WalayScreen({
                       : `${formatQty(wala.defaultQtyMilli)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)}`}
                   </span>
                 </span>
-                <ChevronRight className="flip-rtl" />
+                <ChevronRight className="flip-rtl" aria-hidden />
               </button>
             </li>
           );
@@ -1084,6 +1234,15 @@ function WalaDetail({
 }) {
   const wala = state.walay.find((w) => w.id === walaId);
   const [month, setMonth] = useState(monthOf(today));
+  const prevDetailToday = useRef(today);
+  useEffect(() => {
+    const prev = prevDetailToday.current;
+    if (prev === today) return;
+    prevDetailToday.current = today;
+    setMonth((m) => (m === monthOf(prev) ? monthOf(today) : m));
+    setRangeFrom((d) => (d === prev ? today : d));
+    setRangeTo((d) => (d === prev ? today : d));
+  }, [today]);
   const bill = useMemo(() => computeBill(state, walaId, month, today), [state, walaId, month, today]);
   const entryMap = useMemo(
     () => new Map(state.entries.filter((e) => e.walaId === walaId).map((e) => [e.date, e])),
@@ -1109,7 +1268,7 @@ function WalaDetail({
   return (
     <section>
       <button onClick={onBack} className="flex min-h-12 items-center gap-1 font-bold text-ballpoint">
-        <ChevronLeft className="flip-rtl" />
+        <ChevronLeft className="flip-rtl" aria-hidden />
         {t(lang, "back")}
       </button>
       <h2 className="text-xl font-extrabold text-register" dir="auto">
@@ -1150,7 +1309,7 @@ function WalaDetail({
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => setMonth(addMonths(month, -1) < "2020-01" ? month : addMonths(month, -1))}
         >
-          <ChevronLeft className="flip-rtl" />
+          <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
         <h3 className="min-w-0 flex-1 break-words text-center font-extrabold">
           {monthLabel(month, lang)} · {t(lang, "calendar")}
@@ -1160,7 +1319,7 @@ function WalaDetail({
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => setMonth(addMonths(month, 1) > addMonths(monthOf(today), 12) ? month : addMonths(month, 1))}
         >
-          <ChevronRight className="flip-rtl" />
+          <ChevronRight className="flip-rtl" aria-hidden />
         </button>
       </div>
       <div
@@ -1192,7 +1351,7 @@ function WalaDetail({
                 <button
                   key={date}
                   onClick={() => openSheet({ kind: "day", walaId, date })}
-                  aria-label={`${dateLabel(date, lang)} ${e ? t(lang, e.status) : khali ? t(lang, "khali") : scheduled ? t(lang, "scheduled") : ""}`}
+                  aria-label={`${displayName(wala, lang)} — ${dateLabel(date, lang)} ${e ? t(lang, e.status) : khali ? t(lang, "khali") : scheduled ? t(lang, "scheduled") : t(lang, "khali")}`}
                   className={`flex min-h-12 flex-col items-center justify-center rounded-md border text-sm font-semibold ${date === today ? "ring-2 ring-margin ring-offset-1 ring-offset-paper" : ""} ${
                     e?.status === "aaya"
                       ? "border-register bg-transparent font-extrabold text-register"
@@ -1457,7 +1616,7 @@ function MahinaScreen({
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => setViewMonth(addMonths(viewMonth, -1) < "2020-01" ? viewMonth : addMonths(viewMonth, -1))}
         >
-          <ChevronLeft className="flip-rtl" />
+          <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
         <h2 className="min-w-0 flex-1 text-center text-lg font-extrabold text-register [overflow-wrap:normal]">
           {monthLabel(viewMonth, lang)}
@@ -1467,9 +1626,17 @@ function MahinaScreen({
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => setViewMonth(addMonths(viewMonth, 1) > addMonths(monthOf(today), 12) ? viewMonth : addMonths(viewMonth, 1))}
         >
-          <ChevronRight className="flip-rtl" />
+          <ChevronRight className="flip-rtl" aria-hidden />
         </button>
       </div>
+      {viewMonth === monthOf(today) && bills.length > 0 && (
+        <p className="mt-2 text-sm font-semibold text-ballpoint">{t(lang, "abhiTak")}</p>
+      )}
+      {viewMonth > monthOf(today) && (
+        <p role="alert" className="mt-2 rounded-md border border-margin/50 p-3 text-sm font-bold text-margin">
+          {t(lang, "shareFuture")}
+        </p>
+      )}
       {bills.length > 0 && (
         <>
           <div className="tabular mt-4">
@@ -1535,7 +1702,7 @@ function MahinaScreen({
                     className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-register font-bold text-paper"
                     onClick={() => openSheet({ kind: "share", walaId: wala.id, month: viewMonth })}
                   >
-                    <Share2 size={16} />
+                    <Share2 size={16} aria-hidden />
                     {t(lang, "bhejein")}
                   </button>
                   <button
@@ -1612,11 +1779,27 @@ function SettingsScreen({
         showToast(t(lang, "importError"));
         return;
       }
-      const summary = `${v.state.walay.length} / ${v.state.entries.length} / ${v.state.money.length} ${t(lang, "importSummary")}`;
+      const summary =
+        `${v.state.walay.length} / ${v.state.entries.length} / ${v.state.money.length} ${t(lang, "importSummary")}` +
+        (mode === "demo" ? `\n${t(lang, "importDemoWarn")}` : "") +
+        `\n${t(lang, "importPreserveNote")}`;
       const next = v.state;
+      const before = state;
       setPendingConfirm({
         message: summary,
         run: () => {
+          const preserved = JSON.stringify({ ...before, exportedAt: new Date().toISOString() });
+          try {
+            localStorage.setItem(`mw-${mode}-preimport`, preserved);
+          } catch {
+            /* download below is the preserve copy */
+          }
+          const url = URL.createObjectURL(new Blob([preserved], { type: "application/json" }));
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `monthly-walay-before-import-${today}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
           setState({ ...next, demoMode: mode === "demo" });
           showToast(t(lang, "saved"));
         }
@@ -1634,7 +1817,7 @@ function SettingsScreen({
       <h2 className="text-lg font-extrabold text-register">{t(lang, "settings")}</h2>
       {pendingConfirm && (
         <SheetShell label={t(lang, "confirmAction")} closeLabel={t(lang, "close")} onClose={() => setPendingConfirm(null)}>
-          <h2 className="font-semibold">{pendingConfirm.message}</h2>
+          <h2 className="whitespace-pre-line font-semibold">{pendingConfirm.message}</h2>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               className={`min-h-12 flex-1 rounded-md px-4 font-extrabold text-paper ${pendingConfirm.danger ? "bg-margin" : "bg-register"}`}
@@ -1724,11 +1907,44 @@ function SettingsScreen({
           }
         >
           <span className="flex items-center gap-2">
-            <Trash2 size={18} />
+            <Trash2 size={18} aria-hidden />
             {t(lang, "deleteAll")}
           </span>
         </button>
       )}
+      {(() => {
+        let corruptCopy: string | null = null;
+        let preImportCopy: string | null = null;
+        try {
+          corruptCopy = localStorage.getItem(`mw-${mode}-corrupt`);
+          preImportCopy = localStorage.getItem(`mw-${mode}-preimport`);
+        } catch {
+          corruptCopy = null;
+          preImportCopy = null;
+        }
+        const downloadCopy = (name: string, text: string) => {
+          const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        };
+        return (
+          <>
+            {corruptCopy && (
+              <button className={row} onClick={() => downloadCopy(`monthly-walay-kharab-copy-${today}.json`, corruptCopy)}>
+                {t(lang, "downloadCorrupt")}
+              </button>
+            )}
+            {preImportCopy && (
+              <button className={row} onClick={() => downloadCopy(`monthly-walay-before-import-${today}.json`, preImportCopy)}>
+                {t(lang, "preImport")}
+              </button>
+            )}
+          </>
+        );
+      })()}
       <p className="rounded-md bg-transparent p-4 text-sm">{t(lang, "privacy")}</p>
       <p className="text-sm text-faint">
         {t(lang, "version")} <span dir="ltr">{__COMMIT__}</span> · Ledger Express · Banao Express
@@ -1898,8 +2114,8 @@ function EditWalaForm({
                       ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
                       { from: todayLocal(), days }
                     ]
-                .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
-                .sort((a, b) => a.from.localeCompare(b.from))
+                      .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
+                      .sort((a, b) => a.from.localeCompare(b.from))
             };
           })
         }));
@@ -2306,6 +2522,7 @@ function ShareSheet({
     };
   }, [walaId, month, lang, state.hideAmounts, bill?.baqiPaisa]);
   if (!wala || !bill) return null;
+  const shareGuard = month > monthOf(today) ? t(lang, "shareFuture") : month < monthOf(wala.startDate) ? t(lang, "shareBeforeStart") : null;
   const text = billText(wala, bill, lang, state.hideAmounts, today);
   const sharePng = async () => {
     if (!pngBlob) {
@@ -2343,6 +2560,11 @@ function ShareSheet({
         </p>
         <BillCard lang={lang} wala={wala} bill={bill} hide={state.hideAmounts} />
       </div>
+      {shareGuard && (
+        <p role="alert" className="mt-3 rounded-md border-2 border-margin p-3 text-sm font-bold text-margin">
+          {shareGuard}
+        </p>
+      )}
       {state.hideAmounts && (
         <p role="alert" className="mt-3 rounded-md border border-margin/50 p-3 text-sm font-bold text-margin">
           {t(lang, "hideAmountsWarn")}
@@ -2354,19 +2576,31 @@ function ShareSheet({
       >
         {text}
       </pre>
-      <a
-        href={whatsappUrl(text, wala.whatsapp)}
-        target="_blank"
-        rel="noreferrer"
-        onClick={() => setAwaitingSent(true)}
-        className="mt-4 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-register font-extrabold text-paper"
-      >
-        <MessageCircle size={18} />
-        {t(lang, "whatsapp")}
-      </a>
+      {shareGuard ? (
+        <button
+          disabled
+          aria-disabled="true"
+          className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-register font-extrabold text-paper opacity-40"
+        >
+          <MessageCircle size={18} aria-hidden />
+          {t(lang, "whatsapp")}
+        </button>
+      ) : (
+        <a
+          href={whatsappUrl(text, wala.whatsapp)}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => setAwaitingSent(true)}
+          className="mt-4 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-register font-extrabold text-paper"
+        >
+          <MessageCircle size={18} aria-hidden />
+          {t(lang, "whatsapp")}
+        </a>
+      )}
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button
-          className="min-h-12 rounded-xl border border-ballpoint font-bold text-ballpoint"
+          disabled={!!shareGuard}
+          className="min-h-12 rounded-xl border border-ballpoint font-bold text-ballpoint disabled:opacity-40"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(text);
@@ -2379,7 +2613,7 @@ function ShareSheet({
           {t(lang, "copyText")}
         </button>
         <button
-          disabled={!pngBlob && !pngFailed}
+          disabled={!!shareGuard || (!pngBlob && !pngFailed)}
           className="min-h-12 rounded-xl border border-ballpoint font-bold text-ballpoint disabled:opacity-40"
           onClick={() =>
             pngFailed
@@ -2417,7 +2651,7 @@ function ShareSheet({
         </button>
       )}
       <p className="mt-2 flex items-center gap-1 text-xs text-faint">
-        <Check size={14} />
+        <Check size={14} aria-hidden />
         {t(lang, "whatsappNote")}
       </p>
     </div>

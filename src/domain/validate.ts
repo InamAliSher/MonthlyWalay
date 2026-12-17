@@ -175,3 +175,75 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
   };
   return { ok: true, state };
 }
+
+export interface SalvageResult {
+  state: AppState;
+  keptWalay: number;
+  keptEntries: number;
+  keptMoney: number;
+  dropped: number;
+}
+
+// Per-record salvage for a corrupt stored state: keep every wala,
+// entry and money record that validates on its own, drop the rest,
+// and report exact counts. The raw corrupt copy is preserved by the
+// caller for download; nothing here guesses at damaged values.
+export function salvageState(raw: unknown): SalvageResult | null {
+  if (!isObj(raw) || !Array.isArray(raw.walay) || !Array.isArray(raw.entries) || !Array.isArray(raw.money)) return null;
+  const shell = {
+    version: 1,
+    lang: ["roman", "ur", "en"].includes(String(raw.lang)) ? raw.lang : "roman",
+    demoMode: typeof raw.demoMode === "boolean" ? raw.demoMode : false,
+    hideAmounts: typeof raw.hideAmounts === "boolean" ? raw.hideAmounts : false,
+    onboarded: typeof raw.onboarded === "boolean" ? raw.onboarded : true,
+    householdName: typeof raw.householdName === "string" && raw.householdName.length <= 80 ? raw.householdName : "",
+    ...(typeof raw.seedStamp === "string" && isRealDate(raw.seedStamp) ? { seedStamp: raw.seedStamp } : {}),
+    createdAt: typeof raw.createdAt === "string" && !Number.isNaN(Date.parse(raw.createdAt)) ? raw.createdAt : new Date(0).toISOString(),
+    updatedAt: typeof raw.updatedAt === "string" && !Number.isNaN(Date.parse(raw.updatedAt)) ? raw.updatedAt : new Date(0).toISOString()
+  };
+  let dropped = 0;
+  const walay: unknown[] = [];
+  const seenWala = new Set<string>();
+  for (const w of raw.walay.slice(0, 200)) {
+    const id = isObj(w) && typeof w.id === "string" ? w.id : "";
+    const probe = validateState({ ...shell, walay: [w], entries: [], money: [] });
+    if (probe.ok && !seenWala.has(id)) {
+      seenWala.add(id);
+      walay.push(probe.state.walay[0]);
+    } else dropped += 1;
+  }
+  dropped += Math.max(0, raw.walay.length - 200);
+  const entries: unknown[] = [];
+  const seenDay = new Set<string>();
+  for (const e of raw.entries.slice(0, 50_000)) {
+    const key = isObj(e) ? `${String(e.walaId)}|${String(e.date)}` : "";
+    const owner = walay.filter((w) => isObj(w) && isObj(e) && w.id === e.walaId);
+    const probe = validateState({ ...shell, walay: owner, entries: [e], money: [] });
+    if (probe.ok && !seenDay.has(key)) {
+      seenDay.add(key);
+      entries.push(probe.state.entries[0]);
+    } else dropped += 1;
+  }
+  dropped += Math.max(0, raw.entries.length - 50_000);
+  const money: unknown[] = [];
+  const seenMoney = new Set<string>();
+  for (const m of raw.money.slice(0, 20_000)) {
+    const id = isObj(m) && typeof m.id === "string" ? m.id : "";
+    const owner = walay.filter((w) => isObj(w) && isObj(m) && w.id === m.walaId);
+    const probe = validateState({ ...shell, walay: owner, entries: [], money: [m] });
+    if (probe.ok && !seenMoney.has(id)) {
+      seenMoney.add(id);
+      money.push(probe.state.money[0]);
+    } else dropped += 1;
+  }
+  dropped += Math.max(0, raw.money.length - 20_000);
+  const whole = validateState({ ...shell, walay, entries, money });
+  if (!whole.ok) return null;
+  return {
+    state: whole.state,
+    keptWalay: walay.length,
+    keptEntries: entries.length,
+    keptMoney: money.length,
+    dropped
+  };
+}
