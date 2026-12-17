@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -16,15 +12,7 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
-    "types": [
-      "vite/client",
-      "vite-plugin-pwa/client",
-      "node"
-    ]
+    "types": ["vite/client", "vite-plugin-pwa/client", "node"]
   },
-  "include": [
-    "src",
-    "tests",
-    "vite.config.ts"
-  ]
+  "include": ["src", "tests", "vite.config.ts"]
 }

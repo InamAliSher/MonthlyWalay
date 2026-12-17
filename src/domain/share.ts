@@ -9,7 +9,14 @@ const cleanName = (s: string) =>
     .filter((ch) => {
       const cp = ch.codePointAt(0) ?? 0;
       if (cp === 0x200c || cp === 0x200d || ch === "\n" || ch === "\r" || ch === "\t") return true;
-      return cp > 0x1f && cp !== 0x7f && !(cp >= 0x202a && cp <= 0x202e) && !(cp >= 0x2066 && cp <= 0x2069) && ![0x200e,0x200f,0x061c,0x2060,0xfeff].includes(cp) && !"*_~`<>".includes(ch);
+      return (
+        cp > 0x1f &&
+        cp !== 0x7f &&
+        !(cp >= 0x202a && cp <= 0x202e) &&
+        !(cp >= 0x2066 && cp <= 0x2069) &&
+        ![0x200e, 0x200f, 0x061c, 0x2060, 0xfeff].includes(cp) &&
+        !"*_~`<>".includes(ch)
+      );
     })
     .join("")
     .replace(/\b(?:https?|ftp):\/\//gi, "")
@@ -21,7 +28,9 @@ const cleanName = (s: string) =>
 
 export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today?: string): string {
   const lines: string[] = [];
-  lines.push(`${t(lang, "assalam")}, ${cleanName(wala.name) || PRESET_NAMES[lang][wala.preset]}: ${monthLabel(bill.month, lang)} ${t(lang, "hisaabLine")}`);
+  lines.push(
+    `${t(lang, "assalam")}, ${cleanName(wala.name) || PRESET_NAMES[lang][wala.preset]}: ${monthLabel(bill.month, lang)} ${t(lang, "hisaabLine")}`
+  );
   if (wala.rateType === "fixed") {
     lines.push(`${t(lang, "fixedMonth")}: ${formatRs(bill.fixedPaisa, hide)}`);
   } else {

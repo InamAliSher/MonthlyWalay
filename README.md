@@ -30,22 +30,22 @@ Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer 
 
 ## Deploy log
 
-| Date (PKT) | Commit | Link                            | Note                  |
-| ---------- | ------ | ------------------------------- | --------------------- |
-| 17 Dec 2026 | 71ae8dd | https://monthly-walay.pages.dev | Gate 1 live, deployment 42610660 |
-| 17 Dec 2026 | 6e01250 | https://monthly-walay.pages.dev | Gate 1 full MUST, deployment dc0f1cac |
-| 17 Dec 2026 | `71dd79b` to `733c20b` | `65368ad1`, `75f47e5d`, `d34d19af` | Overnight audit fixes, desktop two-column |
-| 17 Dec 2026 | `82ae709` | `c708cd80` | Knip clean, gated tools run |
-| 17 Dec 2026 | `edf5990` | `863fa7f6` | CSP headers live via multipart _headers |
-| 17 Dec 2026 | `151fafd` | `1ed2f53f` | X1 tokens in @theme, sloplint 128 to 1 |
-| 17 Dec 2026 | `dcc1e99` | `5b24ea29` | Contrast and radio roving |
-| 17 Dec 2026 | `26929d1` to `09a85f9` | `ad719b5c` | Copy, design and code audit fixes |
-| 17 Dec 2026 | `fff7d64` | `dbbe08f4` | Journey audit fixes, tests 25/25, Lighthouse perf 93, CLS 0 |
-| 17 Dec 2026 | `75664db` | `6fa24fae` | Demo reseed guard, pichla index, font preload, Lighthouse perf 94, CLS 0 |
-| 17 Dec 2026 | `31c1059` | `ed05f9b4` | Overnight manual/Gate2 audit fixes, tests 29/29 |
-| 17 Dec 2026 | `d5092f2` | `55c03017` | Audit rerun fix: robots.txt + sitemap, harness proofs pass |
-| 17 Dec 2026 | `3df8389` | `b29d8112` | DECIDE copy: fixed full-month line, pause archive note, limits |
-| 17 Dec 2026 | `35b82fe` | `c9f10660` | Independent audit fixes, tests 30/30 |
-| 17 Dec 2026 | `ec150ee` | `2c46a1b3` | Audit remainders: cross-tab merge, salvage, quota/share guards, tests 32/32 |
-| 17 Dec 2026 | `e3ba699` | `1a304bbd` | Security audit fixes M1-M6, tests 32/32, 404/CSP/meta/print |
-| 17 Dec 2026 | `51393e5` | `f54734e5` | Strict style-src hash, print summary, unknown-hash view, honest copy, tests 32/32 |
+| Date (PKT)  | Commit                 | Link                               | Note                                                                              |
+| ----------- | ---------------------- | ---------------------------------- | --------------------------------------------------------------------------------- |
+| 17 Dec 2026 | 71ae8dd                | https://monthly-walay.pages.dev    | Gate 1 live, deployment 42610660                                                  |
+| 17 Dec 2026 | 6e01250                | https://monthly-walay.pages.dev    | Gate 1 full MUST, deployment dc0f1cac                                             |
+| 17 Dec 2026 | `71dd79b` to `733c20b` | `65368ad1`, `75f47e5d`, `d34d19af` | Overnight audit fixes, desktop two-column                                         |
+| 17 Dec 2026 | `82ae709`              | `c708cd80`                         | Knip clean, gated tools run                                                       |
+| 17 Dec 2026 | `edf5990`              | `863fa7f6`                         | CSP headers live via multipart _headers                                           |
+| 17 Dec 2026 | `151fafd`              | `1ed2f53f`                         | X1 tokens in @theme, sloplint 128 to 1                                            |
+| 17 Dec 2026 | `dcc1e99`              | `5b24ea29`                         | Contrast and radio roving                                                         |
+| 17 Dec 2026 | `26929d1` to `09a85f9` | `ad719b5c`                         | Copy, design and code audit fixes                                                 |
+| 17 Dec 2026 | `fff7d64`              | `dbbe08f4`                         | Journey audit fixes, tests 25/25, Lighthouse perf 93, CLS 0                       |
+| 17 Dec 2026 | `75664db`              | `6fa24fae`                         | Demo reseed guard, pichla index, font preload, Lighthouse perf 94, CLS 0          |
+| 17 Dec 2026 | `31c1059`              | `ed05f9b4`                         | Overnight manual/Gate2 audit fixes, tests 29/29                                   |
+| 17 Dec 2026 | `d5092f2`              | `55c03017`                         | Audit rerun fix: robots.txt + sitemap, harness proofs pass                        |
+| 17 Dec 2026 | `3df8389`              | `b29d8112`                         | DECIDE copy: fixed full-month line, pause archive note, limits                    |
+| 17 Dec 2026 | `35b82fe`              | `c9f10660`                         | Independent audit fixes, tests 30/30                                              |
+| 17 Dec 2026 | `ec150ee`              | `2c46a1b3`                         | Audit remainders: cross-tab merge, salvage, quota/share guards, tests 32/32       |
+| 17 Dec 2026 | `e3ba699`              | `1a304bbd`                         | Security audit fixes M1-M6, tests 32/32, 404/CSP/meta/print                       |
+| 17 Dec 2026 | `51393e5`              | `f54734e5`                         | Strict style-src hash, print summary, unknown-hash view, honest copy, tests 32/32 |
