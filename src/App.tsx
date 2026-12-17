@@ -913,32 +913,41 @@ function SheetShell({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<Element | null>(null);
+  // A sheet that marks a safe default (Cancel on a confirm) gets
+  // initial focus on it; otherwise the heading takes focus so a
+  // screen reader announces the sheet. Heading focus must not
+  // override an explicit autofocus target.
+  const focusInitial = (dlg: HTMLDialogElement) => {
+    const marked = dlg.querySelector<HTMLElement>("[data-autofocus]");
+    if (marked) {
+      marked.focus();
+      return;
+    }
+    const heading = dlg.querySelector("h2");
+    if (heading) {
+      heading.setAttribute("tabindex", "-1");
+      (heading as HTMLElement).focus();
+    }
+  };
   useEffect(() => {
     returnFocus.current = document.activeElement;
     const dlg = ref.current;
     if (dlg && !dlg.open) {
       dlg.showModal();
-      const heading = dlg.querySelector("h2");
-      if (heading) {
-        heading.setAttribute("tabindex", "-1");
-        (heading as HTMLElement).focus();
-      }
+      focusInitial(dlg);
     }
     return () => {
       const target = returnFocus.current as HTMLElement | null;
       if (target && target.isConnected && target !== document.body) target.focus();
       else document.querySelector<HTMLElement>("h1")?.focus();
     };
+    // focusInitial is stable enough for mount; label effect below refocuses
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     const dlg = ref.current;
-    if (dlg?.open && !dlg.contains(document.activeElement)) {
-      const heading = dlg.querySelector("h2");
-      if (heading) {
-        heading.setAttribute("tabindex", "-1");
-        (heading as HTMLElement).focus();
-      }
-    }
+    if (dlg?.open && !dlg.contains(document.activeElement)) focusInitial(dlg);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [label]);
   return (
     <dialog
@@ -1954,6 +1963,7 @@ function SettingsScreen({
             </button>
             <button
               autoFocus
+              data-autofocus="true"
               className="min-h-12 flex-1 rounded-md border border-register px-4 font-bold"
               onClick={() => setPendingConfirm(null)}
             >
@@ -2029,7 +2039,7 @@ function SettingsScreen({
                 } catch {
                   /* state overwrite below still runs */
                 }
-                setState({ ...emptyState(lang), onboarded: true });
+                setState({ ...emptyState(lang, state.hideAmounts), onboarded: true });
                 clearUndo();
                 showToast(t(lang, "deleted"));
               }
@@ -2717,6 +2727,7 @@ function ShareSheet({
     a.download = file.name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setAwaitingSent(true);
   };
   return (
     <div>
@@ -2777,6 +2788,7 @@ function ShareSheet({
             try {
               await navigator.clipboard.writeText(text);
               showToast(t(lang, "copied"));
+              setAwaitingSent(true);
             } catch {
               showToast(t(lang, "copyFail"));
             }
@@ -2791,7 +2803,10 @@ function ShareSheet({
             pngFailed
               ? void navigator.clipboard
                   .writeText(text)
-                  .then(() => showToast(t(lang, "copied")))
+                  .then(() => {
+                    showToast(t(lang, "copied"));
+                    setAwaitingSent(true);
+                  })
                   .catch(() => showToast(t(lang, "copyFail")))
               : void sharePng()
           }
