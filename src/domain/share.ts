@@ -8,7 +8,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false): stri
   const lines: string[] = [];
   lines.push(`${t(lang, "assalam")}, ${wala.name} — ${monthLabel(bill.month, lang)} ${t(lang, "hisaabLine")}`);
   if (wala.rateType === "fixed") {
-    lines.push(`${t(lang, "kul")}: ${formatRs(bill.fixedPaisa, hide)}`);
+    lines.push(`${t(lang, "mahina")}: ${formatRs(bill.fixedPaisa, hide)}`);
   } else {
     for (const seg of bill.segments) {
       lines.push(
@@ -17,7 +17,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false): stri
     }
   }
   lines.push(
-    `${t(lang, "aaya")} ${bill.aayaDays} · ${t(lang, "nagha")} ${bill.naghaDays} · ${t(lang, "khali")} ${bill.khaliDays} / ${bill.scheduledDays} ${t(lang, "scheduled")}`
+    `${t(lang, "aaya")} ${bill.aayaDays} · ${t(lang, "nagha")} ${bill.naghaDays} · ${t(lang, "khali")} ${bill.khaliDays} / ${bill.scheduledDays + bill.offScheduleDays} ${t(lang, "scheduled")}`
   );
   if (bill.khaliDays > 0) lines.push(`${bill.khaliDays} ${t(lang, "blankWarn")}`);
   if (bill.bonusPaisa) lines.push(`${t(lang, "bonus")}: +${formatRs(bill.bonusPaisa, hide)}`);

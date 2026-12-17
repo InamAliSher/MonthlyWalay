@@ -98,3 +98,89 @@ describe("money allocation", () => {
     expect(jan?.pichlaBaqiPaisa).toBe(dec?.baqiPaisa);
   });
 });
+
+describe("overnight hardening", () => {
+  it("off-schedule aaya charges and reconciles", () => {
+    const state = buildSeed("2026-12-20");
+    // paani schedule Mon/Wed/Fri; 2026-12-15 is Tuesday
+    state.entries.push({ walaId: "demo-paani", date: "2026-12-15", status: "aaya", qtyMilli: 1000, ratePaisa: 35000 });
+    const bill = computeBill(state, "demo-paani", "2026-12", "2026-12-20")!;
+    expect(bill.offScheduleDays).toBe(1);
+    expect(bill.aayaDays + bill.naghaDays + bill.khaliDays).toBe(bill.scheduledDays + bill.offScheduleDays);
+  });
+  it("fixed mid-month rate change does not rewrite that month", () => {
+    const state = buildSeed("2026-12-20");
+    const kaam = state.walay.find((w) => w.id === "demo-kaam")!;
+    kaam.rateHistory.push({ from: "2026-12-16", ratePaisa: 2700000 });
+    expect(computeBill(state, "demo-kaam", "2026-12", "2026-12-20")?.fixedPaisa).toBe(2500000);
+    expect(computeBill(state, "demo-kaam", "2027-01", "2027-01-20")?.fixedPaisa).toBe(2700000);
+  });
+  it("seed alive on 1st and in February", () => {
+    for (const today of ["2027-01-01", "2027-02-01", "2027-03-01", "2028-02-29"]) {
+      const state = buildSeed(today);
+      expect(state.walay.length).toBe(7);
+      expect(state.entries.length).toBeGreaterThan(50);
+      expect(validateState(JSON.parse(JSON.stringify(state))).ok).toBe(true);
+    }
+  });
+  it("validation rejects duplicate rate date, money id, bad schedule history", () => {
+    const base = buildSeed("2026-12-20");
+    const dupRate = JSON.parse(JSON.stringify(base)) as AppState;
+    dupRate.walay[0]!.rateHistory.push({ ...dupRate.walay[0]!.rateHistory[0]! });
+    expect(validateState(dupRate).ok).toBe(false);
+    const dupMoney = JSON.parse(JSON.stringify(base)) as AppState;
+    dupMoney.money.push({ ...dupMoney.money[0]! });
+    expect(validateState(dupMoney).ok).toBe(false);
+    const badSched = JSON.parse(JSON.stringify(base)) as AppState;
+    badSched.walay[0]!.scheduleHistory = [{ from: "2026-12-01", days: [1, 1] }];
+    expect(validateState(badSched).ok).toBe(false);
+  });
+  it("generated bills always reconcile and baqi identity holds", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ day: fc.integer({ min: 1, max: 19 }), nagha: fc.boolean(), qty: fc.integer({ min: 500, max: 4000 }) }), {
+          maxLength: 19
+        }),
+        fc.array(
+          fc.record({
+            kind: fc.constantFrom("advance", "payment", "bonus", "deduction"),
+            amount: fc.integer({ min: 100, max: 500000 })
+          }),
+          { maxLength: 8 }
+        ),
+        (days, money) => {
+          const state = buildSeed("2026-12-20");
+          state.entries = state.entries.filter((e) => e.walaId !== "demo-doodh" || !e.date.startsWith("2026-12"));
+          const seen = new Set<string>();
+          for (const d of days) {
+            const date = `2026-12-${String(d.day).padStart(2, "0")}`;
+            if (seen.has(date)) continue;
+            seen.add(date);
+            state.entries.push(
+              d.nagha
+                ? { walaId: "demo-doodh", date, status: "nagha" }
+                : { walaId: "demo-doodh", date, status: "aaya", qtyMilli: d.qty, ratePaisa: 22000 }
+            );
+          }
+          money.forEach((m, i) =>
+            state.money.push({
+              id: `gen-${i}`,
+              walaId: "demo-doodh",
+              date: "2026-12-10",
+              appliesToMonth: "2026-12",
+              kind: m.kind as AppState["money"][number]["kind"],
+              amountPaisa: m.amount
+            })
+          );
+          const bill = computeBill(state, "demo-doodh", "2026-12", "2026-12-20")!;
+          return (
+            bill.aayaDays + bill.naghaDays + bill.khaliDays === bill.scheduledDays + bill.offScheduleDays &&
+            bill.baqiPaisa === bill.pichlaBaqiPaisa + bill.kulPaisa - bill.katautiPaisa - bill.diyePaisa &&
+            bill.kulPaisa === bill.chargesPaisa + bill.bonusPaisa
+          );
+        }
+      ),
+      { seed: 7, numRuns: 300 }
+    );
+  });
+});
