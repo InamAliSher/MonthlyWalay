@@ -10,6 +10,8 @@
   --color-margin: #a93a2a;
   --color-faint: #55615a;
   --color-rule: #c9d4e4;
+  --color-print-paper: #fdfcf7;
+  --color-print-ink: #141a16;
   --shadow-hard: 3px 3px 0 color-mix(in srgb, var(--color-ink) 25%, transparent);
   --font-sans: "Public Sans Variable", system-ui, sans-serif;
   --font-urdu: "Noto Nastaliq Urdu Variable", serif;
@@ -133,7 +135,7 @@ dialog {
   }
   body,
   .safha {
-    background: #fff;
+    background: var(--color-print-paper);
     background-image: none;
   }
   .margin-line {
@@ -143,7 +145,7 @@ dialog {
     display: none !important;
   }
   .print-summary {
-    color: #000;
+    color: var(--color-print-ink);
   }
 }
 
