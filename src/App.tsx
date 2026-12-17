@@ -897,7 +897,7 @@ function AajScreen(props: {
                   disabled={viewDate > props.today}
                   aria-pressed={entry?.status === "aaya"}
                   title={viewDate > props.today ? t(lang, "futureBlocked") : undefined}
-                  onClick={() => props.confirmDay(wala, viewDate)}
+                  onClick={() => props.confirmDay(wala, viewDate, qty)}
                   className="min-h-12 min-w-[6.5rem] flex-1 whitespace-nowrap rounded-md bg-register px-2 text-sm font-bold text-paper disabled:opacity-40"
                 >
                   {CAME_VERB[lang][wala.preset]}
@@ -2142,6 +2142,7 @@ function DayForm({
   const wala = state.walay.find((w) => w.id === walaId);
   const entry = state.entries.find((e) => e.walaId === walaId && e.date === date);
   const [qty, setQty] = useState(String((entry?.qtyMilli ?? wala?.defaultQtyMilli ?? 1000) / 1000));
+  const [error, setError] = useState("");
   if (!wala) return null;
   return (
     <div>
@@ -2159,13 +2160,21 @@ function DayForm({
         className={`${primaryCls} mt-5`}
         onClick={() => {
           const qtyMilli = parseQtyMilli(qty);
-          if (wala.rateType === "perUnit" && qtyMilli === null) markNagha(wala, date);
-          else confirmDay(wala, date, qtyMilli ?? wala.defaultQtyMilli);
+          if (wala.rateType === "perUnit" && qtyMilli === null) {
+            setError(t(lang, "errorQty"));
+            return;
+          }
+          confirmDay(wala, date, qtyMilli ?? wala.defaultQtyMilli);
           onClose();
         }}
       >
         {CAME_VERB[lang][wala.preset]}
       </button>
+      {error && (
+        <p role="alert" className="mt-2 text-sm font-bold text-margin">
+          {error}
+        </p>
+      )}
       {date > today && <p className="mt-1 text-sm text-margin">{t(lang, "futureBlocked")}</p>}
       <button
         disabled={date > today || !isScheduled(wala, date)}
