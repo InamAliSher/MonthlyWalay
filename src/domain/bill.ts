@@ -108,7 +108,25 @@ function monthTotals(wala: Wala, month: string, today: string, monthEntries: Day
   }
   let fixed = 0;
   if (wala.rateType === "fixed") {
-    const active = wala.startDate <= end && (!wala.archivedAt || wala.archivedAt >= start);
+    // Archive gap: a schedule-history [] segment that follows a
+    // non-empty segment is an archived interval, not a cable-style
+    // no-routine wala. A month spent entirely in such a gap (after
+    // archive then restore) must not charge fixed rent.
+    const inArchiveGap = (date: string) => {
+      let gap = false;
+      let seenNonEmpty = wala.schedule.length > 0 && wala.scheduleHistory.length === 0;
+      for (const point of wala.scheduleHistory) {
+        if (point.from > date) break;
+        if (point.days.length > 0) {
+          seenNonEmpty = true;
+          gap = false;
+        } else if (seenNonEmpty) gap = true;
+      }
+      return gap;
+    };
+    const monthDays = eachDate(start, end);
+    const wholeMonthArchivedGap = monthDays.every((d) => d < wala.startDate || inArchiveGap(d));
+    const active = wala.startDate <= end && (!wala.archivedAt || wala.archivedAt >= start) && !wholeMonthArchivedGap;
     if (active && month <= monthOf(today)) {
       // rate in effect when the active month began; a mid-month rate
       // change applies from the next month, earlier bill never rewrites

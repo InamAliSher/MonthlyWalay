@@ -320,3 +320,89 @@ describe("money parsing and continuity", () => {
     }
   });
 });
+
+describe("Gate2 expansion", () => {
+  it("archive-restore gap month charges no fixed rent", () => {
+    const state = buildSeed("2026-12-20");
+    const kaam = state.walay.find((w) => w.id === "demo-kaam")!;
+    kaam.startDate = "2026-11-01";
+    kaam.rateHistory = [{ from: "2026-11-01", ratePaisa: 2500000 }];
+    kaam.scheduleHistory = [
+      { from: "2026-11-01", days: [1, 2, 3, 4, 5, 6] },
+      { from: "2026-12-11", days: [] },
+      { from: "2027-02-10", days: [1, 2, 3, 4, 5, 6] }
+    ];
+    delete kaam.archivedAt;
+    state.money = state.money.filter((m) => m.walaId !== "demo-kaam");
+    expect(computeBill(state, "demo-kaam", "2027-01", "2027-02-20")?.fixedPaisa).toBe(0);
+    expect(computeBill(state, "demo-kaam", "2026-12", "2027-02-20")?.fixedPaisa).toBe(2500000);
+    // cable-style empty schedule from the start still charges
+    const cable = state.walay.find((w) => w.id === "demo-cable")!;
+    expect(computeBill(state, "demo-cable", "2026-12", "2026-12-20")?.fixedPaisa).toBe(150000);
+    void cable;
+  });
+  it("validate rejects future first rate/schedule point, dup sentMonths, bad whatsapp", () => {
+    const base = buildSeed("2026-12-20");
+    const futureRate = JSON.parse(JSON.stringify(base)) as AppState;
+    futureRate.walay[0]!.rateHistory = [{ from: "2027-01-15", ratePaisa: 99900 }];
+    expect(validateState(futureRate).ok).toBe(false);
+    const dupSent = JSON.parse(JSON.stringify(base)) as AppState;
+    dupSent.walay[0]!.sentMonths = ["2026-12", "2026-12"];
+    expect(validateState(dupSent).ok).toBe(false);
+    const badWa = JSON.parse(JSON.stringify(base)) as AppState;
+    badWa.walay[0]!.whatsapp = "not-a-number!!";
+    expect(validateState(badWa).ok).toBe(false);
+  });
+  it("share segment never prints false multiplication; katauti wording honest", () => {
+    const state = buildSeed("2026-12-31");
+    state.entries = state.entries.filter((e) => e.walaId !== "demo-doodh" || !e.date.startsWith("2026-12"));
+    for (let d = 1; d <= 30; d++)
+      state.entries.push({
+        walaId: "demo-doodh",
+        date: `2026-12-${String(d).padStart(2, "0")}`,
+        status: "aaya",
+        qtyMilli: 1500,
+        ratePaisa: 22001
+      });
+    const wala = state.walay.find((w) => w.id === "demo-doodh")!;
+    const bill = computeBill(state, "demo-doodh", "2026-12", "2027-01-01")!;
+    const text = billText(wala, bill, "roman", false, "2027-01-01");
+    expect(text).not.toContain("× Rs 220.01 =");
+    expect(text).toContain("Rs 9,900.60");
+    const cableState = buildSeed("2026-12-20");
+    cableState.money = cableState.money.filter((m) => m.walaId !== "demo-cable");
+    cableState.money.push({
+      id: "k1",
+      walaId: "demo-cable",
+      date: "2026-12-05",
+      appliesToMonth: "2026-12",
+      kind: "deduction",
+      amountPaisa: 400000
+    });
+    const cable = cableState.walay.find((w) => w.id === "demo-cable")!;
+    const cableText = billText(cable, computeBill(cableState, "demo-cable", "2026-12", "2026-12-20")!, "roman", false, "2026-12-20");
+    expect(cableText).toContain("Aglay mahinay mein adjust hoga: Rs 1,000");
+    expect(cableText).not.toContain("Zyada diye: Rs 500");
+  });
+  it("parseRate 0.00, Feb exact days, future-cash bonus/katauti, blank mid-month", () => {
+    expect(parseRateToPaisa("0.00")).toBe(0);
+    const feb = buildSeed("2027-03-01");
+    const doodhFeb = computeBill(feb, "demo-doodh", "2027-02", "2027-03-01")!;
+    expect(doodhFeb.scheduledDays).toBe(28);
+    const leap = buildSeed("2028-03-01");
+    expect(computeBill(leap, "demo-doodh", "2028-02", "2028-03-01")?.scheduledDays).toBe(29);
+    const state = buildSeed("2026-12-20");
+    state.money.push(
+      { id: "fb", walaId: "demo-doodh", date: "2026-12-28", appliesToMonth: "2026-12", kind: "bonus", amountPaisa: 50000 },
+      { id: "fk", walaId: "demo-doodh", date: "2026-12-28", appliesToMonth: "2026-12", kind: "deduction", amountPaisa: 20000 }
+    );
+    const before = computeBill(state, "demo-doodh", "2026-12", "2026-12-20")!;
+    const after = computeBill(state, "demo-doodh", "2026-12", "2026-12-31")!;
+    expect(after.bonusPaisa - before.bonusPaisa).toBe(50000);
+    expect(after.katautiPaisa - before.katautiPaisa).toBe(20000);
+    const blank = buildSeed("2026-12-20");
+    blank.entries = blank.entries.filter((e) => e.walaId !== "demo-doodh" || !e.date.startsWith("2026-12"));
+    const bb = computeBill(blank, "demo-doodh", "2026-12", "2026-12-20")!;
+    expect([bb.scheduledDays, bb.khaliDays, bb.pendingDays]).toEqual([20, 19, 1]);
+  });
+});

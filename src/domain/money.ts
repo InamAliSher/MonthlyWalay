@@ -24,7 +24,7 @@ export function parseRsToPaisa(input: string): number | null {
   return paisa;
 }
 export function parseRateToPaisa(input: string): number | null {
-  if (input.trim() === "0") return 0;
+  if (/^0(\.0{1,2})?$/.test(input.trim())) return 0;
   return parseRsToPaisa(input);
 }
 

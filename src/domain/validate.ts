@@ -16,6 +16,10 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
   if (raw.householdName !== undefined && typeof raw.householdName !== "string") return { ok: false, error: "Data adhoora hai." };
   if (raw.seedStamp !== undefined && (typeof raw.seedStamp !== "string" || !isRealDate(raw.seedStamp)))
     return { ok: false, error: "Data adhoora hai." };
+  for (const key of ["createdAt", "updatedAt"] as const) {
+    if (raw[key] !== undefined && (typeof raw[key] !== "string" || Number.isNaN(Date.parse(raw[key] as string))))
+      return { ok: false, error: "Data adhoora hai." };
+  }
   if (!Array.isArray(raw.walay) || !Array.isArray(raw.entries) || !Array.isArray(raw.money))
     return { ok: false, error: "Data adhoora hai." };
   if (raw.walay.length > 200 || raw.entries.length > 50_000 || raw.money.length > 20_000)
@@ -59,12 +63,20 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
         lastSched = s.from;
       }
     }
-    if (w.sentMonths !== undefined && (!Array.isArray(w.sentMonths) || w.sentMonths.length > 240 || w.sentMonths.some((m) => typeof m !== "string" || !isMonthKey(m))))
+    if (
+      w.sentMonths !== undefined &&
+      (!Array.isArray(w.sentMonths) ||
+        w.sentMonths.length > 240 ||
+        w.sentMonths.some((m) => typeof m !== "string" || !isMonthKey(m)) ||
+        new Set(w.sentMonths).size !== w.sentMonths.length)
+    )
       return { ok: false, error: "Data adhoora hai." };
     if (w.unitLabel !== undefined && (typeof w.unitLabel !== "string" || !w.unitLabel.trim() || w.unitLabel.length > 24))
       return { ok: false, error: "Wala record sahi nahi." };
-    if (w.sortOrder !== undefined && !isInt(w.sortOrder)) return { ok: false, error: "Wala record sahi nahi." };
-    if (w.whatsapp !== undefined && (typeof w.whatsapp !== "string" || w.whatsapp.length > 20)) return { ok: false, error: "Wala record sahi nahi." };
+    if (w.sortOrder !== undefined && (!isInt(w.sortOrder) || w.sortOrder < -1000 || w.sortOrder > 1000))
+      return { ok: false, error: "Wala record sahi nahi." };
+    if (w.whatsapp !== undefined && (typeof w.whatsapp !== "string" || w.whatsapp.length > 20 || !/^\+?[\d\s-]{10,20}$/.test(w.whatsapp)))
+      return { ok: false, error: "Wala record sahi nahi." };
     if (typeof w.name === "string" && w.name.length > 80) return { ok: false, error: "Wala naam/type sahi nahi." };
     if (typeof w.startDate !== "string" || !isRealDate(w.startDate)) return { ok: false, error: "Start date sahi nahi." };
     if (
@@ -72,6 +84,12 @@ export function validateState(raw: unknown): { ok: true; state: AppState } | { o
       (typeof w.archivedAt !== "string" || !isRealDate(w.archivedAt) || w.archivedAt < (w.startDate as string))
     )
       return { ok: false, error: "Archive date sahi nahi." };
+    // First history point must not start after the wala: otherwise a
+    // future rate/schedule silently rewrites earlier months on import.
+    const firstRate = (w.rateHistory as { from: string }[])[0];
+    if (firstRate && firstRate.from > (w.startDate as string)) return { ok: false, error: "Rate history tartib mein nahi." };
+    const schedHist = (w.scheduleHistory ?? []) as { from: string }[];
+    if (schedHist.length > 0 && schedHist[0]!.from > (w.startDate as string)) return { ok: false, error: "Schedule sahi nahi." };
   }
   const dayKeys = new Set<string>();
   for (const e of raw.entries) {
