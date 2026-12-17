@@ -29,7 +29,7 @@ import { buildSeed, emptyState, uid } from "./domain/seed";
 import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
 import { validateState } from "./domain/validate";
-import { CAME_VERB, PRESET_NAMES, t } from "./i18n";
+import { CAME_VERB, PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
 
 const DEMO_KEY = "mw-demo-v1";
 const REAL_KEY = "mw-real-v1";
@@ -778,7 +778,7 @@ function AajScreen(props: {
                   <span className="block text-sm text-ballpoint" dir="ltr">
                     {wala.rateType === "fixed"
                       ? formatRs(rate, props.hide)
-                      : `${formatQty(qty)} ${wala.unitLabel} × ${formatRs(rate, props.hide)}`}
+                      : `${formatQty(qty)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rate, props.hide)}`}
                   </span>
                   <span className="block text-xs">
                     {entry?.status === "aaya" ? (
@@ -905,7 +905,7 @@ function WalayScreen({
                   <span className="block text-sm text-ballpoint" dir="ltr">
                     {wala.rateType === "fixed"
                       ? `${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)} / mahina`
-                      : `${formatQty(wala.defaultQtyMilli)} ${wala.unitLabel} × ${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)}`}
+                      : `${formatQty(wala.defaultQtyMilli)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)}`}
                   </span>
                 </span>
                 <ChevronRight className="flip-rtl" />
@@ -931,7 +931,13 @@ function WalayScreen({
                       walay: s.walay.map((w) => {
                         if (w.id !== wala.id) return w;
                         const { archivedAt: _drop, ...rest } = w;
-                        return rest;
+                        const history = [
+                          ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
+                          { from: todayLocal(), days: w.schedule }
+                        ]
+                          .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
+                          .sort((a, b) => a.from.localeCompare(b.from));
+                        return { ...rest, scheduleHistory: history };
                       })
                     }))
                   }
@@ -998,7 +1004,7 @@ function WalaDetail({
       <p className="text-sm text-ballpoint" dir="ltr">
         {wala.rateType === "fixed"
           ? `${formatRs(rateAt(wala, today), state.hideAmounts)} / mahina`
-          : `${formatQty(wala.defaultQtyMilli)} ${wala.unitLabel} × ${formatRs(rateAt(wala, today), state.hideAmounts)}`}
+          : `${formatQty(wala.defaultQtyMilli)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rateAt(wala, today), state.hideAmounts)}`}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
@@ -1220,7 +1226,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
         ) : (
           bill.segments.map((seg) => (
             <p key={seg.ratePaisa}>
-              {formatQty(seg.qtyMilli)} {wala.unitLabel} × {formatRs(seg.ratePaisa, hide)} = {formatRs(seg.amountPaisa, hide)} ({seg.days}{" "}
+              {formatQty(seg.qtyMilli)} {unitLabelDisplay(wala.unitLabel, lang)} × {formatRs(seg.ratePaisa, hide)} = {formatRs(seg.amountPaisa, hide)} ({seg.days}{" "}
               {t(lang, "days")})
             </p>
           ))
@@ -1242,7 +1248,17 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
             {t(lang, "pichlaBaqi")}: {formatRs(bill.pichlaBaqiPaisa, hide)}
           </p>
         )}
-        {bill.diyePaisa > 0 && (
+        {bill.advancePaisa > 0 && (
+          <p>
+            {t(lang, "advance")}: {formatRs(bill.advancePaisa, hide)}
+          </p>
+        )}
+        {bill.paymentPaisa > 0 && (
+          <p>
+            {t(lang, "adaigi")}: {formatRs(bill.paymentPaisa, hide)}
+          </p>
+        )}
+        {bill.diyePaisa > 0 && bill.advancePaisa > 0 && bill.paymentPaisa > 0 && (
           <p>
             {t(lang, "diye")}: {formatRs(bill.diyePaisa, hide)}
           </p>
@@ -1596,12 +1612,12 @@ function WalaForm({
       </label>
       <label className={`${labelCls} mt-3`}>
         {t(lang, "rate")}
-        {def.rateType === "fixed" ? " / mahina" : ` / ${def.unitLabel}`}
+        {def.rateType === "fixed" ? ` / ${unitLabelDisplay("mahina", lang)}` : ` / ${unitLabelDisplay(def.unitLabel, lang)}`}
         <input value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" className={inputCls} required placeholder="220" />
       </label>
       {def.rateType === "perUnit" && (
         <label className={`${labelCls} mt-3`}>
-          {t(lang, "qty")} ({def.unitLabel})
+          {t(lang, "qty")} ({unitLabelDisplay(def.unitLabel, lang)})
           <input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" className={inputCls} required />
         </label>
       )}
@@ -1701,7 +1717,7 @@ function EditWalaForm({
       </button>
       {wala.rateType === "perUnit" && (
         <label className={`${labelCls} mt-3`}>
-          {t(lang, "qty")} ({wala.unitLabel})
+          {t(lang, "qty")} ({unitLabelDisplay(wala.unitLabel, lang)})
           <input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" className={inputCls} required />
         </label>
       )}
@@ -1740,7 +1756,19 @@ function EditWalaForm({
         type="button"
         className="mt-3 min-h-12 w-full font-bold text-margin"
         onClick={() => {
-          update((s) => ({ ...s, walay: s.walay.map((w) => (w.id === walaId ? { ...w, archivedAt: todayLocal() } : w)) }));
+          update((s) => ({
+            ...s,
+            walay: s.walay.map((w) => {
+              if (w.id !== walaId) return w;
+              const history = [
+                ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
+                { from: addDays(todayLocal(), 1), days: [] as number[] }
+              ]
+                .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
+                .sort((a, b) => a.from.localeCompare(b.from));
+              return { ...w, archivedAt: todayLocal(), scheduleHistory: history };
+            })
+          }));
           onClose();
         }}
       >
@@ -1954,7 +1982,7 @@ function DayForm({
       </h2>
       {wala.rateType === "perUnit" && (
         <label className={`${labelCls} mt-4`}>
-          {t(lang, "qty")} ({wala.unitLabel})
+          {t(lang, "qty")} ({unitLabelDisplay(wala.unitLabel, lang)})
           <input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" className={inputCls} />
         </label>
       )}
