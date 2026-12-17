@@ -81,6 +81,24 @@ const ICONS: Record<Preset, typeof Milk> = {
   other: ShoppingBasket
 };
 
+function radioKeys(e: React.KeyboardEvent<HTMLDivElement>) {
+  if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+  const radios = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not([disabled])'));
+  const idx = radios.indexOf(document.activeElement as HTMLButtonElement);
+  if (idx < 0 || radios.length === 0) return;
+  e.preventDefault();
+  const rtl = document.documentElement.dir === "rtl";
+  let next = idx;
+  if (e.key === "Home") next = 0;
+  else if (e.key === "End") next = radios.length - 1;
+  else {
+    const forward = e.key === "ArrowDown" || (e.key === "ArrowRight" ? !rtl : rtl);
+    next = (idx + (forward ? 1 : -1) + radios.length) % radios.length;
+  }
+  radios[next]?.focus();
+  radios[next]?.click();
+}
+
 export default function App() {
   const today = todayLocal();
   const [mode, setMode] = useState<"demo" | "real">(initialMode);
@@ -293,6 +311,7 @@ export default function App() {
           <div className="mt-3 flex items-center justify-between gap-2">
             <div
               role="radiogroup"
+              onKeyDown={radioKeys}
               aria-label={t(lang, "language")}
               className="flex max-w-full flex-wrap overflow-hidden rounded-3xl border border-register bg-white/60"
             >
@@ -301,6 +320,7 @@ export default function App() {
                   key={l}
                   role="radio"
                   aria-checked={lang === l}
+                  tabIndex={lang === l ? 0 : -1}
                   onClick={() => update((s) => ({ ...s, lang: l }), false)}
                   className={`min-h-12 px-3 text-sm font-semibold ${lang === l ? "bg-register text-paper" : "text-register"}`}
                 >
@@ -1779,13 +1799,14 @@ function MoneyForm({
       }}
     >
       <h2 className="text-lg font-extrabold text-register">{t(lang, "paisay")}</h2>
-      <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label={t(lang, "paisay")}>
+      <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" onKeyDown={radioKeys} aria-label={t(lang, "paisay")}>
         {kinds.map(([id, label]) => (
           <button
             type="button"
             key={id}
             role="radio"
             aria-checked={kind === id}
+            tabIndex={kind === id ? 0 : -1}
             onClick={() => setKind(id)}
             className={`min-h-12 rounded-full px-3 font-bold ${kind === id ? "bg-register text-paper" : "border border-register"}`}
           >
