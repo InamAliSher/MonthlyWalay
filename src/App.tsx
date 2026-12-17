@@ -214,6 +214,14 @@ export default function App() {
     showToast(t(lang, "saved"));
   };
   const markNagha = (wala: Wala, date: string) => {
+    if (date > today) {
+      showToast(t(lang, "futureBlocked"));
+      return;
+    }
+    if (!isScheduled(wala, date)) {
+      showToast(t(lang, "offSchedule"));
+      return;
+    }
     update((s) => ({
       ...s,
       entries: [...s.entries.filter((e) => !(e.walaId === wala.id && e.date === date)), { walaId: wala.id, date, status: "nagha" as const }]
@@ -660,7 +668,11 @@ function AajScreen(props: {
                     <button
                       aria-label="Quantity kam"
                       className="min-h-11 min-w-11 rounded-full border border-[#24507A] font-bold"
-                      onClick={() => props.confirmDay(wala, viewDate, Math.max(wala.qtyStepMilli, qty - wala.qtyStepMilli))}
+                      onClick={() =>
+                        qty - wala.qtyStepMilli <= 0
+                          ? props.markNagha(wala, viewDate)
+                          : props.confirmDay(wala, viewDate, qty - wala.qtyStepMilli)
+                      }
                     >
                       −
                     </button>
@@ -683,8 +695,10 @@ function AajScreen(props: {
                   {lang === "roman" ? CAME_VERB[wala.preset] : `${t(lang, "aaya")} ✓`}
                 </button>
                 <button
+                  disabled={viewDate > props.today || !scheduled}
+                  title={viewDate > props.today ? t(lang, "futureBlocked") : !scheduled ? t(lang, "offSchedule") : undefined}
                   onClick={() => props.markNagha(wala, viewDate)}
-                  className="min-h-11 rounded-xl border-2 border-[#A93A2A] px-4 font-bold text-[#A93A2A]"
+                  className="min-h-11 rounded-xl border-2 border-[#A93A2A] px-4 font-bold text-[#A93A2A] disabled:opacity-40"
                 >
                   {t(lang, "nagha")}
                 </button>
@@ -763,7 +777,9 @@ function WalayScreen({
           <ul className="mt-2 space-y-2">
             {archived.map((wala) => (
               <li key={wala.id} className="flex items-center justify-between rounded-xl bg-white/40 p-3">
-                <span dir="auto">{wala.name}</span>
+                <button className="min-h-11 font-semibold underline" onClick={() => onOpen(wala.id)} dir="auto">
+                  {wala.name}
+                </button>
                 <button
                   className="min-h-11 font-bold text-[#1E4634] underline"
                   onClick={() =>
@@ -961,11 +977,15 @@ function WalaDetail({
         <button
           className="mt-3 min-h-11 w-full rounded-xl border-2 border-[#A93A2A] font-bold text-[#A93A2A]"
           onClick={() => {
-            if (rangeFrom > rangeTo) return;
+            if (rangeFrom > rangeTo || rangeFrom > today) {
+              showToast(t(lang, "futureBlocked"));
+              return;
+            }
             update((s) => {
               let entries = s.entries.filter((e) => !(e.walaId === walaId && e.date >= rangeFrom && e.date <= rangeTo));
               let d = rangeFrom;
-              while (d <= rangeTo) {
+              const rangeEnd = rangeTo > today ? today : rangeTo;
+              while (d <= rangeEnd) {
                 if (isScheduled(wala, d)) entries = [...entries, { walaId, date: d, status: "nagha" as const }];
                 d = addDays(d, 1);
               }
@@ -996,7 +1016,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
       <div dir="ltr" className="tabular mt-2 space-y-1 text-sm">
         {wala.rateType === "fixed" ? (
           <p>
-            {t(lang, "kul")}: {formatRs(bill.fixedPaisa, hide)}
+            {t(lang, "mahina")}: {formatRs(bill.fixedPaisa, hide)}
           </p>
         ) : (
           bill.segments.map((seg) => (
@@ -1008,7 +1028,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
         )}
         <p>
           {t(lang, "aaya")} {bill.aayaDays} · {t(lang, "nagha")} {bill.naghaDays} · {t(lang, "khali")} {bill.khaliDays} /{" "}
-          {bill.scheduledDays}
+          {bill.scheduledDays + bill.offScheduleDays}
         </p>
         {bill.bonusPaisa > 0 && (
           <p>
@@ -1037,7 +1057,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
       <p className="mt-3 text-lg font-extrabold text-[#1E4634]">
         {bill.baqiPaisa < 0 ? `${t(lang, "zyadaDiye")}: ` : `${t(lang, "baqi")}: `}
         <span
-          className="inline-flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-[#A93A2A] text-base tabular"
+          className="inline-flex h-14 min-w-14 items-center justify-center rounded-full border-[3px] border-[#A93A2A] px-2 text-base tabular"
           dir="ltr"
         >
           {formatRs(Math.abs(bill.baqiPaisa), hide).replace("Rs ", "")}
@@ -1249,15 +1269,19 @@ function SettingsScreen({
           {t(lang, "demo")}
         </button>
       )}
-      <button
-        className={row}
-        onClick={() => {
-          setState(buildSeed(today));
-          showToast(t(lang, "saved"));
-        }}
-      >
-        {t(lang, "reloadDemo")}
-      </button>
+      {mode === "demo" && (
+        <button
+          className={row}
+          onClick={() => {
+            if (window.confirm(t(lang, "reloadDemo") + "?")) {
+              setState(buildSeed(today));
+              showToast(t(lang, "saved"));
+            }
+          }}
+        >
+          {t(lang, "reloadDemo")}
+        </button>
+      )}
       <button className={row} onClick={exportBackup}>
         {t(lang, "backup")}
       </button>
@@ -1407,18 +1431,21 @@ function EditWalaForm({
         if (!name.trim() || !(qtyMilli > 0)) return;
         update((s) => ({
           ...s,
-          walay: s.walay.map((w) =>
-            w.id === walaId
-              ? {
-                  ...w,
-                  name: name.trim(),
-                  defaultQtyMilli: qtyMilli,
-                  ...(whatsapp.trim() ? { whatsapp: whatsapp.trim() } : {}),
-                  schedule: days,
-                  scheduleHistory: [...w.scheduleHistory, { from: todayLocal(), days }]
-                }
-              : w
-          )
+          walay: s.walay.map((w) => {
+            if (w.id !== walaId) return w;
+            const { whatsapp: _oldWhatsapp, ...restWala } = w;
+            return {
+              ...restWala,
+              ...(whatsapp.trim() ? { whatsapp: whatsapp.trim() } : {}),
+              name: name.trim(),
+              defaultQtyMilli: qtyMilli,
+              schedule: days,
+              scheduleHistory: [
+                ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
+                { from: todayLocal(), days }
+              ].filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
+            };
+          })
         }));
         onClose();
       }}
@@ -1590,6 +1617,10 @@ function MoneyForm({
           setError(t(lang, "errorAmount"));
           return;
         }
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+          setError(t(lang, "errorAmount"));
+          return;
+        }
         if (date > today && kind !== "advance") {
           setError("Aanay wali date sirf advance ke liye hai.");
           return;
@@ -1686,7 +1717,9 @@ function DayForm({
         disabled={date > today}
         className={`${primaryCls} mt-5`}
         onClick={() => {
-          confirmDay(wala, date, Math.round(Number(qty) * 1000) || wala.defaultQtyMilli);
+          const qtyMilli = Math.round(Number(qty) * 1000);
+          if (wala.rateType === "perUnit" && qtyMilli <= 0) markNagha(wala, date);
+          else confirmDay(wala, date, qtyMilli > 0 ? qtyMilli : wala.defaultQtyMilli);
           onClose();
         }}
       >
@@ -1694,7 +1727,9 @@ function DayForm({
       </button>
       {date > today && <p className="mt-1 text-sm text-[#A93A2A]">{t(lang, "futureBlocked")}</p>}
       <button
-        className="mt-3 min-h-12 w-full rounded-xl border-2 border-[#A93A2A] font-extrabold text-[#A93A2A]"
+        disabled={date > today || !isScheduled(wala, date)}
+        title={date > today ? t(lang, "futureBlocked") : !isScheduled(wala, date) ? t(lang, "offSchedule") : undefined}
+        className="mt-3 min-h-12 w-full rounded-xl border-2 border-[#A93A2A] font-extrabold text-[#A93A2A] disabled:opacity-40"
         onClick={() => {
           markNagha(wala, date);
           onClose();
@@ -1815,8 +1850,12 @@ function ShareSheet({
         <button
           className="min-h-12 rounded-xl border border-[#24507A] font-bold text-[#24507A]"
           onClick={async () => {
-            await navigator.clipboard.writeText(text);
-            showToast(t(lang, "copied"));
+            try {
+              await navigator.clipboard.writeText(text);
+              showToast(t(lang, "copied"));
+            } catch {
+              showToast(text);
+            }
           }}
         >
           {t(lang, "copyText")}

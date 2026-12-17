@@ -29,6 +29,7 @@ export interface Bill {
   naghaDays: number;
   khaliDays: number;
   khaliDates: string[];
+  offScheduleDays: number;
   segments: BillSegment[];
   chargesPaisa: number;
   bonusPaisa: number;
@@ -72,10 +73,19 @@ function monthTotals(state: AppState, wala: Wala, month: string, today: string) 
       }
     }
   }
-  // off-schedule aaya still charges (per-unit)
+  // off-schedule aaya still charges (per-unit); counted apart so
+  // aaya + nagha + khali reconciles against scheduled + off-schedule days
+  let offScheduleDays = 0;
   for (const e of byDate.values()) {
-    if (e.status === "aaya" && !scheduled.includes(e.date) && e.date <= yesterdayOf(today) && e.date >= wala.startDate) {
+    if (
+      e.status === "aaya" &&
+      !scheduled.includes(e.date) &&
+      e.date <= yesterdayOf(today) &&
+      e.date >= wala.startDate &&
+      (!wala.archivedAt || e.date <= wala.archivedAt)
+    ) {
       aaya += 1;
+      offScheduleDays += 1;
       if (wala.rateType === "perUnit") {
         const rate = e.ratePaisa ?? rateAt(wala, e.date);
         const qty = e.qtyMilli ?? wala.defaultQtyMilli;
@@ -93,7 +103,9 @@ function monthTotals(state: AppState, wala: Wala, month: string, today: string) 
   if (wala.rateType === "fixed") {
     const active = wala.startDate <= end && (!wala.archivedAt || wala.archivedAt >= start);
     if (active && month <= monthOf(today)) {
-      fixed = rateAt(wala, end);
+      // rate in effect when the active month began; a mid-month rate
+      // change applies from the next month, earlier bill never rewrites
+      fixed = rateAt(wala, wala.startDate > start ? wala.startDate : start);
       charges += fixed;
     }
   }
@@ -112,6 +124,7 @@ function monthTotals(state: AppState, wala: Wala, month: string, today: string) 
     naghaDays: nagha,
     khaliDays: khaliDates.length,
     khaliDates,
+    offScheduleDays,
     segments: [...segMap.values()].sort((a, b) => a.ratePaisa - b.ratePaisa),
     chargesPaisa: charges,
     fixedPaisa: fixed,
