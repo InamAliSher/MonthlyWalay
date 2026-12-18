@@ -53,3 +53,16 @@ describe("wala ki copy se milao", () => {
     expect(milaoText(seed.walay[0]!, "2026-12", r, "roman")).toContain("Baraye meharbani");
   });
 });
+
+import { validateState } from "../src/domain/validate";
+describe("mahina band lite", () => {
+  it("closedMonths import roundtrip, future band rejected", () => {
+    const s = structuredClone(seed);
+    s.walay[0]!.closedMonths = ["2026-11"];
+    const ok = validateState(s, today);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.state.walay[0]!.closedMonths).toEqual(["2026-11"]);
+    s.walay[0]!.closedMonths = ["2027-01"];
+    expect(validateState(s, today).ok).toBe(false);
+  });
+});

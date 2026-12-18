@@ -25,6 +25,7 @@ export interface Wala {
   startDate: string;
   archivedAt?: string;
   sentMonths: string[];
+  closedMonths?: string[];
   sortOrder: number;
   whatsapp?: string;
 }
