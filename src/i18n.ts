@@ -202,7 +202,19 @@ const STR = {
     mahinaBand: "Mahina band karein",
     mahinaBandShuda: "Mahina band hai",
     mahinaKholein: "Mahina dobara kholein",
-    sudharNote: "Band mahinay mein sudhar ho raha hai, hisaab badal jayega."
+    sudharNote: "Band mahinay mein sudhar ho raha hai, hisaab badal jayega.",
+    seedhiBaat: "Seedhi baat",
+    storyFarq: "Wala ki copy par kul likha aata hai, wajah nahi. Monthly Walay roz ki tabdeeli se mahina banata hai, aur farq ho to us ki wajah dhoondne mein madad karta hai.",
+    featuresLine: "Routine confirm, nagha, rate tabdeeli, advance, bonus, katauti, pichla baqi, WhatsApp hisaab aur backup — sab ek jagah.",
+    demoSeparate: "Demo ka hisaab asli hisaab mein copy nahi hota.",
+    sharePrivacy: "Hisaab is browser mein rehta hai. WhatsApp par bhejna ya backup kisi ko dena aap ke haath mein hai — backup mein naam, number aur raqam hoti hai.",
+    backupWarn: "Phone badlein, browser ka data saaf ho, ya phone kho jaye to hisaab sirf backup se wapas aayega. Waqt par backup download kar lein.",
+    faqKhali: "Khali din charge hoga? Nahi. Sirf confirm kiya hua din charge hota hai; nagha aur khali din nahi.",
+    faqFarq: "Wala ka kul farq hai? Hisaab bhejne wali screen par wala ki copy ka kul likhein, app farq ki mumkin wajah bata dega.",
+    aboutLine: "Yeh Ledger Express ki Banao Express entry hai. Koi company, account system ya support desk nahi hai.",
+    aiLine: "App ke andar AI nahi chalta; hisaab tay shuda usoolon se banta hai. App AI ki madad se banaya gaya hai.",
+    installHelp: "Phone par lagana hai to browser menu se Install ya Add to Home Screen chunein. iPhone par Share phir Add to Home Screen.",
+    emptyMahina: "Is mahinay ka koi hisaab nahi hai."
   },
   ur: {
     tagline: "مہینے کا حساب، صرف تبدیلی لکھیں۔",
@@ -404,7 +416,19 @@ const STR = {
     mahinaBand: "مہینہ بند کریں",
     mahinaBandShuda: "مہینہ بند ہے",
     mahinaKholein: "مہینہ دوبارہ کھولیں",
-    sudharNote: "بند مہینے میں سدھار ہو رہا ہے، حساب بدل جائے گا۔"
+    sudharNote: "بند مہینے میں سدھار ہو رہا ہے، حساب بدل جائے گا۔",
+    seedhiBaat: "سیدھی بات",
+    storyFarq: "والے کی کاپی پر کل لکھا آتا ہے، وجہ نہیں۔ منٹھلی والے روز کی تبدیلی سے مہینہ بناتا ہے، اور فرق ہو تو اس کی وجہ ڈھونڈنے میں مدد کرتا ہے۔",
+    featuresLine: "روٹین تصدیق، ناغہ، ریٹ تبدیلی، ایڈوانس، بونس، کٹوتی، پچھلا باقی، واٹس ایپ حساب اور بیک اپ — سب ایک جگہ۔",
+    demoSeparate: "ڈیمو کا حساب اصلی حساب میں کاپی نہیں ہوتا۔",
+    sharePrivacy: "حساب اس براؤزر میں رہتا ہے۔ واٹس ایپ پر بھیجنا یا بیک اپ کسی کو دینا آپ کے ہاتھ میں ہے — بیک اپ میں نام، نمبر اور رقم ہوتی ہے۔",
+    backupWarn: "فون بدلیں، براؤزر کا ڈیٹا صاف ہو، یا فون کھو جائے تو حساب صرف بیک اپ سے واپس آئے گا۔ وقت پر بیک اپ ڈاؤن لوڈ کر لیں۔",
+    faqKhali: "خالی دن چارج ہوگا؟ نہیں۔ صرف تصدیق کیا ہوا دن چارج ہوتا ہے؛ ناغہ اور خالی دن نہیں۔",
+    faqFarq: "والے کا کل مختلف ہے؟ حساب بھیجنے والی اسکرین پر والے کی کاپی کا کل لکھیں، ایپ فرق کی ممکنہ وجہ بتا دے گی۔",
+    aboutLine: "یہ لیجر ایکسپریس کی بناؤ ایکسپریس انٹری ہے۔ کوئی کمپنی، اکاؤنٹ سسٹم یا سپورٹ ڈیسک نہیں ہے۔",
+    aiLine: "ایپ کے اندر اے آئی نہیں چلتا؛ حساب طے شدہ اصولوں سے بنتا ہے۔ ایپ اے آئی کی مدد سے بنایا گیا ہے۔",
+    installHelp: "فون پر لگانا ہے تو براؤزر مینو سے انسٹال یا ہوم اسکرین پر شامل کریں منتخب کریں۔ آئی فون پر شیئر پھر ہوم اسکرین پر شامل کریں۔",
+    emptyMahina: "اس مہینے کا کوئی حساب نہیں ہے۔"
   },
   en: {
     tagline: "Only record what changed.",
@@ -607,7 +631,19 @@ const STR = {
     mahinaBand: "Close the month",
     mahinaBandShuda: "Month closed",
     mahinaKholein: "Reopen the month",
-    sudharNote: "A closed month is being corrected, the hisaab will change."
+    sudharNote: "A closed month is being corrected, the hisaab will change.",
+    seedhiBaat: "Straight talk",
+    storyFarq: "The wala's copy shows a total, not the reason. Monthly Walay builds the month from daily changes, and helps find why a total differs.",
+    featuresLine: "Routine confirm, missed days, rate changes, advance, bonus, deductions, previous balance, WhatsApp hisaab and backup — all in one place.",
+    demoSeparate: "The demo hisaab does not copy into your real hisaab.",
+    sharePrivacy: "Your hisaab stays in this browser. Sending it on WhatsApp or sharing a backup is in your hands — a backup contains names, numbers and amounts.",
+    backupWarn: "If you change phones, clear browser data, or lose the phone, only a backup brings your hisaab back. Download one in time.",
+    faqKhali: "Is a blank day charged? No. Only a confirmed day is charged; missed and blank days are not.",
+    faqFarq: "The wala's total differs? On the send-hisaab screen, enter the total from the wala's copy and the app will suggest why it differs.",
+    aboutLine: "This is Ledger Express's Banao Express entry. There is no company, account system or support desk.",
+    aiLine: "No AI runs inside the app; the hisaab is calculated by fixed rules. The app was built with AI assistance.",
+    installHelp: "To put it on your phone, choose Install or Add to Home Screen from the browser menu. On iPhone, Share then Add to Home Screen.",
+    emptyMahina: "There is no hisaab for this month."
   }
 } as const;
 export type StrKey = keyof (typeof STR)["roman"];

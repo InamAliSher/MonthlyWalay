@@ -72,7 +72,7 @@ export default defineConfig({
         navigateFallback: "index.html",
         navigateFallbackDenylist: [/^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/assets\//, /^\/icons\//],
         globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],
-        globIgnores: ["**/*vietnamese*", "**/*latin-ext*"],
+        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "og.png"],
         maximumFileSizeToCacheInBytes: 900000
       }
     })
