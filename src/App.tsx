@@ -603,7 +603,7 @@ export default function App() {
               >
                 {t(lang, "startOwn")}
               </button>
-              <p className="mt-1 text-xs text-faint">{t(lang, "trustLine")}</p>
+              <p className="mt-1 text-xs text-faint">{t(lang, "trustLine")} {t(lang, "demoSeparate")}</p>
               {isStaleDemo(state, today) && (
                 <p className="mt-1 text-xs font-bold text-margin">
                   {t(lang, "demoStale")}{" "}
@@ -1993,7 +1993,7 @@ function MahinaScreen({
       </ul>
       {bills.length === 0 && (
         <div className="ghost mt-6 rounded-md p-4">
-          <p>{t(lang, "emptyWalay")}</p>
+          <p>{t(lang, state.walay.length === 0 ? "emptyWalay" : "emptyMahina")}</p>
           <button
             className="mt-3 min-h-12 rounded-md bg-register px-4 font-bold text-paper"
             onClick={() => openSheet({ kind: "addWala", preset: "doodh" })}
@@ -2242,6 +2242,22 @@ function SettingsScreen({
         );
       })()}
       <p className="rounded-md bg-transparent p-4 text-sm">{t(lang, "privacy")}</p>
+      <section aria-label={t(lang, "seedhiBaat")} className="space-y-2 rounded-md border border-register/60 p-4 text-sm">
+        <h3 className="text-base font-extrabold text-register">{t(lang, "seedhiBaat")}</h3>
+        <p>{t(lang, "storyFarq")}</p>
+        <p>{t(lang, "onboard1b")} {t(lang, "onboard2b")} {t(lang, "onboard3b")}</p>
+        <p>{t(lang, "featuresLine")}</p>
+        <p>{t(lang, "sharePrivacy")}</p>
+        <p>{t(lang, "backupWarn")}</p>
+        <p>{t(lang, "faqKhali")}</p>
+        <p>{t(lang, "faqFarq")}</p>
+        <p>{t(lang, "installHelp")}</p>
+        <p>{t(lang, "aboutLine")} {t(lang, "aiLine")}</p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 font-bold">
+          <a className="inline-flex min-h-12 items-center text-ballpoint underline" href="https://www.youtube.com/@MonthlyWalay" target="_blank" rel="noreferrer">YouTube @MonthlyWalay</a>
+          <a className="inline-flex min-h-12 items-center text-ballpoint underline" href="https://github.com/InamAliSher/MonthlyWalay" target="_blank" rel="noreferrer">GitHub</a>
+        </p>
+      </section>
       <p className="text-sm text-faint">
         {t(lang, "version")} <span dir="ltr">{__COMMIT__}</span> · Ledger Express · Banao Express
       </p>
