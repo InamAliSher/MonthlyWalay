@@ -325,3 +325,15 @@ export function computeBills(state: AppState, month: string, today: string): Map
   const index = indexState(state);
   return new Map(state.walay.map((wala) => [wala.id, billFor(state, wala, month, today, index)]));
 }
+
+/** Operator nazara: nonzero baqi rows, largest first, for a collection glance. */
+export interface BaqiRow {
+  walaId: string;
+  baqiPaisa: number;
+  sent: boolean;
+  closed: boolean;
+}
+export function baqiList(rows: BaqiRow[]): { rows: BaqiRow[]; totalPositivePaisa: number } {
+  const sorted = rows.filter((r) => r.baqiPaisa !== 0).sort((a, b) => b.baqiPaisa - a.baqiPaisa || a.walaId.localeCompare(b.walaId));
+  return { rows: sorted, totalPositivePaisa: sorted.reduce((sum, r) => sum + Math.max(0, r.baqiPaisa), 0) };
+}

@@ -23,6 +23,7 @@ import {
   X
 } from "lucide-react";
 import {
+  baqiList,
   computeBill,
   computeBills,
   dayConfirmBlock,
@@ -603,7 +604,9 @@ export default function App() {
               >
                 {t(lang, "startOwn")}
               </button>
-              <p className="mt-1 text-xs text-faint">{t(lang, "trustLine")} {t(lang, "demoSeparate")}</p>
+              <p className="mt-1 text-xs text-faint">
+                {t(lang, "trustLine")} {t(lang, "demoSeparate")}
+              </p>
               {isStaleDemo(state, today) && (
                 <p className="mt-1 text-xs font-bold text-margin">
                   {t(lang, "demoStale")}{" "}
@@ -1785,7 +1788,6 @@ function MahinaScreen({
     { kul: 0, diye: 0, katauti: 0, baqi: 0, khali: 0, pichla: 0 }
   );
   void update;
-  void showToast;
   return (
     <section className="mahina-screen">
       <div className="print-summary hidden print:block">
@@ -1922,6 +1924,70 @@ function MahinaScreen({
           )}
         </>
       )}
+      {bills.length > 0 &&
+        (() => {
+          const glance = baqiList(
+            bills.flatMap(({ wala, bill }) =>
+              bill
+                ? [
+                    {
+                      walaId: wala.id,
+                      baqiPaisa: bill.baqiPaisa,
+                      sent: wala.sentMonths.includes(viewMonth),
+                      closed: (wala.closedMonths ?? []).includes(viewMonth)
+                    }
+                  ]
+                : []
+            )
+          );
+          if (!glance.rows.length) return null;
+          const byId = new Map(bills.map(({ wala }) => [wala.id, wala]));
+          return (
+            <section aria-label={t(lang, "operatorNazara")} className="mt-4 rounded-md border border-ballpoint/60 p-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-extrabold text-ballpoint">{t(lang, "operatorNazara")}</h3>
+                <span className="tabular font-bold" dir="ltr">
+                  {formatRs(glance.totalPositivePaisa, state.hideAmounts)}
+                </span>
+              </div>
+              <p className="mt-1 text-sm">{t(lang, "operatorHint")}</p>
+              <ol className="tabular mt-2 space-y-1 text-sm">
+                {glance.rows.map((row) => (
+                  <li key={row.walaId} className="flex items-baseline justify-between gap-2 border-b border-register/40 py-1">
+                    <span dir="auto">
+                      {displayName(byId.get(row.walaId)!, lang)}
+                      {row.sent && <span className="stamp ms-2 text-register">{t(lang, "sent")}</span>}
+                      {row.closed && <span className="stamp ms-2 text-margin">{t(lang, "mahinaBandShuda")}</span>}
+                    </span>
+                    <span dir="ltr" className="font-bold">
+                      {formatRs(row.baqiPaisa, state.hideAmounts)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <button
+                className="mt-3 min-h-12 rounded-xl border border-ballpoint px-3 font-bold text-ballpoint"
+                onClick={async () => {
+                  const text = [
+                    `${t(lang, "operatorNazara")} · ${monthLabel(viewMonth, lang)}`,
+                    ...glance.rows.map(
+                      (row) => `${displayName(byId.get(row.walaId)!, lang)}: ${formatRs(row.baqiPaisa, state.hideAmounts)}`
+                    )
+                  ].join("\n");
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    showToast(t(lang, "copied"));
+                  } catch {
+                    showToast(t(lang, "copyFail"));
+                  }
+                }}
+              >
+                {t(lang, "operatorCopy")}
+              </button>
+              <p className="mt-2 text-xs text-faint">{t(lang, "operatorNote")}</p>
+            </section>
+          );
+        })()}
       <ul className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
         {bills.map(
           ({ wala, bill }) =>
@@ -2245,17 +2311,35 @@ function SettingsScreen({
       <section aria-label={t(lang, "seedhiBaat")} className="space-y-2 rounded-md border border-register/60 p-4 text-sm">
         <h3 className="text-base font-extrabold text-register">{t(lang, "seedhiBaat")}</h3>
         <p>{t(lang, "storyFarq")}</p>
-        <p>{t(lang, "onboard1b")} {t(lang, "onboard2b")} {t(lang, "onboard3b")}</p>
+        <p>
+          {t(lang, "onboard1b")} {t(lang, "onboard2b")} {t(lang, "onboard3b")}
+        </p>
         <p>{t(lang, "featuresLine")}</p>
         <p>{t(lang, "sharePrivacy")}</p>
         <p>{t(lang, "backupWarn")}</p>
         <p>{t(lang, "faqKhali")}</p>
         <p>{t(lang, "faqFarq")}</p>
         <p>{t(lang, "installHelp")}</p>
-        <p>{t(lang, "aboutLine")} {t(lang, "aiLine")}</p>
+        <p>
+          {t(lang, "aboutLine")} {t(lang, "aiLine")}
+        </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1 font-bold">
-          <a className="inline-flex min-h-12 items-center text-ballpoint underline" href="https://www.youtube.com/@MonthlyWalay" target="_blank" rel="noreferrer">YouTube @MonthlyWalay</a>
-          <a className="inline-flex min-h-12 items-center text-ballpoint underline" href="https://github.com/InamAliSher/MonthlyWalay" target="_blank" rel="noreferrer">GitHub</a>
+          <a
+            className="inline-flex min-h-12 items-center text-ballpoint underline"
+            href="https://www.youtube.com/@MonthlyWalay"
+            target="_blank"
+            rel="noreferrer"
+          >
+            YouTube @MonthlyWalay
+          </a>
+          <a
+            className="inline-flex min-h-12 items-center text-ballpoint underline"
+            href="https://github.com/InamAliSher/MonthlyWalay"
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub
+          </a>
         </p>
       </section>
       <p className="text-sm text-faint">
