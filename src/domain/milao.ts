@@ -4,7 +4,7 @@ import { entryAmountPaisa, formatRs } from "./money";
 import type { AppState, Lang, Wala } from "./types";
 import { t, type StrKey } from "../i18n";
 
-export type MilaoPartKind = "nagha" | "khali" | "advance" | "katauti" | "pichla" | "oldRate" | "newRate" | "bonus";
+export type MilaoPartKind = "nagha" | "khali" | "advance" | "payment" | "katauti" | "pichla" | "oldRate" | "newRate" | "bonus";
 export interface MilaoPart {
   kind: MilaoPartKind;
   amountPaisa: number; // signed contribution to (claimed - app baqi)
@@ -74,6 +74,7 @@ function candidatesFor(state: AppState, wala: Wala, bill: Bill, month: string, t
     }
   }
   if (bill.advancePaisa) out.push({ kind: "advance", amountPaisa: bill.advancePaisa });
+  if (bill.paymentPaisa) out.push({ kind: "payment", amountPaisa: bill.paymentPaisa });
   if (bill.katautiPaisa) out.push({ kind: "katauti", amountPaisa: bill.katautiPaisa });
   if (bill.pichlaBaqiPaisa) out.push({ kind: "pichla", amountPaisa: bill.pichlaBaqiPaisa });
   if (bill.bonusPaisa) out.push({ kind: "bonus", amountPaisa: -bill.bonusPaisa });
@@ -84,6 +85,7 @@ const PART_KEY: Record<MilaoPartKind, StrKey> = {
   nagha: "milaoNagha",
   khali: "milaoKhali",
   advance: "milaoAdvance",
+  payment: "adaigi",
   katauti: "milaoKatauti",
   pichla: "milaoPichla",
   oldRate: "milaoOldRate",
