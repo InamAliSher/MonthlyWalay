@@ -44,7 +44,19 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
     if (eq(remote[k], base[k])) return local[k];
     return localNewer ? local[k] : remote[k];
   };
-  const walay = mergeRecords<Wala>(base.walay, local.walay, remote.walay, (w) => w.id, localNewer);
+  const mergeMonths = (b: string[] = [], l: string[] = [], r: string[] = []) =>
+    [...new Set([...l, ...r])].filter((m) => !(b.includes(m) && (!l.includes(m) || !r.includes(m)))).sort().slice(-240);
+  const walay = mergeRecords<Wala>(base.walay, local.walay, remote.walay, (w) => w.id, localNewer).map((w) => {
+    const b = base.walay.find((x) => x.id === w.id);
+    const l = local.walay.find((x) => x.id === w.id);
+    const r = remote.walay.find((x) => x.id === w.id);
+    if (!b || !l || !r) return w;
+    const closedMonths = mergeMonths(b.closedMonths, l.closedMonths, r.closedMonths);
+    const merged: Wala = { ...w, sentMonths: mergeMonths(b.sentMonths, l.sentMonths, r.sentMonths) };
+    if (closedMonths.length) merged.closedMonths = closedMonths;
+    else delete merged.closedMonths;
+    return merged;
+  });
   const walaIds = new Set(walay.map((w) => w.id));
   const entries = mergeRecords<DayEntry>(base.entries, local.entries, remote.entries, (e) => `${e.walaId}|${e.date}`, localNewer).filter(
     (e) => walaIds.has(e.walaId)

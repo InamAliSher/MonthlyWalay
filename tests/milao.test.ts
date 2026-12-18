@@ -66,3 +66,22 @@ describe("mahina band lite", () => {
     expect(validateState(s, today).ok).toBe(false);
   });
 });
+
+import { mergeStates } from "../src/domain/merge";
+describe("fri evening band/milao fixes", () => {
+  it("adaigi na ginna farq ki wajah ban sakta hai", () => {
+    const bill = computeBill(seed, "demo-akhbar", "2026-12", today)!;
+    expect(bill.paymentPaisa).toBeGreaterThan(0);
+    const r = milao(seed, "demo-akhbar", "2026-12", today, bill.baqiPaisa + bill.paymentPaisa)!;
+    expect(r.exact).toBe(true);
+    expect(r.parts.some((p) => p.kind === "payment")).toBe(true);
+  });
+  it("cross-tab merge band aur sent dono bachata hai", () => {
+    const base = structuredClone(seed);
+    const local = structuredClone(seed); local.walay[0]!.closedMonths = ["2026-12"]; local.updatedAt = "2026-12-18T10:00:00Z";
+    const remote = structuredClone(seed); remote.walay[0]!.sentMonths = ["2026-12"]; remote.updatedAt = "2026-12-18T11:00:00Z";
+    const merged = mergeStates(base, local, remote);
+    expect(merged.walay[0]!.closedMonths).toEqual(["2026-12"]);
+    expect(merged.walay[0]!.sentMonths).toEqual(["2026-12"]);
+  });
+});

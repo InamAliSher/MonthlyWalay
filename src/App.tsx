@@ -2024,7 +2024,9 @@ function MahinaScreen({
                   </button>
                   <button
                     aria-label={`${displayName(wala, lang)} — ${t(lang, (wala.closedMonths ?? []).includes(viewMonth) ? "mahinaKholein" : "mahinaBand")}`}
-                    className="min-h-12 rounded-xl border border-margin px-3 font-bold text-margin"
+                    disabled={viewMonth > monthOf(today) || viewMonth < monthOf(wala.startDate)}
+                    title={viewMonth > monthOf(today) ? t(lang, "shareFuture") : viewMonth < monthOf(wala.startDate) ? t(lang, "shareBeforeStart") : undefined}
+                    className="min-h-12 rounded-xl border border-margin px-3 font-bold text-margin disabled:opacity-40"
                     onClick={() => {
                       const closed = (wala.closedMonths ?? []).includes(viewMonth);
                       update((st) => ({
@@ -2822,6 +2824,10 @@ function MoneyForm({
           setError(fieldError("mf", isRealDate(date) ? "month" : "date", t(lang, "errorMonth")));
           return;
         }
+        if (month > addMonths(monthOf(today), 12)) {
+          setError(fieldError("mf", "month", t(lang, "errorMonth")));
+          return;
+        }
         if (date > today && kind !== "advance") {
           setError(fieldError("mf", "date", t(lang, "futureAdvance")));
           return;
@@ -2887,7 +2893,7 @@ function MoneyForm({
           type="month"
           value={month}
           min="2000-01"
-          max="2100-12"
+          max={addMonths(monthOf(today), 12)}
           onChange={(e) => setMonth(e.target.value)}
           className={inputCls}
           required
