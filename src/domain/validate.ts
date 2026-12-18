@@ -120,6 +120,14 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
         new Set(w.sentMonths).size !== w.sentMonths.length)
     )
       return { ok: false, error: "Data adhoora hai." };
+    if (
+      w.closedMonths !== undefined &&
+      (!Array.isArray(w.closedMonths) ||
+        w.closedMonths.length > 240 ||
+        w.closedMonths.some((m) => typeof m !== "string" || !isMonthKey(m)) ||
+        new Set(w.closedMonths).size !== w.closedMonths.length)
+    )
+      return { ok: false, error: "Data adhoora hai." };
     if (w.unitLabel !== undefined && (typeof w.unitLabel !== "string" || !w.unitLabel.trim() || w.unitLabel.length > 24))
       return { ok: false, error: "Wala record sahi nahi." };
     if (w.sortOrder !== undefined && (!isInt(w.sortOrder) || w.sortOrder < -1000 || w.sortOrder > 1_000_000))
@@ -146,6 +154,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
       if ((w.rateHistory as { from: string }[]).some((r) => r.from > today)) return { ok: false, error: "Rate sahi nahi." };
       if (schedHist.some((x) => x.from > today && x.days.length > 0)) return { ok: false, error: "Schedule sahi nahi." };
       if (((w.sentMonths ?? []) as string[]).some((m) => m > today.slice(0, 7))) return { ok: false, error: "Data adhoora hai." };
+      if (((w.closedMonths ?? []) as string[]).some((m) => m > today.slice(0, 7))) return { ok: false, error: "Data adhoora hai." };
     }
   }
   const dayKeys = new Set<string>();
@@ -204,6 +213,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
       schedule: [...w.schedule],
       scheduleHistory: (w.scheduleHistory ?? []).map((x) => ({ from: x.from, days: [...x.days] })),
       sentMonths: [...(w.sentMonths ?? [])],
+      ...((w.closedMonths ?? []).length ? { closedMonths: [...(w.closedMonths ?? [])] } : {}),
       startDate: w.startDate,
       ...(w.archivedAt ? { archivedAt: w.archivedAt } : {}),
       ...(w.whatsapp ? { whatsapp: normalizeWa(w.whatsapp)! } : {}),

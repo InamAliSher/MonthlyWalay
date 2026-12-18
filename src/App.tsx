@@ -1933,6 +1933,7 @@ function MahinaScreen({
                   </span>
                   {wala.archivedAt && <span className="stamp text-faint">{t(lang, "archived")}</span>}
                   {wala.sentMonths.includes(viewMonth) && <span className="stamp text-register">{t(lang, "sent")}</span>}
+                  {(wala.closedMonths ?? []).includes(viewMonth) && <span className="stamp text-margin">{t(lang, "mahinaBandShuda")}</span>}
                 </div>
                 <p className="tabular mt-1 text-sm" dir="ltr">
                   {t(lang, "kul")} {formatRs(bill.kulPaisa, state.hideAmounts)} · {t(lang, "diye")}{" "}
@@ -1954,6 +1955,29 @@ function MahinaScreen({
                   >
                     <Share2 size={16} aria-hidden />
                     {t(lang, "bhejein")}
+                  </button>
+                  <button
+                    aria-label={`${displayName(wala, lang)} — ${t(lang, (wala.closedMonths ?? []).includes(viewMonth) ? "mahinaKholein" : "mahinaBand")}`}
+                    className="min-h-12 rounded-xl border border-margin px-3 font-bold text-margin"
+                    onClick={() => {
+                      const closed = (wala.closedMonths ?? []).includes(viewMonth);
+                      update((st) => ({
+                        ...st,
+                        walay: st.walay.map((w) =>
+                          w.id === wala.id
+                            ? {
+                                ...w,
+                                closedMonths: closed
+                                  ? (w.closedMonths ?? []).filter((m) => m !== viewMonth)
+                                  : [...(w.closedMonths ?? []), viewMonth].slice(-240)
+                              }
+                            : w
+                        )
+                      }));
+                      showToast(t(lang, closed ? "mahinaKholein" : "mahinaBandShuda"));
+                    }}
+                  >
+                    {t(lang, (wala.closedMonths ?? []).includes(viewMonth) ? "mahinaKholein" : "mahinaBand")}
                   </button>
                   <button
                     aria-label={`${displayName(wala, lang)} — ${t(lang, "adaigi")}`}
@@ -2978,6 +3002,11 @@ function ShareSheet({
       {state.hideAmounts && (
         <p role="alert" className="mt-3 rounded-md border border-margin/50 p-3 text-sm font-bold text-margin">
           {t(lang, "hideAmountsWarn")}
+        </p>
+      )}
+      {(wala.closedMonths ?? []).includes(month) && (
+        <p role="status" className="mt-3 rounded-md border border-margin/50 p-3 text-sm font-bold text-margin">
+          {t(lang, "mahinaBandShuda")} · {t(lang, "sudharNote")}
         </p>
       )}
       <pre
