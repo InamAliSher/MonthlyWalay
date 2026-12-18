@@ -60,3 +60,7 @@ Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer 
 | 18 Dec 2026 | `e3b6aaf`              | `03b7765a`                         | Audit fuzz: import future guard, share localization, a11y focus/undo, tests 52/52 |
 | 18 Dec 2026 | `037df2d`              | `113cd3b5`                         | Remainders: form aria, calendar roving, import caps, share grammar, tests 59/59   |
 | 18 Dec 2026 | `e2f5417`              | `f8d86a7c`                         | Final rerun fixes: knip export, skip-link shift, 404 CSP style, tests 59/59       |
+| 18 Dec 2026 | `fe243e8` | `0b2a36b8` | Wala ki copy se milao: farq wajah (nagha/khali/advance/old rate), rate tay card, jawab loop, tests 64/64 |
+| 18 Dec 2026 | `c7a50e9` | `27743266` | Mahina band + sudhar lite: closedMonths stamp/reopen, tests 65/65 |
+
+Hisaab milana: wala ki copy ka kul alag ho to Share sheet mein woh kul likhein. App farq ki wajah dhoondta hai (nagha/khali din gin liye, advance/katauti kam nahi hua, pichla dobara, poora mahina purane/naye rate par) aur sirf wohi wajah batata hai jo farq poora milaye; na milay to bacha farq saaf likhta hai. Polite WhatsApp farq message tayyar milta hai. Mahina band karne par stamp lagta hai, sudhar par note aata hai, dobara khol sakte hain. Households ke liye free hai; operator payer (doodh/paani/van/cable, takreeban Rs 300/mahina) sirf hypothesis hai, validated nahi.
