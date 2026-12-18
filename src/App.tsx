@@ -1701,7 +1701,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
         )}
         <p>
           {t(lang, "aaya")} {bill.aayaDays} · {t(lang, "nagha")} {bill.naghaDays} · {t(lang, "khali")} {bill.khaliDays} /{" "}
-          {bill.scheduledDays + bill.offScheduleDays}
+          {bill.aayaDays + bill.naghaDays + bill.khaliDays}
         </p>
         {bill.bonusPaisa > 0 && (
           <p>
