@@ -50,6 +50,7 @@ import {
 import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
 import { buildSeed, emptyState, isStaleDemo, reseedIfStaleDemo, uid } from "./domain/seed";
 import { billText, negativeBaqiLabelKey, normalizeWhatsapp, whatsappUrl } from "./domain/share";
+import { milao, milaoText } from "./domain/milao";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
 import { mergeStates } from "./domain/merge";
 import { salvageState, validateState } from "./domain/validate";
@@ -2907,6 +2908,9 @@ function ShareSheet({
   const [pngBlob, setPngBlob] = useState<Blob | null>(null);
   const [pngFailed, setPngFailed] = useState(false);
   const [awaitingSent, setAwaitingSent] = useState(false);
+  const [claimed, setClaimed] = useState("");
+  const [milaoResult, setMilaoResult] = useState<ReturnType<typeof milao>>(null);
+  const claimedRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let alive = true;
     const timer = setTimeout(async () => {
@@ -3059,6 +3063,138 @@ function ShareSheet({
         >
           {t(lang, "bhejDiya")}
         </button>
+      )}
+      <div className="mt-4 rounded-md border-2 border-ballpoint/50 p-3">
+        <p className="font-extrabold text-ballpoint">{t(lang, "rateTay")}</p>
+        <p dir="ltr" className="text-sm">
+          {wala.rateType === "fixed"
+            ? `${formatRs(bill.fixedPaisa, state.hideAmounts)} ${t(lang, "perMonth")}`
+            : bill.segments.map((seg) => formatRs(seg.ratePaisa, state.hideAmounts)).join(" → ") ||
+              formatRs(rateAt(wala, today), state.hideAmounts)}
+        </p>
+      </div>
+      <div className="mt-3 rounded-md border-2 border-register/50 p-3">
+        <p className="font-extrabold text-register">{t(lang, "milaoTitle")}</p>
+        <p className="mt-1 text-sm">{t(lang, "milaoHint")}</p>
+        {state.demoMode && (
+          <button
+            className="mt-2 min-h-12 font-bold text-ballpoint underline"
+            onClick={() => {
+              const demo = milao(state, walaId, month, today, bill.baqiPaisa);
+              const nagha = demo?.candidates.find((c) => c.kind === "nagha") ?? demo?.candidates[0];
+              const claimedPaisa = bill.baqiPaisa + (nagha?.amountPaisa ?? 0);
+              setClaimed(String(claimedPaisa / 100));
+              setMilaoResult(milao(state, walaId, month, today, claimedPaisa));
+            }}
+          >
+            {t(lang, "milaoDemoExample")}
+          </button>
+        )}
+        <label className="mt-2 block text-sm font-bold" htmlFor="milao-claimed">
+          {t(lang, "milaoWalaKul")} (Rs)
+        </label>
+        <div className="mt-1 flex gap-2">
+          <input
+            id="milao-claimed"
+            ref={claimedRef}
+            inputMode="decimal"
+            dir="ltr"
+            className="min-h-12 w-full rounded-md border border-register/50 bg-transparent px-3"
+            value={claimed}
+            onChange={(e) => setClaimed(e.target.value)}
+          />
+          <button
+            className="min-h-12 shrink-0 rounded-xl bg-register px-4 font-extrabold text-paper"
+            onClick={() => {
+              const paisa = parseRsToPaisa(claimed);
+              if (paisa === null) {
+                showToast(t(lang, "errorAmount"));
+                claimedRef.current?.focus();
+                return;
+              }
+              setMilaoResult(milao(state, walaId, month, today, paisa));
+            }}
+          >
+            {t(lang, "milaoButton")}
+          </button>
+        </div>
+        {milaoResult && (
+          <div role="status" className="mt-3 text-sm">
+            <p dir="ltr">
+              {t(lang, "milaoWalaKul")}: {formatRs(milaoResult.claimedPaisa, state.hideAmounts)} · {t(lang, "milaoAppBaqi")}:{" "}
+              {formatRs(milaoResult.appBaqiPaisa, state.hideAmounts)} · {t(lang, "milaoFarq")}:{" "}
+              {formatRs(Math.abs(milaoResult.farqPaisa), state.hideAmounts)}
+            </p>
+            {milaoResult.farqPaisa === 0 ? (
+              <p className="mt-1 font-bold text-register">{t(lang, "milaoMilGaya")}</p>
+            ) : milaoResult.exact ? (
+              <>
+                <p className="mt-1 font-bold text-register">{t(lang, "milaoExact")}</p>
+                <ul className="mt-1 list-disc ps-5">
+                  {(milaoResult.parts.length ? milaoResult.parts : milaoResult.candidates).map((part) => (
+                    <li key={part.kind} dir="auto">
+                      {t(lang, ("milao" + part.kind[0]!.toUpperCase() + part.kind.slice(1)) as never)}
+                      {part.days ? ` (${part.days} ${t(lang, "days")})` : ""}:{" "}
+                      <span dir="ltr">{formatRs(Math.abs(part.amountPaisa), state.hideAmounts)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <>
+                <p className="mt-1 font-bold text-margin">
+                  {t(lang, "milaoResidual")}: <span dir="ltr">{formatRs(Math.abs(milaoResult.residualPaisa), state.hideAmounts)}</span>
+                </p>
+                <ul className="mt-1 list-disc ps-5">
+                  {milaoResult.candidates.map((part) => (
+                    <li key={part.kind} dir="auto">
+                      {t(lang, ("milao" + part.kind[0]!.toUpperCase() + part.kind.slice(1)) as never)}
+                      {part.days ? ` (${part.days} ${t(lang, "days")})` : ""}:{" "}
+                      <span dir="ltr">{formatRs(Math.abs(part.amountPaisa), state.hideAmounts)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {!shareGuard && milaoResult.farqPaisa !== 0 && (
+              <a
+                href={whatsappUrl(milaoText(wala, month, milaoResult, lang, state.hideAmounts), wala.whatsapp)}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setAwaitingSent(true)}
+                className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-register font-extrabold text-paper"
+              >
+                <MessageCircle size={18} aria-hidden />
+                {t(lang, "milaoWhatsapp")}
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+      {awaitingSent && (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            className="min-h-12 rounded-xl border-2 border-register font-extrabold text-register"
+            onClick={() => {
+              update((s) => ({
+                ...s,
+                walay: s.walay.map((w) =>
+                  w.id === walaId && !w.sentMonths.includes(month) ? { ...w, sentMonths: [...w.sentMonths, month].slice(-240) } : w
+                )
+              }));
+              showToast(t(lang, "sentToast"));
+              onClose();
+            }}
+          >
+            {t(lang, "jawabMaanLiya")}
+          </button>
+          <button
+            className="min-h-12 rounded-xl border-2 border-margin font-extrabold text-margin"
+            onClick={() => claimedRef.current?.focus()}
+          >
+            {t(lang, "jawabFarq")}
+          </button>
+        </div>
       )}
       <p className="mt-2 flex items-center gap-1 text-xs text-faint">
         <Check size={14} aria-hidden />
