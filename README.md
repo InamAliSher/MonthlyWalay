@@ -4,7 +4,7 @@
 
 Monthly Walay is a small web app for the household walay who come every day or every month: doodh, paani, akhbar, roti, kaam wali, school van, cable. Their usual routine sits on the screen as a ghost row. A normal day closes with one confirm. You only write the change: a nagha, a different quantity, a new rate, an advance, a partial payment, a bonus, a katauti.
 
-At month end the baqi builds itself, with the working shown, ready to send on WhatsApp as text or a card image. Blank days are shown as khali and never charged quietly.
+At month end the baqi builds itself, with the working shown, ready to send on WhatsApp as text or a card image. WhatsApp opens with the text ready; the app never sends anything itself. Blank days are shown as khali and never charged quietly.
 
 - Roman Urdu first, Urdu script with RTL, English third
 - No signup, no account, no backend. Hisaab stays in your browser
@@ -14,17 +14,24 @@ At month end the baqi builds itself, with the working shown, ready to send on Wh
 
 Planned on paper before kickoff, including screens, copy drafts and demo data design. Code and commit history start Thu 17 Dec after 10:00 PM PKT, built during the 72 hours with AI assistance. Urdu proofread by me on a real phone is scheduled before submission; final wording will follow that check.
 
-Honest limits: one browser, one hisaab, calendar months only, no sync yet. Clearing browser data deletes local data; export is the backup. Rates are user-entered; the app never claims a market rate. Fixed walay charge the full agreed month on a mid-month start or archive, with katauti for adjustments, and the app says so on screen. There is no separate pause: Archive plus Wapas layein is the break, and a whole month in that gap charges nothing. The demo seed blanks sit in the previous month when opened on the 1st or 2nd. An off-schedule nagha arriving through a hand-edited backup import is inert: it never charges and does not count in the bill.
+Honest limits: one browser, one hisaab; a shared phone means a shared hisaab, and hide-amounts is not a PIN, calendar months only, no sync yet. Clearing browser data deletes local data; export is the backup. Rates are user-entered; the app never claims a market rate. Fixed walay charge the full agreed month on a mid-month start or archive, with katauti for adjustments, and the app says so on screen. There is no separate pause: Archive plus Wapas layein is the break, and a whole month in that gap charges nothing. The demo seed blanks sit in the previous month when opened on the 1st or 2nd. An off-schedule nagha arriving through a hand-edited backup import is inert: it never charges and does not count in the bill.
 
-Live: https://monthly-walay.pages.dev
+Live: https://monthly-walay.pages.dev (opens on a labelled fictional demo; "Apna hisaab shuru karein" starts a clean household, demo entries do not copy over)
+
+Repo: https://github.com/InamAliSher/MonthlyWalay · YouTube: https://www.youtube.com/@MonthlyWalay (demo video pending record after freeze; no link until uploaded and checked signed-out)
 
 ## Run it
+
+Needs Node >=22.12.0.
 
 ```bash
 npm ci
 npm run dev
 npm run check   # lint, tests, build
+npm run preview # serve the built dist locally
 ```
+
+Deploy is Cloudflare Pages Direct Upload of a fresh `dist/` (which must contain `sw.js`); confirm project `monthly-walay`, branch `main` and the footer commit before and after every deploy.
 
 Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer paisa, quantity is integer milliunits, dates are civil dates. Tests use Vitest and fast-check.
 
