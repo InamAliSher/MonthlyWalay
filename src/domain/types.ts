@@ -35,6 +35,10 @@ export interface Wala {
   sortOrder: number;
   whatsapp?: string;
   address?: string; // operator route house address
+  // Balance already owed when this hisaab starts (paper-copy
+  // arrears). Positive = wala ko dena hai, negative = advance diya
+  // hua. Counted once, as pichla baqi from the start period.
+  openingBaqiPaisa?: number;
 }
 export interface DayEntry {
   walaId: string;

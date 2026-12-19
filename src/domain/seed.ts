@@ -202,11 +202,11 @@ export function isStaleDemo(state: AppState, today: string): boolean {
   const ageDays = (Date.parse(today) - Date.parse(state.seedStamp)) / 86_400_000;
   return monthOf(state.seedStamp) !== monthOf(today) || ageDays >= 3;
 }
-export function reseedIfStaleDemo(state: AppState, today: string): AppState {
+export function reseedIfStaleDemo(state: AppState, today: string, build: (today: string) => AppState = buildSeed): AppState {
   if (!isStaleDemo(state, today) || !state.seedStamp) return state;
-  if (seedFingerprint(state) !== seedFingerprint(buildSeed(state.seedStamp))) return state;
+  if (seedFingerprint(state) !== seedFingerprint(build(state.seedStamp))) return state;
   return {
-    ...buildSeed(today),
+    ...build(today),
     lang: state.lang,
     hideAmounts: state.hideAmounts,
     ...(state.householdName ? { householdName: state.householdName } : {})

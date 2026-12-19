@@ -66,7 +66,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
   }
   if (bill.aayaDays + bill.naghaDays + bill.khaliDays + bill.pausedDays > 0)
     lines.push(
-      `${t(lang, "aaya")} ${bill.aayaDays} · ${t(lang, "nagha")} ${bill.naghaDays} · ${t(lang, "khali")} ${bill.khaliDays}${bill.pausedDays ? ` · ${t(lang, "paused")} ${bill.pausedDays}` : ""} / ${bill.scheduledDays} ${t(lang, "scheduled")}`
+      `${t(lang, "aaya")} ${bill.aayaDays} · ${t(lang, "nagha")} ${bill.naghaDays} · ${t(lang, "khali")} ${bill.khaliDays}${bill.pausedDays ? ` · ${t(lang, "paused")} ${bill.pausedDays}` : ""}${bill.pendingDays ? ` · ${t(lang, "pendingDay")} ${bill.pendingDays}` : ""} / ${bill.scheduledDays + bill.offScheduleDays} ${t(lang, "scheduled")}`
     );
   if (bill.khaliDays > 0) lines.push(`${bill.khaliDays} ${t(lang, bill.khaliDays === 1 ? "blankWarnOne" : "blankWarn")}`);
   if (bill.bonusPaisa) lines.push(`${t(lang, "bonus")}: +${formatRs(bill.bonusPaisa, hide)}`);

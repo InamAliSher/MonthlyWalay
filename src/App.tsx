@@ -65,7 +65,15 @@ import {
   todayLocal,
   weekday
 } from "./domain/dates";
-import { formatQty, formatRs, parseClaimedToPaisa, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
+import {
+  formatQty,
+  formatRs,
+  parseClaimedToPaisa,
+  parseQtyMilli,
+  parseRateToPaisa,
+  parseRsToPaisa,
+  parseSignedRsToPaisa
+} from "./domain/money";
 import { buildSeed, emptyState, isStaleDemo, reseedIfStaleDemo, uid } from "./domain/seed";
 import { billText, negativeBaqiLabelKey, normalizeWhatsapp, whatsappUrl } from "./domain/share";
 import { milao, milaoPartKey, milaoText } from "./domain/milao";
@@ -797,7 +805,10 @@ export default function App() {
               <button
                 className="mt-1 min-h-12 font-extrabold underline"
                 onClick={() =>
-                  downloadText(`monthly-walay-backup-${today}.json`, JSON.stringify({ ...stateRef.current, exportedAt: nowIso() }))
+                  downloadText(
+                    `monthly-walay-backup-${today}.json`,
+                    JSON.stringify({ ...stateRef.current, backupKind: "household", exportedAt: nowIso() })
+                  )
                 }
               >
                 {t(lang, "backup")}
@@ -2459,12 +2470,14 @@ function MahinaScreen({
 
 function PinSettings({
   lang,
+  demo,
   pinRecord,
   savePinRecord,
   lockNow,
   showToast
 }: {
   lang: Lang;
+  demo: boolean;
   pinRecord: PinRecord | null;
   savePinRecord: (record: PinRecord | null) => void;
   lockNow: () => void;
@@ -2523,82 +2536,90 @@ function PinSettings({
         <Lock size={18} aria-hidden /> {t(lang, "pinTitle")}
       </h3>
       <p className="text-sm">{t(lang, "pinHint")}</p>
-      {pinRecord && (
-        <label className="block text-sm font-bold">
-          {t(lang, "pinCurrent")}
-          <input
-            type="password"
-            inputMode="numeric"
-            autoComplete="current-password"
-            dir="ltr"
-            value={current}
-            onChange={(e) => setCurrent(digits(e.target.value))}
-            className={input}
-          />
-        </label>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm font-bold">
-          {t(lang, "pinNew")}
-          <input
-            type="password"
-            inputMode="numeric"
-            autoComplete="new-password"
-            dir="ltr"
-            value={next}
-            onChange={(e) => setNext(digits(e.target.value))}
-            className={input}
-          />
-        </label>
-        <label className="block text-sm font-bold">
-          {t(lang, "pinConfirm")}
-          <input
-            type="password"
-            inputMode="numeric"
-            autoComplete="new-password"
-            dir="ltr"
-            value={confirm}
-            onChange={(e) => setConfirm(digits(e.target.value))}
-            className={input}
-          />
-        </label>
-      </div>
-      {error && (
-        <p role="alert" className="text-sm font-bold text-margin">
-          {error}
-        </p>
-      )}
-      {recoveryCode && (
-        <div role="alert" className="rounded-md border-2 border-margin p-3">
-          <p className="text-sm font-bold">{t(lang, "recoveryCodeHint")}</p>
-          <p dir="ltr" className="mt-2 text-center text-xl font-extrabold tracking-widest">
-            {recoveryCode}
-          </p>
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button
-          disabled={busy}
-          className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 font-bold text-paper disabled:opacity-40"
-          onClick={() => void save()}
-        >
-          {t(lang, pinRecord ? "pinChange" : "pinSet")}
-        </button>
-        {pinRecord && (
-          <>
-            <button className="min-h-12 flex-[1_1_10rem] rounded-md border border-register px-3 font-bold text-register" onClick={lockNow}>
-              {t(lang, "lockNow")}
-            </button>
+      {demo && <p className="text-sm font-bold">{t(lang, "pinDemoNote")}</p>}
+      {!demo && (
+        <>
+          {pinRecord && (
+            <label className="block text-sm font-bold">
+              {t(lang, "pinCurrent")}
+              <input
+                type="password"
+                inputMode="numeric"
+                autoComplete="current-password"
+                dir="ltr"
+                value={current}
+                onChange={(e) => setCurrent(digits(e.target.value))}
+                className={input}
+              />
+            </label>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm font-bold">
+              {t(lang, "pinNew")}
+              <input
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                dir="ltr"
+                value={next}
+                onChange={(e) => setNext(digits(e.target.value))}
+                className={input}
+              />
+            </label>
+            <label className="block text-sm font-bold">
+              {t(lang, "pinConfirm")}
+              <input
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                dir="ltr"
+                value={confirm}
+                onChange={(e) => setConfirm(digits(e.target.value))}
+                className={input}
+              />
+            </label>
+          </div>
+          {error && (
+            <p role="alert" className="text-sm font-bold text-margin">
+              {error}
+            </p>
+          )}
+          {recoveryCode && (
+            <div role="alert" className="rounded-md border-2 border-margin p-3">
+              <p className="text-sm font-bold">{t(lang, "recoveryCodeHint")}</p>
+              <p dir="ltr" className="mt-2 text-center text-xl font-extrabold tracking-widest">
+                {recoveryCode}
+              </p>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
             <button
               disabled={busy}
-              className="min-h-12 flex-[1_1_10rem] rounded-md border border-margin px-3 font-bold text-margin disabled:opacity-40"
-              onClick={() => void remove()}
+              className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 font-bold text-paper disabled:opacity-40"
+              onClick={() => void save()}
             >
-              {t(lang, "pinRemove")}
+              {t(lang, pinRecord ? "pinChange" : "pinSet")}
             </button>
-          </>
-        )}
-      </div>
+            {pinRecord && (
+              <>
+                <button
+                  className="min-h-12 flex-[1_1_10rem] rounded-md border border-register px-3 font-bold text-register"
+                  onClick={lockNow}
+                >
+                  {t(lang, "lockNow")}
+                </button>
+                <button
+                  disabled={busy}
+                  className="min-h-12 flex-[1_1_10rem] rounded-md border border-margin px-3 font-bold text-margin disabled:opacity-40"
+                  onClick={() => void remove()}
+                >
+                  {t(lang, "pinRemove")}
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -2668,12 +2689,12 @@ function SettingsScreen({
     markBackup();
   };
   const exportBackup = () => {
-    const text = JSON.stringify({ ...state, exportedAt: nowIso() });
+    const text = JSON.stringify({ ...state, backupKind: "household", exportedAt: nowIso() });
     downloadBackupText(`monthly-walay-${mode}-backup-${today}.json`, text);
     showToast(t(lang, text.length > 11_000_000 ? "backupTooBig" : "exportDone"));
   };
   const shareBackup = async () => {
-    const text = JSON.stringify({ ...state, exportedAt: nowIso() });
+    const text = JSON.stringify({ ...state, backupKind: "household", exportedAt: nowIso() });
     const file = new File([text], `monthly-walay-${mode}-backup-${today}.json`, { type: "application/json" });
     if (navigator.canShare?.({ files: [file] })) {
       try {
@@ -2694,7 +2715,7 @@ function SettingsScreen({
       return;
     }
     try {
-      const text = await encryptBackupText(JSON.stringify({ ...state, exportedAt: nowIso() }), passphrase);
+      const text = await encryptBackupText(JSON.stringify({ ...state, backupKind: "household", exportedAt: nowIso() }), passphrase);
       downloadBackupText(`monthly-walay-${mode}-protected-backup-${today}.json`, text);
       showToast(t(lang, "exportDone"));
     } catch {
@@ -2725,6 +2746,10 @@ function SettingsScreen({
         showToast(t(lang, "importError"));
         return;
       }
+      if (v.backupKind && v.backupKind !== "household") {
+        showToast(t(lang, "importKindMismatch"));
+        return;
+      }
       const names = v.state.walay
         .slice(0, 8)
         .map((w) => w.name)
@@ -2739,13 +2764,14 @@ function SettingsScreen({
         `\n${v.state.demoMode ? "Demo" : "Real"} backup${names ? `: ${names}${v.state.walay.length > 8 ? "…" : ""}` : ""}` +
         (numbers ? `\nWhatsApp:\n${numbers}` : "") +
         (mode === "demo" ? `\n${t(lang, "importDemoWarn")}` : v.state.demoMode ? `\n${t(lang, "importDemoIntoReal")}` : "") +
+        (v.backupKind ? "" : `\n${t(lang, "importKindUnknown")}`) +
         `\n${t(lang, "importPreserveNote")}`;
       const next = v.state;
       const before = state;
       setPendingConfirm({
         message: summary,
         run: () => {
-          const preserved = JSON.stringify({ ...before, exportedAt: nowIso() });
+          const preserved = JSON.stringify({ ...before, backupKind: "household", exportedAt: nowIso() });
           try {
             localStorage.setItem(`mw-${mode}-preimport`, preserved);
           } catch {
@@ -2859,7 +2885,14 @@ function SettingsScreen({
           ))}
         </select>
       </div>
-      <PinSettings lang={lang} pinRecord={pinRecord} savePinRecord={savePinRecord} lockNow={lockNow} showToast={showToast} />
+      <PinSettings
+        lang={lang}
+        demo={mode === "demo"}
+        pinRecord={pinRecord}
+        savePinRecord={savePinRecord}
+        lockNow={lockNow}
+        showToast={showToast}
+      />
       {mode === "demo" ? (
         <button className={row} onClick={() => switchMode("real")}>
           {t(lang, "startOwn")}
@@ -3105,6 +3138,7 @@ function WalaForm({
   const [qty, setQty] = useState(String(def.qtyMilli / 1000));
   const [startDate, setStartDate] = useState(today);
   const [unitLabel, setUnitLabel] = useState(def.unitLabel);
+  const [opening, setOpening] = useState("");
   const [error, setError] = useState<FormError>(null);
   return (
     <form
@@ -3124,6 +3158,11 @@ function WalaForm({
           setError(fieldError("wf", "rate", t(lang, "errorAmount")));
           return;
         }
+        const openingBaqiPaisa = parseSignedRsToPaisa(opening);
+        if (openingBaqiPaisa === null) {
+          setError(fieldError("wf", "opening", t(lang, "errorAmount")));
+          return;
+        }
         onSave({
           id: uid("w"),
           preset,
@@ -3137,7 +3176,8 @@ function WalaForm({
           scheduleHistory: [],
           startDate,
           sentMonths: [],
-          sortOrder: 99
+          sortOrder: 99,
+          ...(openingBaqiPaisa ? { openingBaqiPaisa } : {})
         });
       }}
     >
@@ -3204,6 +3244,19 @@ function WalaForm({
           <input value={unitLabel} maxLength={24} onChange={(e) => setUnitLabel(e.target.value)} className={inputCls} />
         </label>
       )}
+      <label className={`${labelCls} mt-3`}>
+        {t(lang, "openingBaqi")}
+        <input
+          id="wf-opening"
+          {...errProps(error, "wf", "opening")}
+          value={opening}
+          onChange={(e) => setOpening(e.target.value)}
+          inputMode="decimal"
+          placeholder="0"
+          className={inputCls}
+        />
+      </label>
+      <p className="mt-1 text-sm text-faint">{t(lang, "openingBaqiHint")}</p>
       <button className={`${primaryCls} mt-5`}>{t(lang, "save")}</button>
       <button type="button" onClick={onClose} className="mt-2 min-h-12 w-full font-semibold">
         {t(lang, "cancel")}
@@ -3233,6 +3286,7 @@ function EditWalaForm({
   const [name, setName] = useState(wala?.name ?? "");
   const [qty, setQty] = useState(String((wala?.defaultQtyMilli ?? 1000) / 1000));
   const [whatsapp, setWhatsapp] = useState(wala?.whatsapp ?? "");
+  const [opening, setOpening] = useState(wala?.openingBaqiPaisa ? String(wala.openingBaqiPaisa / 100) : "");
   const [days, setDays] = useState<number[]>(wala?.schedule ?? []);
   const [error, setError] = useState<FormError>(null);
   if (!wala) return null;
@@ -3254,15 +3308,21 @@ function EditWalaForm({
           setError(fieldError("ef", "whatsapp", t(lang, "errorWhatsapp")));
           return;
         }
+        const openingBaqiPaisa = parseSignedRsToPaisa(opening);
+        if (openingBaqiPaisa === null) {
+          setError(fieldError("ef", "opening", t(lang, "errorAmount")));
+          return;
+        }
         update((s) => ({
           ...s,
           walay: s.walay.map((w) => {
             if (w.id !== walaId) return w;
-            const { whatsapp: _oldWhatsapp, ...restWala } = w;
+            const { whatsapp: _oldWhatsapp, openingBaqiPaisa: _oldOpening, ...restWala } = w;
             return scheduleEditedWala(
               {
                 ...restWala,
                 ...(normalizedWhatsapp ? { whatsapp: normalizedWhatsapp } : {}),
+                ...(openingBaqiPaisa ? { openingBaqiPaisa } : {}),
                 name: name.trim(),
                 defaultQtyMilli: qtyMilli
               },
@@ -3332,6 +3392,19 @@ function EditWalaForm({
           className={inputCls}
         />
       </label>
+      <label className={`${labelCls} mt-3`}>
+        {t(lang, "openingBaqi")}
+        <input
+          id="ef-opening"
+          {...errProps(error, "ef", "opening")}
+          value={opening}
+          onChange={(e) => setOpening(e.target.value)}
+          inputMode="decimal"
+          placeholder="0"
+          className={inputCls}
+        />
+      </label>
+      <p className="mt-1 text-sm text-faint">{t(lang, "openingBaqiHint")}</p>
       <fieldset className="mt-3">
         <legend className="text-sm font-bold">{t(lang, "scheduled")}</legend>
         <div className="mt-1 flex flex-wrap gap-1">
