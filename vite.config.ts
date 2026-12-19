@@ -72,6 +72,7 @@ export default defineConfig({
         navigateFallback: "index.html",
         navigateFallbackDenylist: [
           /^\/robots\.txt$/,
+          /^\/about(\.html)?$/,
           /^\/sitemap\.xml$/,
           /^\/assets\//,
           /^\/icons\//,

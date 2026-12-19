@@ -200,3 +200,18 @@ dialog {
   line-height: 1.6;
   min-height: 4.5rem;
 }
+
+/* Real-phone large font scale: Nastaliq needs tall line boxes or
+   ascenders/descenders clip and overlap the next row. Tailwind
+   text-xs/sm set tight line-heights, so restore them in Urdu. */
+html[lang="ur"] .text-xs,
+html[lang="ur"] .text-sm,
+html[lang="ur"] .text-base,
+html[lang="ur"] .text-lg,
+html[lang="ur"] button,
+html[lang="ur"] .stamp {
+  line-height: 1.9;
+}
+button {
+  overflow-wrap: break-word;
+}
