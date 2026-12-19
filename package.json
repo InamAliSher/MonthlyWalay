@@ -7,7 +7,7 @@
     "type": "git",
     "url": "https://github.com/InamAliSher/MonthlyWalay.git"
   },
-  "author": "Inam Ali Sher (Ledger Express)",
+  "author": "Ledger Express maintainer",
   "private": true,
   "type": "module",
   "engines": {

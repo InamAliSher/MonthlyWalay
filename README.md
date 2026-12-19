@@ -182,7 +182,7 @@ commit, and the code by HEAD.
 
 ## Banao Express note
 
-Built by Inam, team Ledger Express (solo), during Banao Express. The
+Built by the maintainer, team Ledger Express (solo), during Banao Express. The
 idea, screens and copy were planned on paper before kickoff. Code and
 commit history start Thu 17 Dec 2026 after 10:00 PM PKT, built during
 the 72 hours with AI assistance, and the history is left honest: no
@@ -198,6 +198,6 @@ Demo video follows the Sunday freeze.
 ## Licence, security, contributing
 
 Source is visible for Banao Express judging. No licence is granted yet;
-that decision is Inam's and will be stated here when made, not assumed.
+that decision is the maintainer's and will be stated here when made, not assumed.
 Privacy and reporting: [SECURITY.md](SECURITY.md). House rules:
 [CONTRIBUTING.md](CONTRIBUTING.md).
