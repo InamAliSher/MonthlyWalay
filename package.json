@@ -1,6 +1,13 @@
 {
   "name": "monthly-walay",
   "version": "0.1.0",
+  "description": "Monthly Walay \u2014 mahinay ka hisaab, sirf tabdeeli likhein. Exception-only household vendor hisaab, Roman Urdu first, no signup, no backend.",
+  "homepage": "https://monthly-walay.pages.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/InamAliSher/MonthlyWalay.git"
+  },
+  "author": "Inam Ali Sher (Ledger Express)",
   "private": true,
   "type": "module",
   "engines": {

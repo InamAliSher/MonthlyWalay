@@ -37,8 +37,8 @@ body {
     to bottom,
     transparent 0,
     transparent 35px,
-    color-mix(in srgb, var(--color-ballpoint) 16%, transparent) 35px,
-    color-mix(in srgb, var(--color-ballpoint) 16%, transparent) 36px
+    color-mix(in srgb, var(--color-ballpoint) 8%, transparent) 35px,
+    color-mix(in srgb, var(--color-ballpoint) 8%, transparent) 36px
   );
 }
 .margin-line {
