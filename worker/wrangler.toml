@@ -3,8 +3,7 @@
 # (same-origin /api/sync, no CORS); use this only for a dedicated
 # relay hostname. Deploy only with a dedicated Workers+D1 token
 # (the Pages token cannot):
-#   wrangler d1 create monthly-walay-sync
-#   wrangler d1 execute monthly-walay-sync --file worker/schema.sql --remote
+# D1 monthly-walay-sync already exists with schema applied (19 Dec 2026).
 #   wrangler deploy --config worker/wrangler.toml
 name = "monthly-walay-sync"
 main = "sync-worker.ts"
@@ -13,4 +12,4 @@ compatibility_date = "2026-12-19"
 [[d1_databases]]
 binding = "DB"
 database_name = "monthly-walay-sync"
-database_id = "REPLACE_AFTER_D1_CREATE"
+database_id = "06a36313-7c9c-4341-a917-18d585c4d2b6"

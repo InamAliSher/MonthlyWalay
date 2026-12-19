@@ -1,18 +1,16 @@
 # Cloud sync (optional, off by default)
 
-Status 19 Dec 2026: built and tested on branches `sync-optional` /
-`sync-turnon`, **not deployed**. Sunday submission stays the
-local-first PWA. Two gates before anyone can turn this on:
+Status 19 Dec 2026: **live**. Merged to `main`, deployed as a Pages
+Function on the same origin (`/api/sync/v1/...`) backed by D1
+`monthly-walay-sync` (schema applied 19 Dec 2026). Off by default;
+household hisaab only; demo and operator never sync. Production
+smoke proof (throwaway household create/push/pull/delete) is recorded
+in "Relay deploy" below.
 
-1. A dedicated Cloudflare token with D1 + Pages edit (the Pages-only
-   token cannot create a D1 database), then the Pages Function deploy
-   in "Relay deploy" below. Awaiting that token.
-2. Inam's Urdu proofread of the new sync strings, then a two-device
-   real-phone proof (offline edits, reconnect, conflict resolve,
-   pairing-code recovery). Settings UI is wired on this branch:
-   create/join by pairing code, sync now, pending count, last sync,
-   conflict list with keep-this-one resolution, provisional banner,
-   disable, and delete-server-copy.
+Still owed before claiming it proven on real phones: Inam's Urdu
+proofread of the sync strings and a two-device real-phone proof
+(offline edits, reconnect, conflict resolve, pairing-code recovery).
+Headless and unit proof is green; real-phone proof is zero.
 
 ## How it works
 
@@ -57,47 +55,47 @@ copy cannot be opened, so keep your backup file too. Demo hisaab
 never syncs."
 
 Urdu: written in `src/i18n.ts` (`syncHint`), awaiting Inam's
-proofread before turn-on; do not claim it final until then.
+proofread; do not claim it final until then.
 
-## Relay deploy (turn-on, awaiting D1 token)
+## Relay deploy (live since 19 Dec 2026)
 
 The relay is a Pages Function (`functions/api/sync/[[path]].ts`)
 sharing one handler (`worker/relay.ts`) with the standalone Worker
 variant (`worker/sync-worker.ts`). Same-origin `/api/sync/v1/...`
 means no CORS and no extra hostname. Root `wrangler.toml` carries
-the D1 binding (`DB` → `monthly-walay-sync`); its `database_id` is a
-placeholder until the database exists. A plain `vite build` ignores
-that file, so the static build cannot break on it.
+the D1 binding (`DB` -> `monthly-walay-sync`,
+`06a36313-7c9c-4341-a917-18d585c4d2b6`); the database was created and
+`worker/schema.sql` applied on 19 Dec 2026 with a temporary D1-only
+token, revoked after turn-on. A plain `vite build` ignores
+`wrangler.toml`, so the static build cannot break on it.
 
-**Direct Upload cannot turn this on.** The pages-upload helper ships
-the static `dist/` only: it cannot include `functions/` or a D1
-binding. Turn-on (and every deploy after it, until the helper is
-upgraded) must be `wrangler pages deploy`. A later static-only Direct
-Upload would replace the deployment and the relay would 404; the
-client must treat that as "sync unavailable" and keep local hisaab
-working, never as data loss.
-
-Exact turn-on, once a dedicated token exists (account permissions:
-D1 Edit + Pages Edit; add Workers Scripts Edit only for the
-standalone variant). Token comes from the vault into the shell env,
-never into the repo. Confirm the account and project first — a
-deploy to the wrong project is the known failure mode here.
+Deploy route (no Workers/D1 token needed): Wrangler builds the
+Functions bundle locally, and the deployment is created through the
+Pages Direct Upload API with the dedicated Pages-Edit token (vault
+connector `custom.cloudflare-monthly-walay`, surrogate only):
 
 ```bash
-export CLOUDFLARE_API_TOKEN=...        # dedicated D1+Pages token, from vault
-npx wrangler whoami                    # confirm the intended account
-npx wrangler pages project list        # confirm monthly-walay is in it
-npx wrangler d1 create monthly-walay-sync
-# copy the printed database_id into wrangler.toml (replace REPLACE_AFTER_D1_CREATE)
-npx wrangler d1 execute monthly-walay-sync --remote --file worker/schema.sql
 npm run build
-npx wrangler pages deploy dist --project-name monthly-walay
+# local bundle; reads the D1 binding from wrangler.toml into the
+# bundle metadata (Pages reads the D1 id from `id`)
+npx wrangler pages functions build --outfile /tmp/_worker.bundle \
+  --output-routes-path /tmp/_routes.json \
+  --output-config-path /tmp/functions-filepath-routing-config.json
 ```
 
-Wrangler is not a project dependency; `npx` fetches it (free). Local
-check before the real deploy, after `database_id` is filled in:
-`npx wrangler d1 execute monthly-walay-sync --local --file worker/schema.sql`,
-then `npm run build && npx wrangler pages dev dist`.
+Then create the production deployment exactly like the static helper
+(upload-token -> assets/upload -> upsert-hashes -> deployments POST)
+with three extra multipart file fields: `_worker.bundle`,
+`_routes.json`, and `functions-filepath-routing-config.json` (the
+same fields `wrangler pages deploy` sends). Confirm project
+`monthly-walay` and branch `main` through the API before uploading,
+as the helper does.
+
+**Warning:** a later static-only Direct Upload (the plain helper)
+replaces the deployment without the Function and the relay 404s.
+The client treats that as "sync unavailable" and local hisaab keeps
+working, but every deploy from now on must include the bundle fields
+above until the helper is upgraded.
 
 Smoke test against production with a throwaway household, then
 delete it. Expect 201, `cache-control: no-store`, the dummy op back
@@ -124,18 +122,17 @@ Bearer, deletes ops + household (a repeat delete is 401: already
 gone). Ids/ciphertext are charset- and length-validated; token
 hashes are compared in constant time; every response is `no-store`.
 
-Rollback: Pages dashboard → monthly-walay → Deployments → roll back
+Rollback: Pages dashboard -> monthly-walay -> Deployments -> roll back
 to the previous deployment (relay off, static site back). D1 data is
 untouched by a rollback; households delete their own data through
-the API, and `wrangler d1 delete monthly-walay-sync` happens only on
-an explicit decision.
+the API, and deleting the D1 database happens only on an explicit
+decision.
 
-Relay proof so far: `tests/relay.test.ts` (13 tests) against a fake
-D1 backed by real SQLite running the shipped `worker/schema.sql` —
+Relay proof: `tests/relay.test.ts` (13 tests) against a fake D1
+backed by real SQLite running the shipped `worker/schema.sql` —
 auth isolation, idempotent push, pagination/`hasMore` at the 500
-cap, delete, validation, both entry points. Not yet proven: a real
-D1 database and Pages deploy (token gate above). Do not claim the
-relay live until the smoke test passes on production.
+cap, delete, validation, both entry points — plus the production
+smoke above on the real D1 (recorded in `docs/DEPLOY-LOG.md`).
 
 ## Cost
 
@@ -154,6 +151,7 @@ a payment; duplicate-looking payments kept + warned; relay sees
 ciphertext only and a wrong pairing code cannot decrypt; merge
 idempotent/order-free; money void tombstone.
 
-Not yet proven: real Worker/D1 deploy (token gate above), real
-Android/iOS reconnect, conflict-resolution UI, key-loss recovery
-flow, revoked-device handling. Do not claim sync live until those pass.
+Not yet proven: real Android/iOS reconnect, conflict resolution on a
+real phone, key-loss recovery flow on a real phone, revoked-device
+handling. The relay is live; do not claim real-phone sync proven
+until those pass.
