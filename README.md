@@ -2,70 +2,165 @@
 
 **Mahinay ka hisaab, sirf tabdeeli likhein.**
 
-Monthly Walay is a small web app for the household walay who come every day or every month: doodh, paani, akhbar, roti, kaam wali, school van, cable. Their usual routine sits on the screen as a ghost row. A normal day closes with one confirm. You only write the change: a nagha, a different quantity, a new rate, an advance, a partial payment, a bonus, a katauti.
+The doodh wala, paani wala, akhbar wala and kaam wali come on routine.
+Monthly Walay keeps that routine on screen as a ghost row, so a normal
+day closes with one confirm. You only write the change: a nagha, a
+different quantity, a new rate, an advance, a partial payment, a bonus,
+a katauti. At month end the baqi builds itself, working shown, ready to
+send on WhatsApp.
 
-At month end the baqi builds itself, with the working shown, ready to send on WhatsApp as text or a card image. WhatsApp opens with the text ready; the app never sends anything itself. Blank days are shown as khali and never charged quietly.
+**[Try the live demo](https://monthly-walay.pages.dev)** — it opens on a
+labelled fictional hisaab. No signup, no account, nothing to install.
 
-If the wala's copy shows a different kul, open Mahina, then "Hisaab bhejein" on that wala, then "Wala ki copy se milao" in the share sheet: write their kul and the app looks for the farq wajah (nagha/khali days counted, advance/adaigi/katauti not deducted, pichla counted again or a pichla credit forgotten, whole month at the old/new rate, bonus left out) and names any residual it cannot explain instead of forcing a story. Mahina can be band (closed) with a stamp and reopened; sudhar edits after band move the next month's pichla, note only, no snapshot. Mahina also carries the operator nazara: baqi walay first, largest at the top, with a copyable baqi list. That glance is shipped; a full operator system is not built, and the operator payer (doodh/paani/van/cable, about Rs 300/month) is still only a hypothesis, not validated. Households are free.
+![Monthly Walay demo: Aaj ka hisaab aur Mahina baqi](https://monthly-walay.pages.dev/og.png)
 
-- Roman Urdu first, Urdu script with RTL, English third
-- No signup, no account, no backend. Hisaab stays in your browser
-- Designed to work offline after the first load and install where the browser supports it; real-phone and iOS proof pending
-- JSON backup export and import
-- Built solo by Ledger Express during Banao Express, starting 17 December 2026
+## Try it in 60 seconds
 
-Planned on paper before kickoff, including screens, copy drafts and demo data design. Code and commit history start Thu 17 Dec after 10:00 PM PKT, built during the 72 hours with AI assistance. Urdu proofread by me on a real phone is scheduled before submission; final wording will follow that check.
+1. Open the [live demo](https://monthly-walay.pages.dev). You are on
+   **Aaj**, with the day's routine rows waiting.
+2. Tap **Sab routine se aaye**. A normal day is done. Tap **Nagha** on
+   one row instead, and only that change is written.
+3. Open **Mahina**. Kul, diye, katauti, pichla baqi and baqi, with the
+   working under each wala.
+4. Tap **Hisaab bhejein** on a wala. WhatsApp opens with the text ready;
+   the app never sends anything itself. A card image and copy-text are
+   there too.
+5. In that same sheet, open **Wala ki copy se milao** and write a
+   different kul. That is the farq check below.
 
-Honest limits: one browser, one hisaab; a shared phone means a shared hisaab, and hide-amounts is not a PIN, calendar months only, no sync yet. Clearing browser data deletes local data; export is the backup. Rates are user-entered; the app never claims a market rate. Fixed walay charge the full agreed month on a mid-month start or archive, with katauti for adjustments, and the app says so on screen. There is no separate pause: Archive plus Wapas layein is the break, and a whole month in that gap charges nothing. The demo seed blanks sit in the previous month when opened on the 1st or 2nd. An off-schedule nagha arriving through a hand-edited backup import is inert: it never charges and does not count in the bill.
+"Apna hisaab shuru karein" starts a clean household. Demo entries do not
+copy over, and the demo stays where it was.
 
-Live: https://monthly-walay.pages.dev (opens on a labelled fictional demo; "Apna hisaab shuru karein" starts a clean household, demo entries do not copy over)
+## Wala ki copy se milao
 
-Repo: https://github.com/InamAliSher/MonthlyWalay · YouTube: https://www.youtube.com/@MonthlyWalay · Day 1 vlog (Short): https://youtube.com/shorts/F7oU4Gp0eiM (demo video pending record after freeze)
+Month end is where the argument starts: the wala's copy shows one kul,
+your hisaab shows another. Write their kul and the app looks for the
+wajah. Did they count the nagha or khali days? Forget to deduct an
+advance, adaigi or katauti? Count pichla baqi twice, or forget a pichla
+credit? Charge the whole month at the old rate, or the new one? Leave
+the bonus out?
+
+Only exact explanations are claimed. If part of the farq matches nothing,
+that leftover is named as unexplained instead of forcing a story onto
+it. A polite farq message is previewed for WhatsApp; sending stays in
+your hands.
+
+## How the hisaab works
+
+- **Ghost routine.** Assumed days never charge until you confirm them.
+  Blank days show as khali and are never billed quietly. Every bill
+  reconciles: aaya + nagha + khali = scheduled days.
+- **Money in integer paisa**, quantity in integer milliunits, civil
+  dates. Advances and payments belong to the month you pick, whatever
+  the cash date. Pichla baqi is computed, never typed. A negative baqi
+  shows as "zyada diye" credit, never hidden.
+- **Rate changes split the bill** from the date you pick. Earlier days
+  keep the old rate.
+- **Fixed monthly walay** (cable, van, kaam wali) charge the full agreed
+  month, and the app says so on screen. Katauti is the adjustment.
+- **Mahina band** stamps a month closed and reopens it. It is a stamp,
+  not a lock: a sudhar entry after band still moves the next month's
+  pichla, with a note. No snapshot is kept.
+- **Operator nazara** lists baqi walay first, largest at the top, with a
+  copyable list. That glance is shipped; a full operator system is not,
+  and operator pricing (about Rs 300/month) is an unvalidated hypothesis.
+  This build is free, with no payment built in.
+
+## Zubaan, privacy, offline
+
+- Roman Urdu first, Urdu script with RTL second, English third. Every
+  string lives in one table; a missing Urdu string is treated as a bug.
+- No signup, no account, no backend, no analytics. The hisaab stays in
+  your browser. Demo and real data are kept apart.
+- Designed to work offline after the first load and install where the
+  browser supports it. Real-phone and iOS proof is still pending, so
+  that sentence says "designed to", not "proven".
+- JSON backup export and import. The backup contains names, WhatsApp
+  numbers and amounts, so keep it like the paper copy. Import validates
+  everything before replacing anything.
+
+## Honest limits
+
+- One browser, one hisaab. A shared phone means a shared hisaab, and
+  hide-amounts is a curtain, not a PIN.
+- Clearing browser data deletes the hisaab. The exported backup is the
+  only copy; there is no sync and no recovery desk.
+- Calendar months only. Rates are whatever you agreed with your wala;
+  the app never claims a market rate.
+- There is no pause button. Archive plus "Wapas layein" is the break,
+  and a whole month in that gap charges nothing.
+- Similar apps already do exception marking, rate changes and WhatsApp
+  bills. Monthly Walay does not claim to be first or only. The bet is
+  Roman Urdu first, the farq check, and khali days never charged
+  quietly.
+
+More detail, including the exact money rules: [docs/EDGE-CASES.md](docs/EDGE-CASES.md).
+
+## Words we use
+
+| Word        | Matlab                                                         |
+| ----------- | -------------------------------------------------------------- |
+| wala        | the person who comes daily or monthly: doodh wala, akhbar wala |
+| nagha       | a day the wala did not come                                    |
+| khali       | a scheduled day nobody recorded yet; never charged             |
+| kul         | the month's total before payments                              |
+| diye        | advances and payments for that month                           |
+| katauti     | a deduction you agreed, shown as its own line                  |
+| adaigi      | a payment                                                      |
+| pichla baqi | last month's leftover balance, carried forward                 |
+| baqi        | what is still owed                                             |
+| farq        | the difference between the wala's kul and yours                |
 
 ## Run it
 
-Needs Node >=22.12.0.
+Needs Node >= 22.12.0. No environment variables, no secrets.
 
 ```bash
+git clone https://github.com/InamAliSher/MonthlyWalay.git
+cd MonthlyWalay
 npm ci
-npm run dev
+npm run dev     # local dev server
 npm run check   # lint, tests, build
 npm run preview # serve the built dist locally
 ```
 
-Deploy is Cloudflare Pages Direct Upload of a fresh `dist/` (which must contain `sw.js`); confirm project `monthly-walay`, branch `main` and the footer commit before and after every deploy.
+## How it is built
 
-Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer paisa, quantity is integer milliunits, dates are civil dates. Tests use Vitest and fast-check.
+React, TypeScript, Vite and Tailwind CSS, as an installable PWA
+(vite-plugin-pwa). The money logic is separated from the screen and
+tested on its own:
 
-## Deploy log
+`src/domain/` holds bill, milao (farq search), validate (import),
+merge (cross-tab), share and seed; `src/i18n.ts` holds every string.
 
-| Date (PKT)  | Commit                 | Link                               | Note                                                                                                                                                         |
-| ----------- | ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 17 Dec 2026 | 71ae8dd                | https://monthly-walay.pages.dev    | Gate 1 live, deployment 42610660                                                                                                                             |
-| 17 Dec 2026 | 6e01250                | https://monthly-walay.pages.dev    | Gate 1 full MUST, deployment dc0f1cac                                                                                                                        |
-| 17 Dec 2026 | `71dd79b` to `733c20b` | `65368ad1`, `75f47e5d`, `d34d19af` | Overnight audit fixes, desktop two-column                                                                                                                    |
-| 17 Dec 2026 | `82ae709`              | `c708cd80`                         | Knip clean, gated tools run                                                                                                                                  |
-| 17 Dec 2026 | `edf5990`              | `863fa7f6`                         | CSP headers live via multipart _headers                                                                                                                      |
-| 17 Dec 2026 | `151fafd`              | `1ed2f53f`                         | X1 tokens in @theme, sloplint 128 to 1                                                                                                                       |
-| 17 Dec 2026 | `dcc1e99`              | `5b24ea29`                         | Contrast and radio roving                                                                                                                                    |
-| 17 Dec 2026 | `26929d1` to `09a85f9` | `ad719b5c`                         | Copy, design and code audit fixes                                                                                                                            |
-| 17 Dec 2026 | `fff7d64`              | `dbbe08f4`                         | Journey audit fixes, tests 25/25, Lighthouse perf 93, CLS 0                                                                                                  |
-| 17 Dec 2026 | `75664db`              | `6fa24fae`                         | Demo reseed guard, pichla index, font preload, Lighthouse perf 94, CLS 0                                                                                     |
-| 17 Dec 2026 | `31c1059`              | `ed05f9b4`                         | Overnight manual/Gate2 audit fixes, tests 29/29                                                                                                              |
-| 17 Dec 2026 | `d5092f2`              | `55c03017`                         | Audit rerun fix: robots.txt + sitemap, harness proofs pass                                                                                                   |
-| 17 Dec 2026 | `3df8389`              | `b29d8112`                         | DECIDE copy: fixed full-month line, pause archive note, limits                                                                                               |
-| 17 Dec 2026 | `35b82fe`              | `c9f10660`                         | Independent audit fixes, tests 30/30                                                                                                                         |
-| 17 Dec 2026 | `ec150ee`              | `2c46a1b3`                         | Audit remainders: cross-tab merge, salvage, quota/share guards, tests 32/32                                                                                  |
-| 17 Dec 2026 | `e3ba699`              | `1a304bbd`                         | Security audit fixes M1-M6, tests 32/32, 404/CSP/meta/print                                                                                                  |
-| 17 Dec 2026 | `51393e5`              | `f54734e5`                         | Strict style-src hash, print summary, unknown-hash view, honest copy, tests 32/32                                                                            |
-| 18 Dec 2026 | `81453cc` to `32c5d48` | `07c7aa12` to `fd885cdb`           | Gate2 tools, sloplint rerun, manual-pass 9 fixes, tests 38/38                                                                                                |
-| 18 Dec 2026 | `e3b6aaf`              | `03b7765a`                         | Audit fuzz: import future guard, share localization, a11y focus/undo, tests 52/52                                                                            |
-| 18 Dec 2026 | `037df2d`              | `113cd3b5`                         | Remainders: form aria, calendar roving, import caps, share grammar, tests 59/59                                                                              |
-| 18 Dec 2026 | `e2f5417`              | `f8d86a7c`                         | Final rerun fixes: knip export, skip-link shift, 404 CSP style, tests 59/59                                                                                  |
-| 18 Dec 2026 | `fe243e8`              | `0b2a36b8`                         | Wala ki copy se milao: farq wajah (nagha/khali/advance/old rate), rate tay card, jawab loop, tests 64/64                                                     |
-| 18 Dec 2026 | `c7a50e9`              | `27743266`                         | Mahina band + sudhar lite: closedMonths stamp/reopen, tests 65/65                                                                                            |
-| 18 Dec 2026 | `00d6a53`              | `cf4b33a2`                         | Website seedhi baat: Settings farq/FAQ/privacy/install, SEO JSON-LD/OG/HSTS, tests 65/65                                                                     |
-| 18 Dec 2026 | `f21e5eb`              | `330c8d06`                         | Operator nazara: sorted baqi list + copy list in Mahina, tests 66/66                                                                                         |
-| 18 Dec 2026 | `899acf7`              | `31346fe9`                         | Share card khali denominator matches WhatsApp text, tests 66/66                                                                                              |
-| 18 Dec 2026 | `89e8c03`              | `5fcfb084`                         | Band future/pre-start guard, money month cap, adaigi milao wajah, merge band+sent, tests 68/68                                                               |
-| 19 Dec 2026 | `4ab8d31`              | `0851407b`                         | Sat fixes: milao adaigi/pichla-credit/fixed candidates, cable archive gap, future cash cap, 100 wala cap, Urdu digits, sheet back, SW deep link, tests 79/79 |
+79 tests (Vitest, with fast-check property tests on the money rules)
+run in `npm run check` and in CI on every push. One honest weakness:
+`src/App.tsx` is a single large file. That was a 72-hour choice to keep
+the screens in one place while the domain logic stayed separate and
+tested; splitting it is post-event work, not a freeze-week refactor.
+
+Deploy is Cloudflare Pages Direct Upload of a fresh `dist/`. Every
+production deploy, with its commit, is in [docs/DEPLOY-LOG.md](docs/DEPLOY-LOG.md).
+
+## Banao Express note
+
+Built by Inam, team Ledger Express (solo), during Banao Express. The
+idea, screens and copy were planned on paper before kickoff. Code and
+commit history start Thu 17 Dec 2026 after 10:00 PM PKT, built during
+the 72 hours with AI assistance, and the history is left honest: no
+squash, no backdating.
+
+- Live: https://monthly-walay.pages.dev
+- YouTube: https://www.youtube.com/@MonthlyWalay
+- Day 1 build vlog (Short): https://youtube.com/shorts/F7oU4Gp0eiM
+
+Urdu wording is being proofread on a real phone before submission;
+demo video follows the Sunday freeze. Both lines will be updated here
+the moment they land, not before.
+
+## Licence, security, contributing
+
+Source is visible for Banao Express judging. No licence is granted yet;
+that decision is Inam's and will be stated here when made, not assumed.
+Privacy and reporting: [SECURITY.md](SECURITY.md). House rules:
+[CONTRIBUTING.md](CONTRIBUTING.md).
