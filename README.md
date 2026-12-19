@@ -133,7 +133,7 @@ tested on its own:
 `src/domain/` holds bill, milao (farq search), validate (import),
 merge (cross-tab), share and seed; `src/i18n.ts` holds every string.
 
-79 tests (Vitest, with fast-check property tests on the money rules)
+81 tests (Vitest, with fast-check property tests on the money rules)
 run in `npm run check` and in CI on every push. One honest weakness:
 `src/App.tsx` is a single large file. That was a 72-hour choice to keep
 the screens in one place while the domain logic stayed separate and

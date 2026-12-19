@@ -41,11 +41,18 @@ export function milao(state: AppState, walaId: string, month: string, today: str
   if (farq === 0) return { claimedPaisa, appBaqiPaisa: bill.baqiPaisa, farqPaisa: 0, parts: [], candidates, residualPaisa: 0, exact: true };
   // subset-sum over at most 8 candidates; prefer fewest parts
   let best: MilaoPart[] | null = null;
+  let exactCount = 0;
   for (let mask = 1; mask < 1 << candidates.length; mask++) {
     const subset = candidates.filter((_, i) => mask & (1 << i));
-    if (subset.reduce((s, p) => s + p.amountPaisa, 0) === farq && (!best || subset.length < best.length)) best = subset;
+    if (subset.reduce((s, p) => s + p.amountPaisa, 0) === farq) {
+      exactCount += 1;
+      if (!best || subset.length < best.length) best = subset;
+    }
   }
-  if (best) return { claimedPaisa, appBaqiPaisa: bill.baqiPaisa, farqPaisa: farq, parts: best, candidates, residualPaisa: 0, exact: true };
+  // Exact arithmetic is not exact attribution: if two different
+  // subsets explain the farq, name no cause rather than guess one.
+  if (best && exactCount === 1)
+    return { claimedPaisa, appBaqiPaisa: bill.baqiPaisa, farqPaisa: farq, parts: best, candidates, residualPaisa: 0, exact: true };
   return { claimedPaisa, appBaqiPaisa: bill.baqiPaisa, farqPaisa: farq, parts: [], candidates, residualPaisa: farq, exact: false };
 }
 
@@ -122,7 +129,12 @@ const PART_KEY: Record<MilaoPartKind, StrKey> = {
 
 /** Existing label for a part; payment reuses adaigi, pichla credit reuses zyadaDiye. */
 export function milaoPartKey(part: MilaoPart): StrKey {
-  return part.kind === "pichla" && part.credit ? "zyadaDiye" : PART_KEY[part.kind];
+  if (part.kind === "pichla" && part.credit) return "zyadaDiye";
+  // Fixed wala: negative nagha means they deducted nagha pro-rata
+  // while the app charged full. "Nagha din gin liye" would accuse
+  // them of the opposite, so use the plain nagha label.
+  if (part.kind === "nagha" && part.amountPaisa < 0) return "nagha";
+  return PART_KEY[part.kind];
 }
 
 /** Polite WhatsApp farq message: never accusatory, working shown. */
@@ -133,22 +145,19 @@ export function milaoText(wala: Wala, month: string, result: MilaoResult, lang: 
     `${t(lang, "assalam")}, ${shownName || PRESET_NAMES[lang][wala.preset]}: ${t(lang, "milaoIntro")}`,
     `${t(lang, "milaoWalaKul")}: ${formatRs(result.claimedPaisa, hide)}`,
     `${t(lang, "milaoAppBaqi")}: ${formatRs(result.appBaqiPaisa, hide)}`,
-    `${t(lang, "milaoFarq")}: ${formatRs(Math.abs(result.farqPaisa), hide)}`
+    `${t(lang, "milaoFarq")}: ${formatRs(result.farqPaisa, hide)}`
   ];
   if (result.farqPaisa === 0) lines.push(t(lang, "milaoMilGaya"));
   else if (result.exact) {
     lines.push(t(lang, "milaoWajah"));
     for (const p of result.parts)
-      lines.push(
-        `· ${t(lang, milaoPartKey(p))}${p.days ? ` (${p.days} ${t(lang, "days")})` : ""}: ${formatRs(Math.abs(p.amountPaisa), hide)}`
-      );
+      lines.push(`· ${t(lang, milaoPartKey(p))}${p.days ? ` (${p.days} ${t(lang, "days")})` : ""}: ${formatRs(p.amountPaisa, hide)}`);
     lines.push(t(lang, "milaoCheck"));
   } else {
     lines.push(t(lang, "milaoSamajhNahi"));
     for (const p of result.candidates)
-      lines.push(
-        `· ${t(lang, milaoPartKey(p))}${p.days ? ` (${p.days} ${t(lang, "days")})` : ""}: ${formatRs(Math.abs(p.amountPaisa), hide)}`
-      );
+      lines.push(`· ${t(lang, milaoPartKey(p))}${p.days ? ` (${p.days} ${t(lang, "days")})` : ""}: ${formatRs(p.amountPaisa, hide)}`);
+    lines.push(`${t(lang, "milaoResidual")}: ${formatRs(result.residualPaisa, hide)}`);
     lines.push(t(lang, "milaoCheck"));
   }
   lines.push(t(lang, "shukriya"));

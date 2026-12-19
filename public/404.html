@@ -13,12 +13,29 @@
       }
       body {
         font-family: system-ui, sans-serif;
-        background: #f6f3ea;
+        background-color: #f6f3ea;
+        background-image: repeating-linear-gradient(
+          to bottom,
+          transparent 0,
+          transparent 35px,
+          rgba(36, 80, 122, 0.08) 35px,
+          rgba(36, 80, 122, 0.08) 36px
+        );
         color: #1f2a24;
+        margin: 0;
         padding: 2rem;
+      }
+      main {
+        border-inline-start: 2px solid rgba(169, 58, 42, 0.55);
+        padding-inline-start: 1rem;
+        max-width: 30rem;
+      }
+      h1 {
+        color: #1e4634;
       }
       a {
         color: #24507a;
+        font-weight: 700;
       }
       a:focus-visible {
         outline: 3px solid #24507a;
@@ -30,8 +47,10 @@
     </style>
   </head>
   <body>
-    <h1>Monthly Walay</h1>
-    <p>Yeh safha nahi mila.</p>
-    <p><a href="/">Aaj ka hisaab kholein</a></p>
+    <main>
+      <h1>Monthly Walay</h1>
+      <p>Yeh safha nahi mila.</p>
+      <p><a href="/">Aaj ka hisaab kholein</a></p>
+    </main>
   </body>
 </html>
