@@ -40,7 +40,9 @@ export function parseClaimedToPaisa(input: string): number | null {
   return parseRs(input, true, 1_000_000_000);
 }
 export function parseRateToPaisa(input: string): number | null {
-  return parseRs(input, true, 1_000_000_000);
+  // Cap matches the import validator (Rs 10 lakh) so a saved rate
+  // can never make the next load drop the wala in salvage.
+  return parseRs(input, true, 100_000_000);
 }
 
 export function parseQtyMilli(input: string): number | null {

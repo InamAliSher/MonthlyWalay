@@ -199,7 +199,7 @@ export function OperatorScreen({
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
         <button
-          aria-label={t(lang, "prevMonth")}
+          aria-label={t(lang, "prevDay")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
           onClick={() => setDate(addDays(date, -1))}
         >
@@ -210,7 +210,7 @@ export function OperatorScreen({
           {routeToday.length > 0 && doneToday === routeToday.length ? ` · ${t(lang, "opRouteDone")}` : ""}
         </h3>
         <button
-          aria-label={t(lang, "nextMonth")}
+          aria-label={t(lang, "nextDay")}
           disabled={date >= today}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70 disabled:opacity-40"
           onClick={() => setDate(addDays(date, 1))}
@@ -278,7 +278,7 @@ export function OperatorScreen({
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span className="tabular flex items-center gap-1" dir="ltr">
                     <button
-                      aria-label="-"
+                      aria-label={`${w.name} — ${t(lang, "qtyLess")}`}
                       className="min-h-11 min-w-11 rounded-md border border-register/60 font-bold"
                       onClick={() => setEntry(w, "aaya", Math.max(w.qtyStepMilli, (e?.qtyMilli ?? w.defaultQtyMilli) - w.qtyStepMilli))}
                     >
@@ -288,7 +288,7 @@ export function OperatorScreen({
                       {formatQty(e?.qtyMilli ?? w.defaultQtyMilli)} {unitLabelDisplay(w.unitLabel, lang)}
                     </strong>
                     <button
-                      aria-label="+"
+                      aria-label={`${w.name} — ${t(lang, "qtyMore")}`}
                       className="min-h-11 min-w-11 rounded-md border border-register/60 font-bold"
                       onClick={() => setEntry(w, "aaya", (e?.qtyMilli ?? w.defaultQtyMilli) + w.qtyStepMilli)}
                     >
@@ -468,11 +468,11 @@ export function OperatorScreen({
         <button className={`${btn} flex-[1_1_9rem] border border-register text-register`} onClick={downloadBackup}>
           {t(lang, "opBackup")}
         </button>
-        <label className={`${btn} flex-[1_1_9rem] cursor-pointer border border-register text-center text-register`}>
+        <label className={`${btn} flex-[1_1_9rem] cursor-pointer border border-register text-center text-register focus-within:outline-3 focus-within:outline-ballpoint`}>
           {t(lang, "opImport")}
           <input
             type="file"
-            accept="application/json"
+            accept="application/json,.json"
             className="sr-only"
             onChange={(ev) => ev.target.files?.[0] && void importBackup(ev.target.files[0])}
           />

@@ -20,7 +20,7 @@ how the farq milana works, privacy and FAQ.
 
 - **Android:** [monthly-walay-1.0.0.apk](https://monthly-walay.pages.dev/downloads/monthly-walay-1.0.0.apk)
   (920 KB, Android 7+). It is the same Monthly Walay as the website, in
-  app form: same hisaab on that phone, and it updates itself when the
+  app form: same hisaab as that phone's Chrome browser (hisaab kept in another browser will not appear; bring it by backup), and it updates itself when the
   website updates. It is not on the Play Store yet, so Android asks once
   for permission to install from your browser. Only download it from
   [the Monthly Walay page](https://monthly-walay.pages.dev/about#download).
@@ -63,8 +63,8 @@ the bonus out?
 
 Only exact explanations are claimed. If part of the farq matches nothing,
 that leftover is named as unexplained instead of forcing a story onto
-it. A polite farq message is previewed for WhatsApp; sending stays in
-your hands.
+it. A polite farq message is prepared in the share sheet for WhatsApp;
+sending stays in your hands.
 
 ## How the hisaab works
 
@@ -159,7 +159,7 @@ tested on its own:
 `src/domain/` holds bill, milao (farq search), validate (import),
 merge (cross-tab), share and seed; `src/i18n.ts` holds every string.
 
-86 tests (Vitest, with fast-check property tests on the money rules)
+87 tests (Vitest, with fast-check property tests on the money rules)
 run in `npm run check` and in CI on every push. One honest weakness:
 `src/App.tsx` is a single large file. That was a 72-hour choice to keep
 the screens in one place while the domain logic stayed separate and
