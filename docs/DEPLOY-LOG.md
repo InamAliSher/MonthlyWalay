@@ -37,3 +37,4 @@ Every production deploy of Monthly Walay to Cloudflare Pages (project `monthly-w
 | 19 Dec 2026 | `89de8ab`              | `efb370f2`                         | Real-phone large-font button wrap, Urdu منتھلی + charge wording, marketing page /about                                                                       |
 | 19 Dec 2026 | `b7500d8`              | `a50be6d8`                         | Nastaliq clipping fix: tall padded Urdu line boxes, marketing page self-hosts the font, tests 81/81                                                          |
 | 19 Dec 2026 | `9a798ce`              | `6db837a3`                         | Sat night: language switcher اردو padding/min-width, date heading wrap, marketing honesty, fresh OG, tests 81/81                                             |
+| 2026-12-19 20:38 PKT | c4a893e | fe696aae | https://monthly-walay.pages.dev | stale-demo/totals/share-card/large-font fixes, tests 81/81 |
