@@ -87,7 +87,7 @@ export default defineConfig({
         // Nastaliq latin subsets are not precached: Urdu text uses the
         // arabic subset, Latin glyphs fall back to Public Sans offline.
         // This keeps the precache under the 700 KiB budget.
-        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "**/noto-nastaliq-urdu-latin-*", "og.png"],
+        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "**/noto-nastaliq-urdu-latin-*", "og.png", "fonts/**"],
         maximumFileSizeToCacheInBytes: 900000
       }
     })

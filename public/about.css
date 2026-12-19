@@ -16,14 +16,30 @@ body {
   font-size: 1.0625rem;
   line-height: 1.65;
 }
-.urdu { font-family: "Noto Nastaliq Urdu", serif; line-height: 1.9; }
+/* Self-hosted: this page previously named the font but never loaded
+   it, so منتھلی والے fell back to a system serif and clipped. */
+@font-face {
+  font-family: "Noto Nastaliq Urdu Variable";
+  src: url("fonts/noto-nastaliq-urdu-arabic.woff2") format("woff2-variations");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+.urdu {
+  font-family: "Noto Nastaliq Urdu Variable", "Noto Nastaliq Urdu", serif;
+  line-height: 2.6;
+  padding-block: 0.18em 0.12em;
+  overflow: visible;
+}
 .top, main, footer { max-width: 44rem; margin-inline: auto; padding-inline: 1.25rem; }
 .top {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
   padding-block: 1rem; border-inline-start: 2px solid rgb(169 58 42 / 55%);
 }
 .wordmark { margin: 0; font-size: 1.375rem; font-weight: 800; color: var(--register); overflow-wrap: break-word; }
-.wordmark .urdu { display: block; font-size: 1.25rem; font-weight: 400; }
+.wordmark { overflow: visible; }
+.wordmark .urdu { display: block; font-size: 1.25rem; font-weight: 400; margin-top: 0.1em; }
+footer .urdu { display: inline-block; }
 main { padding-bottom: 2rem; }
 section { padding-block: 1.5rem; border-bottom: 1px solid rgb(30 70 52 / 25%); }
 h1 { font-size: clamp(1.9rem, 7vw, 2.9rem); line-height: 1.2; color: var(--register); margin: 0.5rem 0 1rem; overflow-wrap: break-word; }
