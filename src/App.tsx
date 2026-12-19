@@ -597,9 +597,9 @@ export default function App() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h1 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-[22px] leading-tight font-extrabold text-register">
-                Monthly Walay{" "}
-                <span className="urdu text-xl font-normal" lang="ur">
-                  منٹھلی والے
+                Monthly Walay
+                <span className="urdu block text-xl leading-[1.9] font-normal" lang="ur">
+                  منتھلی والے
                 </span>
               </h1>
               <p className="text-[13px] text-ballpoint">{t(lang, "tagline")}</p>
@@ -979,7 +979,7 @@ export default function App() {
           <h2 className="font-semibold">{t(lang, "reloadDemo")}?</h2>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
-              className="min-h-12 flex-1 rounded-md bg-register px-4 font-extrabold text-paper"
+              className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-4 py-2 leading-snug font-extrabold break-words text-paper"
               onClick={() => {
                 setBannerReloadConfirm(false);
                 setUndoStack((u) => [...u.slice(-19), stateRef.current]);
@@ -994,7 +994,7 @@ export default function App() {
             <button
               autoFocus
               data-autofocus="true"
-              className="min-h-12 flex-1 rounded-md border border-register px-4 font-bold"
+              className="min-h-12 flex-[1_1_8rem] rounded-md border border-register px-4 py-2 leading-snug font-bold break-words"
               onClick={() => setBannerReloadConfirm(false)}
             >
               {t(lang, "cancel")}
@@ -1099,11 +1099,11 @@ function Onboarding({ step, lang, onNext, onDone }: { step: number; lang: Lang; 
       <p className="mt-2">{body}</p>
       <div className="mt-5 flex gap-3">
         {step < 2 ? (
-          <button onClick={onNext} className="min-h-12 flex-1 rounded-md bg-register font-bold text-paper">
+          <button onClick={onNext} className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 py-2 leading-snug font-bold break-words text-paper">
             {t(lang, "next")}
           </button>
         ) : (
-          <button onClick={onDone} className="min-h-12 flex-1 rounded-md bg-register font-bold text-paper">
+          <button onClick={onDone} className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 py-2 leading-snug font-bold break-words text-paper">
             {t(lang, "start")}
           </button>
         )}
@@ -1261,7 +1261,7 @@ function AajScreen(props: {
                   aria-label={`${displayName(wala, lang)} — ${CAME_VERB[lang][wala.preset]}`}
                   title={block ? dayBlockMessage(lang, block) : undefined}
                   onClick={() => props.confirmDay(wala, viewDate, qty)}
-                  className="min-h-12 min-w-0 flex-1 whitespace-nowrap rounded-md bg-register px-2 text-sm font-bold text-paper disabled:opacity-40"
+                  className="min-h-12 min-w-0 flex-[1_1_6.5rem] rounded-md bg-register px-3 py-2 text-sm leading-snug font-bold break-words text-paper disabled:opacity-40"
                 >
                   {CAME_VERB[lang][wala.preset]}
                 </button>
@@ -1270,7 +1270,7 @@ function AajScreen(props: {
                   aria-label={`${displayName(wala, lang)} — ${t(lang, "nagha")}`}
                   title={viewDate > props.today ? t(lang, "futureBlocked") : !scheduled ? t(lang, "offSchedule") : undefined}
                   onClick={() => props.markNagha(wala, viewDate)}
-                  className="min-h-12 rounded-md border-2 border-margin px-4 font-bold text-margin disabled:opacity-40"
+                  className="min-h-12 flex-[1_1_5rem] rounded-md border-2 border-margin px-3 py-2 leading-snug font-bold break-words text-margin disabled:opacity-40"
                 >
                   {t(lang, "nagha")}
                 </button>
@@ -1468,7 +1468,7 @@ function WalaDetail({
           {t(lang, "paisay")}
         </button>
         <button
-          className="min-h-12 rounded-md border border-ballpoint px-3 font-bold text-ballpoint"
+          className="min-h-12 flex-[1_1_4.5rem] rounded-md border border-ballpoint px-3 py-2 leading-snug font-bold break-words text-ballpoint"
           onClick={() => openSheet({ kind: "rate", walaId })}
         >
           {t(lang, "nayaRate")}
@@ -2040,7 +2040,7 @@ function MahinaScreen({
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button
                     aria-label={`${displayName(wala, lang)} — ${t(lang, "bhejein")}`}
-                    className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1 rounded-md bg-register px-3 font-bold text-paper"
+                    className="flex min-h-12 min-w-0 flex-[2_1_7rem] items-center justify-center gap-1 rounded-md bg-register px-3 py-2 leading-snug font-bold break-words text-paper"
                     onClick={() => openSheet({ kind: "share", walaId: wala.id, month: viewMonth })}
                   >
                     <Share2 size={16} aria-hidden />
@@ -2056,7 +2056,7 @@ function MahinaScreen({
                           ? t(lang, "shareBeforeStart")
                           : undefined
                     }
-                    className="min-h-12 rounded-md border border-margin px-3 font-bold text-margin disabled:opacity-40"
+                    className="min-h-12 flex-[1_1_7rem] rounded-md border border-margin px-3 py-2 leading-snug font-bold break-words text-margin disabled:opacity-40"
                     onClick={() => {
                       const closed = (wala.closedMonths ?? []).includes(viewMonth);
                       update((st) => ({
@@ -2070,7 +2070,7 @@ function MahinaScreen({
                   </button>
                   <button
                     aria-label={`${displayName(wala, lang)} — ${t(lang, "adaigi")}`}
-                    className="min-h-12 rounded-md border border-ballpoint px-3 font-bold text-ballpoint"
+                    className="min-h-12 flex-[1_1_4.5rem] rounded-md border border-ballpoint px-3 py-2 leading-snug font-bold break-words text-ballpoint"
                     onClick={() => openSheet({ kind: "money", walaId: wala.id, month: viewMonth })}
                   >
                     {t(lang, "adaigi")}
@@ -2197,7 +2197,7 @@ function SettingsScreen({
           <h2 className="whitespace-pre-line font-semibold">{pendingConfirm.message}</h2>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
-              className={`min-h-12 flex-1 rounded-md px-4 font-extrabold text-paper ${pendingConfirm.danger ? "bg-margin" : "bg-register"}`}
+              className={`min-h-12 flex-[1_1_10rem] rounded-md px-4 py-2 leading-snug font-extrabold break-words text-paper ${pendingConfirm.danger ? "bg-margin" : "bg-register"}`}
               onClick={() => {
                 const run = pendingConfirm.run;
                 setPendingConfirm(null);
@@ -2209,7 +2209,7 @@ function SettingsScreen({
             <button
               autoFocus
               data-autofocus="true"
-              className="min-h-12 flex-1 rounded-md border border-register px-4 font-bold"
+              className="min-h-12 flex-[1_1_8rem] rounded-md border border-register px-4 py-2 leading-snug font-bold break-words"
               onClick={() => setPendingConfirm(null)}
             >
               {t(lang, "cancel")}
@@ -2347,6 +2347,9 @@ function SettingsScreen({
           {t(lang, "aboutLine")} {t(lang, "aiLine")}
         </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1 font-bold">
+          <a className="inline-flex min-h-12 items-center text-ballpoint underline" href="about.html">
+            {t(lang, "websiteLink")}
+          </a>
           <a
             className="inline-flex min-h-12 items-center text-ballpoint underline"
             href="https://www.youtube.com/@MonthlyWalay"
@@ -3105,8 +3108,8 @@ function ShareSheet({
       <div ref={cardRef} className="safha mt-3 rounded-md border-2 border-register/50 p-4">
         <p className="font-extrabold text-register">
           Monthly Walay{" "}
-          <span className="urdu" lang="ur">
-            منٹھلی والے
+          <span className="urdu block leading-[1.9]" lang="ur">
+            منتھلی والے
           </span>
         </p>
         <BillCard lang={lang} wala={wala} bill={bill} hide={state.hideAmounts} />
@@ -3146,18 +3149,18 @@ function ShareSheet({
         <label className="mt-2 block text-sm font-bold" htmlFor="milao-claimed">
           {t(lang, "milaoWalaKul")} (Rs)
         </label>
-        <div className="mt-1 flex gap-2">
+        <div className="mt-1 flex flex-wrap gap-2">
           <input
             id="milao-claimed"
             ref={claimedRef}
             inputMode="decimal"
             dir="ltr"
-            className="min-h-12 w-full rounded-md border border-register/50 bg-paper px-3"
+            className="min-h-12 min-w-0 flex-[1_1_10rem] rounded-md border border-register/50 bg-paper px-3"
             value={claimed}
             onChange={(e) => setClaimed(e.target.value)}
           />
           <button
-            className="min-h-12 shrink-0 rounded-md bg-register px-4 font-extrabold text-paper"
+            className="min-h-12 flex-[1_1_8rem] rounded-md bg-register px-4 py-2 leading-snug font-extrabold break-words text-paper"
             onClick={() => {
               const paisa = parseClaimedToPaisa(claimed);
               if (paisa === null) {
@@ -3251,7 +3254,7 @@ function ShareSheet({
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button
           disabled={!!shareGuard}
-          className="min-h-12 rounded-md border border-ballpoint font-bold text-ballpoint disabled:opacity-40"
+          className="min-h-12 rounded-md border border-ballpoint px-2 py-2 leading-snug font-bold break-words text-ballpoint disabled:opacity-40"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(text);
@@ -3266,7 +3269,7 @@ function ShareSheet({
         </button>
         <button
           disabled={!!shareGuard || (!pngBlob && !pngFailed)}
-          className="min-h-12 rounded-md border border-ballpoint font-bold text-ballpoint disabled:opacity-40"
+          className="min-h-12 rounded-md border border-ballpoint px-2 py-2 leading-snug font-bold break-words text-ballpoint disabled:opacity-40"
           onClick={() =>
             pngFailed
               ? void navigator.clipboard
