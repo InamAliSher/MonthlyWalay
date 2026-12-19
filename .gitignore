@@ -6,3 +6,12 @@ dist
 !.env.example
 .DS_Store
 coverage
+
+# Android signing / build output: never commit
+*.keystore
+*.jks
+android/app/build/
+android/build/
+android/.gradle/
+*.apk
+*.aab
