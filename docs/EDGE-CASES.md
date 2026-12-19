@@ -81,13 +81,13 @@ only the limits that affect daily use; the rest lives here.
   inert: it never charges and does not count in the bill.
 - Cross-tab edits merge record by record; a second tab does not silently
   roll back the first.
-- Clearing browser data deletes the local copy, PIN included. Cloud sync
-  is built on a branch but is not live, and there is no recovery desk.
-  The recovery path today is the backup: open the app on the new phone
-  or fresh browser, then import in Settings, and import the operator
-  backup in the Operator tab. When sync goes live, the pairing code will
-  be the key on another phone; losing it and every device will still
-  mean the encrypted synced copy cannot be opened.
+- Clearing browser data deletes the local copy, PIN included. There is
+  no recovery desk. With household sync on, the pairing code is the key
+  on another phone; losing it and every device means the encrypted
+  synced copy cannot be opened. The backup path always works: open the
+  app on the new phone or fresh browser, then import in Settings, and
+  import the operator backup in the Operator tab (operator never
+  syncs).
 
 ## Limits by design
 

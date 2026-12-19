@@ -20,8 +20,8 @@ export const OPERATOR_CAPS = {
  * Operator workspace: one wala record per house on the route.
  * Same money engine as the household side, so kul/diye/baqi can
  * never drift between the two. Records carry stable ids and the
- * state carries updatedAt, which is what the optional sync log
- * (branch sync-optional) keys on; sync itself is not live.
+ * state carries updatedAt. Operator hisaab never syncs; cloud sync
+ * covers the household hisaab only (docs/SYNC.md).
  */
 export function buildOperatorSeed(today: string): AppState {
   const prevMonth = addMonths(monthOf(today), -1);

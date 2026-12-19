@@ -1,9 +1,8 @@
 # Monthly Walay on Cloudflare Pages, with the sync relay as a Pages
 # Function (functions/api/sync/[[path]].ts) backed by D1.
 #
-# NOT DEPLOYED YET. Turn-on needs a dedicated Cloudflare token with
-# D1 + Pages edit; exact steps are in docs/SYNC.md ("Relay deploy").
-# Replace database_id after `wrangler d1 create monthly-walay-sync`.
+# Turned on 19 Dec 2026: D1 monthly-walay-sync created and schema
+# applied; deploy route and proof are in docs/SYNC.md ("Relay deploy").
 # A plain `vite build` ignores this file, so it cannot break the
 # static build; only `wrangler pages deploy` reads it.
 name = "monthly-walay"
@@ -13,4 +12,4 @@ compatibility_date = "2026-12-19"
 [[d1_databases]]
 binding = "DB"
 database_name = "monthly-walay-sync"
-database_id = "REPLACE_AFTER_D1_CREATE"
+database_id = "06a36313-7c9c-4341-a917-18d585c4d2b6"

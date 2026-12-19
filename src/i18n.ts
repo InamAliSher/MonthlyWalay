@@ -264,7 +264,7 @@ const STR = {
     opMoveUp: "Upar karein",
     opMoveDown: "Neeche karein",
     opSyncNote:
-      "Data is phone mein hai. Cloud sync abhi live nahi, is liye operator backup download kar lein. Data saaf ho to yehi backup wapas layega.",
+      "Operator data is phone mein hai; cloud sync sirf ghar ke hisaab ke liye hai. Operator backup download kar lein, data saaf ho to yehi backup wapas layega.",
     opBackup: "Operator backup",
     opImport: "Operator backup import",
     opFixedNote: "Mahinay wala hai, roz ka route nahi.",
@@ -606,7 +606,7 @@ const STR = {
     opMoveUp: "اوپر کریں",
     opMoveDown: "نیچے کریں",
     opSyncNote:
-      "ڈیٹا اس فون میں ہے۔ کلاؤڈ سنک ابھی live نہیں، اس لیے آپریٹر بیک اپ ڈاؤن لوڈ کر لیں۔ ڈیٹا صاف ہو تو یہی بیک اپ واپس لائے گا۔",
+      "آپریٹر ڈیٹا اس فون میں ہے؛ کلاؤڈ سنک صرف گھر کے حساب کے لیے ہے۔ آپریٹر بیک اپ ڈاؤن لوڈ کر لیں، ڈیٹا صاف ہو تو یہی بیک اپ واپس لائے گا۔",
     opBackup: "آپریٹر بیک اپ",
     opImport: "آپریٹر بیک اپ درآمد",
     opFixedNote: "مہینے والا ہے، روز کا راستہ نہیں۔",
@@ -952,7 +952,7 @@ const STR = {
     opMoveUp: "Move up",
     opMoveDown: "Move down",
     opSyncNote:
-      "Data stays on this phone. Cloud sync is not live yet, so download an operator backup. That backup is the way back if data is cleared.",
+      "Operator data stays on this phone; cloud sync covers the household hisaab only. Download an operator backup: that backup is the way back if data is cleared.",
     opBackup: "Operator backup",
     opImport: "Import operator backup",
     opFixedNote: "Monthly fixed, not on the daily route.",
