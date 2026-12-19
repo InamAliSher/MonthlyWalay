@@ -46,3 +46,4 @@ Every production deploy of Monthly Walay to Cloudflare Pages (project `monthly-w
 | e3d09b6 | 1a7b92f0 | https://monthly-walay.pages.dev | Fresh-eyes fixes live, OG recaptured |
 | 19 Dec 2026 | `8b26be0` | `943aefd9` | PIN lock, pause/resume, flexible month start, recovery/protected backup, farq tie honesty, tests 106/106 |
 | 19 Dec 2026 | `bba2e56` | `e466c279` | Operator month-start warning uses in-app confirm, tests 106/106 |
+| 19 Dec 2026 | `a0ec209` | `f9b24a27` | Purana baqi, operator search/load/cash-today/CSV, milao fixed-pause fix, backup kind guard, PIN demo guard, tests 112/112 |
