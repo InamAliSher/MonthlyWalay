@@ -1,0 +1,12 @@
+# Deploy only with a dedicated Workers+D1 token (the Pages token cannot).
+# wrangler d1 create monthly-walay-sync
+# wrangler d1 execute monthly-walay-sync --file worker/schema.sql --remote
+# wrangler deploy --config worker/wrangler.toml
+name = "monthly-walay-sync"
+main = "sync-worker.ts"
+compatibility_date = "2026-12-19"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "monthly-walay-sync"
+database_id = "REPLACE_AFTER_D1_CREATE"
