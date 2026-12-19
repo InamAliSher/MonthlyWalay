@@ -194,9 +194,9 @@ dialog {
    tagline below. Wordmark gets its own tall, padded line box. */
 .urdu-word {
   display: inline-block;
-  font-size: 1.45rem;
-  line-height: 2;
-  padding-block: 0.38em 0.22em;
+  font-size: 1.05rem;
+  line-height: 1.9;
+  padding-block: 0.22em 0.08em;
   margin: 0;
   overflow: visible;
 }

@@ -763,19 +763,19 @@ export default function App() {
       >
         {t(lang, "skipToHisaab")}
       </a>
-      <div className="mx-auto max-w-[560px] px-4 pb-28 pt-[max(0.75rem,env(safe-area-inset-top))] md:max-w-[760px] lg:max-w-[980px]">
-        <header className="mw-card px-4 py-3 print:hidden">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h1 ref={headingRef} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0 text-[22px] leading-tight font-extrabold text-register">
+      <div className="mx-auto max-w-[560px] px-3 pb-28 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4 md:max-w-[760px] lg:max-w-[980px]">
+        <header className="border-b-2 border-register/25 pb-2 print:hidden">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h1 ref={headingRef} tabIndex={-1} className="flex min-w-0 items-baseline gap-x-2 text-[20px] leading-none font-extrabold whitespace-nowrap text-register">
                 Monthly Walay
-                <span className="urdu urdu-word text-xl font-normal" lang="ur">
+                <span className="urdu urdu-word font-normal" lang="ur">
                   منتھلی والے
                 </span>
               </h1>
-              <p className="mt-0.5 text-[13px] leading-snug text-ballpoint">{t(lang, "tagline")}</p>
+              <p className="-mt-1 text-[12px] leading-tight text-ballpoint">{t(lang, "tagline")}</p>
             </div>
-            {mode === "demo" && <span className="stamp text-sm text-margin">{t(lang, "demo")}</span>}
+            {mode === "demo" && <span className="stamp shrink-0 text-xs text-margin">{t(lang, "demo")}</span>}
           </div>
           <div className="mt-2 flex items-center justify-between gap-2">
             <div
@@ -829,7 +829,7 @@ export default function App() {
             )}
           </div>
           {mode === "demo" && (
-            <div className="mt-2 rounded-md border border-margin/40 bg-paper px-3 py-2 text-sm">
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 rounded-md border border-margin/40 bg-paper px-3 py-1 text-sm">
               {t(lang, "demoBanner")}{" "}
               <button
                 className="inline-flex min-h-11 items-center px-1 font-bold text-register underline"
@@ -837,9 +837,12 @@ export default function App() {
               >
                 {t(lang, "startOwn")}
               </button>
-              <p className="text-xs leading-snug text-faint">
-                {t(lang, "trustLine")} {t(lang, "demoSeparate")}
-              </p>
+              <details className="text-[11px] leading-tight text-faint">
+                <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-ballpoint">{t(lang, "seedhiBaat")}</summary>
+                <p className="pb-1">
+                  {t(lang, "trustLine")} {t(lang, "demoSeparate")}
+                </p>
+              </details>
               {isStaleDemo(state, today) && (
                 <p className="mt-1 text-xs font-bold text-margin">
                   {t(lang, "demoStale")}{" "}
@@ -931,7 +934,7 @@ export default function App() {
           )}
         </header>
 
-        <main id="main" ref={mainRef} tabIndex={-1} className="mt-4">
+        <main id="main" ref={mainRef} tabIndex={-1} className="mt-3">
           {tab === "notfound" ? (
             <section className="ghost mt-6 rounded-md p-4">
               <h2 className="text-lg font-extrabold text-register">{t(lang, "pageNotFound")}</h2>
@@ -1416,7 +1419,7 @@ function SheetShell({
           <button
             aria-label={closeLabel}
             onClick={onClose}
-            className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register/70"
           >
             <X size={20} aria-hidden />
           </button>
@@ -1493,18 +1496,18 @@ function AajScreen(props: {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           aria-label={t(lang, "prevDay")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register/70"
           onClick={() => props.setViewDate(addDays(viewDate, -1))}
         >
           <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
-        <h2 className="min-w-0 flex-[1_1_7rem] px-2 text-center text-lg font-extrabold text-register [overflow-wrap:break-word]">
+        <h2 className="min-w-0 flex-1 px-1 text-center text-[15px] font-extrabold whitespace-nowrap text-register sm:text-lg">
           {viewDate === props.today ? `${t(lang, "today")} · ` : ""}
           {dateLabel(viewDate, lang)}
         </h2>
         <button
           aria-label={t(lang, "nextDay")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register/70"
           onClick={() => props.setViewDate(addDays(viewDate, 1))}
         >
           <ChevronRight className="flip-rtl" aria-hidden />
@@ -1526,7 +1529,7 @@ function AajScreen(props: {
       {pending.length > 0 && viewDate <= props.today && (
         <button
           onClick={() => props.confirmRoutine(viewDate)}
-          className="mt-4 min-h-14 w-full rounded-md bg-register text-lg font-extrabold text-paper"
+          className="mt-3 min-h-12 w-full rounded-md bg-register text-base font-extrabold text-paper"
         >
           {t(lang, "sabRoutine")}
         </button>
@@ -2122,7 +2125,7 @@ function WalaDetail({
       <div className="mt-5 flex items-center justify-between">
         <button
           aria-label={t(lang, "prevMonth")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register/70"
           onClick={() => setMonth(addMonths(month, -1) < "2020-01" ? month : addMonths(month, -1))}
         >
           <ChevronLeft className="flip-rtl" aria-hidden />
@@ -2132,7 +2135,7 @@ function WalaDetail({
         </h3>
         <button
           aria-label={t(lang, "nextMonth")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register/70"
           onClick={() => setMonth(addMonths(month, 1) > addMonths(periodOf(today, startDay), 12) ? month : addMonths(month, 1))}
         >
           <ChevronRight className="flip-rtl" aria-hidden />
@@ -2554,17 +2557,17 @@ function MahinaScreen({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           aria-label={t(lang, "prevMonth")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register/70"
           onClick={() => setViewMonth(addMonths(viewMonth, -1) < "2020-01" ? viewMonth : addMonths(viewMonth, -1))}
         >
           <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
-        <h2 className="min-w-0 flex-[1_1_7rem] px-2 text-center text-lg font-extrabold text-register [overflow-wrap:break-word]">
+        <h2 className="min-w-0 flex-1 px-1 text-center text-[15px] font-extrabold whitespace-nowrap text-register sm:text-lg">
           {periodLabel(viewMonth, startDay, lang)}
         </h2>
         <button
           aria-label={t(lang, "nextMonth")}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register/70"
           onClick={() => setViewMonth(addMonths(viewMonth, 1) > addMonths(currentPeriod, 12) ? viewMonth : addMonths(viewMonth, 1))}
         >
           <ChevronRight className="flip-rtl" aria-hidden />
