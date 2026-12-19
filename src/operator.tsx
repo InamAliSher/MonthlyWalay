@@ -1,32 +1,96 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, MessageCircle, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, MessageCircle, Plus, Trash2 } from "lucide-react";
 import { archivedWala, isScheduled, rateAt, restoredWala, toggledClosedMonths } from "./domain/bill";
 import { addDays, addMonths, dateLabel, monthLabel, monthOf, nowIso } from "./domain/dates";
 import { mergeStates } from "./domain/merge";
 import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
-import { buildOperatorSeed, confirmRoute, moveHouse, operatorTotals, routeHouses } from "./domain/operator";
+import {
+  buildOperatorSeed,
+  changeHouseRate,
+  confirmRoute,
+  deleteMoney,
+  editHouse,
+  markSent,
+  moveHouse,
+  OPERATOR_CAPS,
+  operatorShareBlock,
+  operatorTotals,
+  routeHouses
+} from "./domain/operator";
 import { emptyState, uid } from "./domain/seed";
 import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
-import { validateState } from "./domain/validate";
+import { salvageState, validateState } from "./domain/validate";
 import { PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
 
 const KEYS = { demo: "mw-operator-demo-v1", real: "mw-operator-real-v1" } as const;
+const PREF_KEY = "mw-operator-pref-v1";
+const MAX_IMPORT_BYTES = 12_000_000;
 type OpMode = keyof typeof KEYS;
 const inputCls = "mt-1 min-h-12 w-full rounded-md border border-register/70 bg-paper px-3";
 const btn = "min-h-12 rounded-md px-3 py-2 font-bold break-words";
 
-function load(mode: OpMode, today: string, lang: Lang): AppState {
+interface LoadResult {
+  state: AppState;
+  base: AppState;
+  corruptRaw: string | null;
+  corrupt: { kept: number; dropped: number } | null;
+}
+
+function readModePref(): OpMode {
   try {
-    const raw = localStorage.getItem(KEYS[mode]);
-    if (raw) {
-      const v = validateState(JSON.parse(raw), today);
-      if (v.ok) return { ...v.state, lang };
-    }
+    const p = JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as { mode?: string };
+    return p.mode === "real" ? "real" : "demo";
   } catch {
-    /* fresh below */
+    return "demo";
   }
-  return mode === "demo" ? { ...buildOperatorSeed(today), lang } : { ...emptyState(lang), onboarded: true };
+}
+
+/**
+ * Stored load never passes `today`: a clock moved backwards must
+ * not make the operator's own route unreadable. Corrupt data is
+ * preserved under a side key and salvaged per record, mirroring
+ * the household load; the main key is not overwritten until the
+ * operator actually edits (see persist's untouched check).
+ */
+function load(mode: OpMode, today: string, lang: Lang): LoadResult {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(KEYS[mode]);
+  } catch {
+    raw = null;
+  }
+  if (raw) {
+    try {
+      const v = validateState(JSON.parse(raw));
+      if (v.ok) return { state: { ...v.state, lang }, base: { ...v.state, lang }, corruptRaw: null, corrupt: null };
+    } catch {
+      /* corrupt below */
+    }
+    try {
+      localStorage.setItem(`mw-operator-${mode}-corrupt`, raw);
+    } catch {
+      /* copy may not fit; salvage below still runs from memory */
+    }
+    let salvaged = null;
+    try {
+      salvaged = salvageState(JSON.parse(raw));
+    } catch {
+      salvaged = null;
+    }
+    if (salvaged && salvaged.keptWalay + salvaged.keptEntries + salvaged.keptMoney > 0) {
+      return {
+        state: { ...salvaged.state, lang },
+        base: { ...salvaged.state, lang },
+        corruptRaw: raw,
+        corrupt: { kept: salvaged.keptWalay + salvaged.keptEntries + salvaged.keptMoney, dropped: salvaged.dropped }
+      };
+    }
+    const fresh = mode === "demo" ? { ...buildOperatorSeed(today), lang } : { ...emptyState(lang), onboarded: true };
+    return { state: fresh, base: fresh, corruptRaw: raw, corrupt: { kept: 0, dropped: salvaged?.dropped ?? 0 } };
+  }
+  const fresh = mode === "demo" ? { ...buildOperatorSeed(today), lang } : { ...emptyState(lang), onboarded: true };
+  return { state: fresh, base: fresh, corruptRaw: null, corrupt: null };
 }
 
 export function OperatorScreen({
@@ -40,49 +104,119 @@ export function OperatorScreen({
   hide: boolean;
   showToast: (m: string) => void;
 }) {
-  const [mode, setMode] = useState<OpMode>("demo");
-  const [state, setState] = useState<AppState>(() => load("demo", today, lang));
+  const [initial] = useState(() => {
+    const m = readModePref();
+    return { mode: m, load: load(m, today, lang) };
+  });
+  const [mode, setMode] = useState<OpMode>(initial.mode);
+  const [state, setState] = useState<AppState>(initial.load.state);
+  const [corrupt, setCorrupt] = useState(initial.load.corrupt);
   const [date, setDate] = useState(today);
   const [month, setMonth] = useState(monthOf(today));
   const [showAdd, setShowAdd] = useState(false);
   const [payFor, setPayFor] = useState<string | null>(null);
+  const [editFor, setEditFor] = useState<string | null>(null);
+  const [awaitingSent, setAwaitingSent] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ summary: string; next: AppState } | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [payKind, setPayKind] = useState<MoneyKind>("payment");
-  const baseRef = useRef(state);
+  const baseRef = useRef(initial.load.base);
+  const corruptRawRef = useRef<string | null>(initial.load.corruptRaw);
+  const replaceRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
-  const persist = (next: AppState, m: OpMode) => {
+  /**
+   * Save with cross-tab three-way merge, unless this save is an
+   * import replace. Untouched state (just loaded, incl. a salvaged
+   * or fresh state over a corrupt key) is never written back, so
+   * opening the tab cannot overwrite corrupt data. Stored data
+   * this build cannot read (and did not already preserve) is kept
+   * and the save refused rather than rolled back.
+   */
+  const persist = (next: AppState, m: OpMode): boolean => {
     try {
-      const raw = localStorage.getItem(KEYS[m]);
       let toWrite = next;
-      if (raw && raw !== JSON.stringify(baseRef.current)) {
-        const v = validateState(JSON.parse(raw), today);
-        if (v.ok) toWrite = mergeStates(baseRef.current, next, v.state);
+      if (!replaceRef.current) {
+        if (JSON.stringify(next) === JSON.stringify(baseRef.current)) return true;
+        const raw = localStorage.getItem(KEYS[m]);
+        if (raw && raw !== JSON.stringify(baseRef.current)) {
+          let stored: AppState | null = null;
+          try {
+            const v = validateState(JSON.parse(raw));
+            if (v.ok) stored = v.state;
+          } catch {
+            stored = null;
+          }
+          if (stored) toWrite = mergeStates(baseRef.current, next, stored);
+          else if (raw !== corruptRawRef.current) {
+            try {
+              localStorage.setItem(`mw-operator-${m}-corrupt`, raw);
+            } catch {
+              /* refusal below still protects the main key */
+            }
+            showToast(t(lang, "storageFull"));
+            return false;
+          }
+        }
       }
       localStorage.setItem(KEYS[m], JSON.stringify(toWrite));
+      corruptRawRef.current = null;
       baseRef.current = toWrite;
+      replaceRef.current = false;
       if (toWrite !== next) setState(toWrite);
+      return true;
     } catch {
       showToast(t(lang, "storageFull"));
+      return false;
     }
   };
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
   useEffect(() => {
-    const id = setTimeout(() => persist(stateRef.current, mode), 250);
+    const id = setTimeout(() => persistRef.current(stateRef.current, modeRef.current), 250);
     return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, mode]);
+  // Flush on unmount (tab switch inside the 250ms debounce) and
+  // when the page hides, so the last tap is never lost.
+  useEffect(() => {
+    const flush = () => persistRef.current(stateRef.current, modeRef.current);
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
 
   const update = (fn: (s: AppState) => AppState) =>
     setState((prev) => ({ ...fn(prev), lang, hideAmounts: hide, demoMode: mode === "demo", updatedAt: nowIso() }));
 
   const switchMode = (next: OpMode) => {
-    persist(stateRef.current, mode);
+    if (next === mode) return;
+    if (!persist(stateRef.current, mode)) return;
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify({ mode: next }));
+    } catch {
+      /* pref is best-effort; the route data itself saved above */
+    }
     const loaded = load(next, today, lang);
-    baseRef.current = loaded;
+    baseRef.current = loaded.base;
+    corruptRawRef.current = loaded.corruptRaw;
+    replaceRef.current = false;
+    setCorrupt(loaded.corrupt);
     setMode(next);
-    setState(loaded);
+    setState(loaded.state);
     setPayFor(null);
+    setEditFor(null);
+    setAwaitingSent(null);
+    setPendingImport(null);
   };
 
   const houses = routeHouses(state);
@@ -94,16 +228,14 @@ export function OperatorScreen({
 
   const setEntry = (w: Wala, status: "aaya" | "nagha" | null, qtyMilli?: number) => {
     if (date > today) return showToast(t(lang, "futureBlocked"));
+    const qty = Math.min(OPERATOR_CAPS.qtyMilli, Math.max(1, qtyMilli ?? w.defaultQtyMilli));
+    if (status && !entryFor(w.id) && state.entries.length >= OPERATOR_CAPS.entries) return showToast(t(lang, "storageFull"));
     update((s) => ({
       ...s,
       entries: [
         ...s.entries.filter((e) => !(e.walaId === w.id && e.date === date)),
         ...(status
-          ? [
-              status === "aaya"
-                ? { walaId: w.id, date, status, qtyMilli: qtyMilli ?? w.defaultQtyMilli, ratePaisa: rateAt(w, date) }
-                : { walaId: w.id, date, status }
-            ]
+          ? [status === "aaya" ? { walaId: w.id, date, status, qtyMilli: qty, ratePaisa: rateAt(w, date) } : { walaId: w.id, date, status }]
           : [])
       ]
     }));
@@ -113,6 +245,7 @@ export function OperatorScreen({
   const addPayment = (w: Wala) => {
     const amount = parseRsToPaisa(payAmount);
     if (!amount) return showToast(t(lang, "errorAmount"));
+    if (state.money.length >= OPERATOR_CAPS.money) return showToast(t(lang, "storageFull"));
     update((s) => ({
       ...s,
       money: [...s.money, { id: uid("op-pay"), walaId: w.id, date: today, appliesToMonth: month, kind: payKind, amountPaisa: amount }]
@@ -122,24 +255,26 @@ export function OperatorScreen({
     showToast(t(lang, "saved"));
   };
 
+  // Sent is marked only after a successful open/copy AND the
+  // operator confirming "bhej diya", like the household share: a
+  // blocked popup or failed copy must never stamp the month sent.
   const shareHouse = async (w: Wala) => {
     const bill = totals.bills.get(w.id);
     if (!bill) return;
+    const block = operatorShareBlock(w, month, today);
+    if (block) return showToast(t(lang, block === "future" ? "shareFuture" : "shareBeforeStart"));
     const text = billText(w, bill, lang, hide, today);
     if (w.whatsapp) {
-      window.open(whatsappUrl(text, w.whatsapp), "_blank", "noopener");
+      if (!window.open(whatsappUrl(text, w.whatsapp), "_blank", "noopener")) return showToast(t(lang, "copyFail"));
     } else {
       try {
         await navigator.clipboard.writeText(text);
         showToast(t(lang, "copied"));
       } catch {
-        showToast(t(lang, "copyFail"));
+        return showToast(t(lang, "copyFail"));
       }
     }
-    update((s) => ({
-      ...s,
-      walay: s.walay.map((x) => (x.id === w.id && !x.sentMonths.includes(month) ? { ...x, sentMonths: [...x.sentMonths, month] } : x))
-    }));
+    setAwaitingSent(w.id);
   };
 
   const downloadBackup = () => {
@@ -153,14 +288,45 @@ export function OperatorScreen({
   };
   const importBackup = async (file: File) => {
     try {
-      const v = validateState(JSON.parse(await file.text()), today);
+      if (file.size > MAX_IMPORT_BYTES) return showToast(t(lang, "importError"));
+      const v = validateState(JSON.parse((await file.text()).replace(/^\uFEFF/, "")), today);
       if (!v.ok || v.state.demoMode !== (mode === "demo")) return showToast(t(lang, "importError"));
-      baseRef.current = v.state;
-      setState({ ...v.state, lang });
-      showToast(t(lang, "saved"));
+      const names = v.state.walay
+        .slice(0, 8)
+        .map((w) => w.name)
+        .join(", ");
+      setPendingImport({
+        summary:
+          `${t(lang, "importConfirm")}\n${v.state.walay.length} / ${v.state.entries.length} / ${v.state.money.length} ${t(lang, "importSummary")}` +
+          (names ? `\n${names}${v.state.walay.length > 8 ? "…" : ""}` : "") +
+          `\n${t(lang, "importPreserveNote")}`,
+        next: { ...v.state, lang, hideAmounts: hide }
+      });
     } catch {
       showToast(t(lang, "importError"));
     }
+  };
+  const confirmImport = () => {
+    if (!pendingImport) return;
+    const next = pendingImport.next;
+    setPendingImport(null);
+    // Preserve the current route first, then REPLACE: replaceRef
+    // stops persist merging the old stored route back in.
+    const preserved = JSON.stringify({ ...stateRef.current, exportedAt: nowIso() });
+    try {
+      localStorage.setItem(`mw-operator-${mode}-preimport`, preserved);
+    } catch {
+      /* download below is the preserve copy */
+    }
+    const url = URL.createObjectURL(new Blob([preserved], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `monthly-walay-operator-before-import-${today}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    replaceRef.current = true;
+    setState(next);
+    if (persist(next, mode)) showToast(t(lang, "saved"));
   };
 
   return (
@@ -179,6 +345,52 @@ export function OperatorScreen({
           </button>
         ))}
       </div>
+
+      {corrupt && (
+        <div role="alert" className="mt-3 rounded-md border-2 border-margin p-3 text-sm">
+          <p className="font-bold text-margin">{t(lang, "corruptSalvage")}</p>
+          <p className="tabular mt-1">
+            {corrupt.kept} {t(lang, "keptRecords")} · {corrupt.dropped} {t(lang, "droppedRecords")}
+          </p>
+          <button
+            className={`${btn} mt-2 border border-margin text-margin`}
+            onClick={() => {
+              const rawCopy = corruptRawRef.current;
+              if (!rawCopy) return;
+              const url = URL.createObjectURL(new Blob([rawCopy], { type: "application/json" }));
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `monthly-walay-operator-kharab-copy-${today}.json`;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}
+          >
+            {t(lang, "downloadCorrupt")}
+          </button>
+        </div>
+      )}
+      {hide && (
+        <p role="alert" className="mt-3 rounded-md border border-margin/50 p-3 text-sm font-bold text-margin">
+          {t(lang, "hideAmountsWarn")}
+        </p>
+      )}
+      {pendingImport && (
+        <div role="alertdialog" aria-label={t(lang, "confirmAction")} className="mt-3 rounded-md border-2 border-margin p-3">
+          <p className="whitespace-pre-line text-sm font-semibold">{pendingImport.summary}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button className={`${btn} flex-[1_1_9rem] bg-margin text-paper`} onClick={confirmImport}>
+              {t(lang, "confirmAction")}
+            </button>
+            <button
+              autoFocus
+              className={`${btn} flex-[1_1_9rem] border border-register text-register`}
+              onClick={() => setPendingImport(null)}
+            >
+              {t(lang, "cancel")}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="tabular mt-4 grid grid-cols-2 gap-2 text-sm">
         <p className="rounded-md border border-register/60 p-3">
@@ -289,7 +501,8 @@ export function OperatorScreen({
                     </strong>
                     <button
                       aria-label={`${w.name} — ${t(lang, "qtyMore")}`}
-                      className="min-h-11 min-w-11 rounded-md border border-register/60 font-bold"
+                      className="min-h-11 min-w-11 rounded-md border border-register/60 font-bold disabled:opacity-40"
+                      disabled={(e?.qtyMilli ?? w.defaultQtyMilli) >= OPERATOR_CAPS.qtyMilli}
                       onClick={() => setEntry(w, "aaya", (e?.qtyMilli ?? w.defaultQtyMilli) + w.qtyStepMilli)}
                     >
                       +
@@ -350,8 +563,19 @@ export function OperatorScreen({
                 >
                   {t(lang, "adaigi")}
                 </button>
-                <button className={`${btn} flex-[1_1_7rem] bg-register text-paper`} onClick={() => void shareHouse(w)}>
+                <button
+                  className={`${btn} flex-[1_1_7rem] bg-register text-paper disabled:opacity-40`}
+                  disabled={operatorShareBlock(w, month, today) !== null}
+                  onClick={() => void shareHouse(w)}
+                >
                   <MessageCircle className="me-1 inline" size={16} aria-hidden /> {t(lang, "bhejein")}
+                </button>
+                <button
+                  className={`${btn} flex-[1_1_7rem] border border-ballpoint text-ballpoint`}
+                  aria-expanded={editFor === w.id}
+                  onClick={() => setEditFor(editFor === w.id ? null : w.id)}
+                >
+                  {t(lang, "editWala")}
                 </button>
                 <button
                   className={`${btn} flex-[1_1_7rem] border border-margin text-margin disabled:opacity-40`}
@@ -372,11 +596,50 @@ export function OperatorScreen({
                   {t(lang, "archive")}
                 </button>
               </div>
+              {awaitingSent === w.id && (
+                <button
+                  className={`${btn} mt-2 w-full border-2 border-margin text-margin`}
+                  onClick={() => {
+                    update((s) => markSent(s, w.id, month));
+                    setAwaitingSent(null);
+                    showToast(t(lang, "sentToast"));
+                  }}
+                >
+                  {t(lang, "bhejDiya")}
+                </button>
+              )}
+              {editFor === w.id && (
+                <EditHouse
+                  lang={lang}
+                  today={today}
+                  wala={w}
+                  onSave={(edit, ratePaisa, rateFrom) => {
+                    const edited = editHouse(state, w.id, edit);
+                    if (!edited) return showToast(t(lang, "errorAmount"));
+                    let next = edited;
+                    if (ratePaisa !== null && ratePaisa !== rateAt(w, rateFrom)) {
+                      const rated = changeHouseRate(edited, w.id, ratePaisa, rateFrom, today);
+                      if (!rated) return showToast(t(lang, rateFrom > today ? "rateFutureBlocked" : "rateBeforeStart"));
+                      next = rated;
+                    }
+                    update(() => next);
+                    setEditFor(null);
+                    showToast(t(lang, "saved"));
+                  }}
+                  showToast={showToast}
+                />
+              )}
               {payFor === w.id && (
                 <div className="mt-2 flex flex-wrap items-end gap-2">
                   <label className="min-w-0 flex-[1_1_8rem] text-sm font-semibold">
                     {t(lang, "amount")}
-                    <input className={inputCls} inputMode="decimal" value={payAmount} onChange={(ev) => setPayAmount(ev.target.value)} />
+                    <input
+                      className={inputCls}
+                      inputMode="decimal"
+                      maxLength={12}
+                      value={payAmount}
+                      onChange={(ev) => setPayAmount(ev.target.value)}
+                    />
                   </label>
                   <label className="min-w-0 flex-[1_1_8rem] text-sm font-semibold">
                     {t(lang, "opType")}
@@ -392,6 +655,32 @@ export function OperatorScreen({
                   </button>
                 </div>
               )}
+              {payFor === w.id &&
+                state.money
+                  .filter((m) => m.walaId === w.id && m.appliesToMonth === month)
+                  .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+                  .map((m) => (
+                    <p key={m.id} className="tabular mt-1 flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span>
+                        {dateLabel(m.date, lang)} ·{" "}
+                        {t(
+                          lang,
+                          m.kind === "advance" ? "advance" : m.kind === "payment" ? "adaigi" : m.kind === "bonus" ? "bonus" : "kamDiye"
+                        )}{" "}
+                        · <span dir="ltr">{formatRs(m.amountPaisa, hide)}</span> · {monthLabel(m.appliesToMonth, lang)}
+                      </span>
+                      <button
+                        aria-label={`${t(lang, "deleteEntry")} — ${dateLabel(m.date, lang)}, ${formatRs(m.amountPaisa, hide)}`}
+                        className="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-margin/60 text-margin"
+                        onClick={() => {
+                          update((s) => deleteMoney(s, m.id));
+                          showToast(t(lang, "deletedEntryToast"));
+                        }}
+                      >
+                        <Trash2 size={16} aria-hidden />
+                      </button>
+                    </p>
+                  ))}
             </li>
           );
         })}
@@ -430,7 +719,12 @@ export function OperatorScreen({
         {t(lang, "opBandAll")}
       </button>
 
-      <button className={`${btn} mt-4 w-full bg-register text-paper`} onClick={() => setShowAdd(!showAdd)} aria-expanded={showAdd}>
+      <button
+        className={`${btn} mt-4 w-full bg-register text-paper disabled:opacity-40`}
+        disabled={state.walay.length >= OPERATOR_CAPS.houses}
+        onClick={() => setShowAdd(!showAdd)}
+        aria-expanded={showAdd}
+      >
         <Plus className="me-1 inline" size={16} aria-hidden /> {t(lang, "opAddHouse")}
       </button>
       {showAdd && (
@@ -449,10 +743,23 @@ export function OperatorScreen({
 
       {archived.length > 0 && (
         <div className="mt-4">
-          <h3 className="font-bold text-ballpoint">{t(lang, "opArchivedHouses")}</h3>
+          <h3 className="font-bold text-ballpoint">
+            {t(lang, "opArchivedHouses")} · {t(lang, "opBaqiTotal")}{" "}
+            <span dir="ltr" className="tabular">
+              {formatRs(totals.archivedPositiveBaqiPaisa, hide)}
+            </span>
+          </h3>
           {archived.map((w) => (
             <p key={w.id} className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span dir="auto">{w.name}</span>
+              <span dir="auto">
+                {w.name}
+                {totals.bills.get(w.id) && (
+                  <span className="tabular text-ballpoint">
+                    {" "}
+                    · {t(lang, "baqi")} <span dir="ltr">{formatRs(totals.bills.get(w.id)!.baqiPaisa, hide)}</span>
+                  </span>
+                )}
+              </span>
               <button
                 className={`${btn} border border-register text-register`}
                 onClick={() => update((s) => ({ ...s, walay: s.walay.map((x) => (x.id === w.id ? restoredWala(x, today) : x)) }))}
@@ -468,13 +775,19 @@ export function OperatorScreen({
         <button className={`${btn} flex-[1_1_9rem] border border-register text-register`} onClick={downloadBackup}>
           {t(lang, "opBackup")}
         </button>
-        <label className={`${btn} flex-[1_1_9rem] cursor-pointer border border-register text-center text-register focus-within:outline-3 focus-within:outline-ballpoint`}>
+        <label
+          className={`${btn} flex-[1_1_9rem] cursor-pointer border border-register text-center text-register focus-within:outline-3 focus-within:outline-ballpoint`}
+        >
           {t(lang, "opImport")}
           <input
             type="file"
             accept="application/json,.json"
             className="sr-only"
-            onChange={(ev) => ev.target.files?.[0] && void importBackup(ev.target.files[0])}
+            onChange={(ev) => {
+              const file = ev.target.files?.[0];
+              ev.target.value = "";
+              if (file) void importBackup(file);
+            }}
           />
         </label>
       </div>
@@ -536,11 +849,11 @@ function AddHouse({
     >
       <label className="block text-sm font-semibold">
         {t(lang, "opHouseName")}
-        <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required />
+        <input className={inputCls} value={name} maxLength={OPERATOR_CAPS.name} onChange={(e) => setName(e.target.value)} required />
       </label>
       <label className="mt-2 block text-sm font-semibold">
         {t(lang, "opAddress")}
-        <input className={inputCls} value={address} onChange={(e) => setAddress(e.target.value)} />
+        <input className={inputCls} value={address} maxLength={OPERATOR_CAPS.address} onChange={(e) => setAddress(e.target.value)} />
       </label>
       <label className="mt-2 block text-sm font-semibold">
         {t(lang, "opType")}
@@ -555,18 +868,102 @@ function AddHouse({
       <div className="mt-2 grid grid-cols-2 gap-2">
         <label className="text-sm font-semibold">
           {t(lang, "rate")}
-          <input className={inputCls} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} required />
+          <input className={inputCls} inputMode="decimal" maxLength={12} value={rate} onChange={(e) => setRate(e.target.value)} required />
         </label>
         {def.rateType !== "fixed" && (
           <label className="text-sm font-semibold">
             {t(lang, "qty")} ({unitLabelDisplay(def.unitLabel, lang)})
-            <input className={inputCls} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} required />
+            <input className={inputCls} inputMode="decimal" maxLength={12} value={qty} onChange={(e) => setQty(e.target.value)} required />
           </label>
         )}
       </div>
       <label className="mt-2 block text-sm font-semibold">
         {t(lang, "whatsappNumber")}
-        <input className={inputCls} inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
+        <input className={inputCls} inputMode="tel" maxLength={20} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
+      </label>
+      <button className={`${btn} mt-3 w-full bg-register text-paper`} type="submit">
+        {t(lang, "save")}
+      </button>
+    </form>
+  );
+}
+
+function EditHouse({
+  lang,
+  today,
+  wala,
+  onSave,
+  showToast
+}: {
+  lang: Lang;
+  today: string;
+  wala: Wala;
+  onSave: (
+    edit: { name: string; address?: string; whatsapp?: string; defaultQtyMilli: number },
+    ratePaisa: number | null,
+    rateFrom: string
+  ) => void;
+  showToast: (m: string) => void;
+}) {
+  const [name, setName] = useState(wala.name);
+  const [address, setAddress] = useState(wala.address ?? "");
+  const [qty, setQty] = useState(formatQty(wala.defaultQtyMilli));
+  const [whatsapp, setWhatsapp] = useState(wala.whatsapp ?? "");
+  const [rate, setRate] = useState(String(rateAt(wala, today) / 100));
+  const [rateFrom, setRateFrom] = useState(today);
+  const submit = () => {
+    const qtyMilli = wala.rateType === "fixed" ? wala.defaultQtyMilli : parseQtyMilli(qty);
+    const ratePaisa = parseRateToPaisa(rate);
+    const wa = whatsapp.trim() ? normalizeWhatsapp(whatsapp) : undefined;
+    if (!name.trim()) return showToast(t(lang, "errorName"));
+    if (!qtyMilli || ratePaisa === null) return showToast(t(lang, "errorAmount"));
+    if (whatsapp.trim() && !wa) return showToast(t(lang, "errorWhatsapp"));
+    onSave({ name, address, ...(wa ? { whatsapp: wa } : {}), defaultQtyMilli: qtyMilli }, ratePaisa, rateFrom);
+  };
+  return (
+    <form
+      className="mt-2 rounded-md border border-register/60 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <label className="block text-sm font-semibold">
+        {t(lang, "opHouseName")}
+        <input className={inputCls} value={name} maxLength={OPERATOR_CAPS.name} onChange={(e) => setName(e.target.value)} required />
+      </label>
+      <label className="mt-2 block text-sm font-semibold">
+        {t(lang, "opAddress")}
+        <input className={inputCls} value={address} maxLength={OPERATOR_CAPS.address} onChange={(e) => setAddress(e.target.value)} />
+      </label>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <label className="text-sm font-semibold">
+          {t(lang, "nayaRate")} ({t(lang, "rate")})
+          <input className={inputCls} inputMode="decimal" maxLength={12} value={rate} onChange={(e) => setRate(e.target.value)} required />
+        </label>
+        <label className="text-sm font-semibold">
+          {t(lang, "rateFrom")}
+          <input
+            className={inputCls}
+            type="date"
+            max={today}
+            min={wala.startDate}
+            value={rateFrom}
+            onChange={(e) => setRateFrom(e.target.value)}
+            required
+          />
+        </label>
+        {wala.rateType !== "fixed" && (
+          <label className="text-sm font-semibold">
+            {t(lang, "qty")} ({unitLabelDisplay(wala.unitLabel, lang)})
+            <input className={inputCls} inputMode="decimal" maxLength={12} value={qty} onChange={(e) => setQty(e.target.value)} required />
+          </label>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-ballpoint">{t(lang, "rateChangeNote")}</p>
+      <label className="mt-2 block text-sm font-semibold">
+        {t(lang, "whatsappNumber")}
+        <input className={inputCls} inputMode="tel" maxLength={20} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
       </label>
       <button className={`${btn} mt-3 w-full bg-register text-paper`} type="submit">
         {t(lang, "save")}

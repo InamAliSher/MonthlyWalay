@@ -256,13 +256,21 @@ dialog {
   }
 }
 @media print {
-  :root {
+  /* Specificity: plain :root loses to :root[data-theme="dark"] and
+     :root:not([data-theme="light"]), so a dark-mode print kept the
+     raat palette. Name all three so print is always din kagaz. */
+  :root,
+  :root[data-theme="dark"],
+  :root:not([data-theme="light"]) {
+    color-scheme: light;
     --color-paper: #f6f3ea;
     --color-ink: #1f2a24;
     --color-register: #1e4634;
     --color-ballpoint: #24507a;
     --color-margin: #a93a2a;
     --color-faint: #55615a;
+    --color-rule: #c9d4e4;
+    --shadow-hard: none;
   }
   header,
   footer,
@@ -419,4 +427,18 @@ footer {
 }
 .weekday {
   line-height: 2.2;
+}
+
+/* 320px: language switch stays one row beside the theme toggle.
+   Tighter inline padding only; Nastaliq keeps its tall line box. */
+@media (max-width: 380px) {
+  .lang-switch {
+    gap: 0.125rem;
+  }
+  .lang-switch button {
+    padding-inline: 0.3rem;
+  }
+  .lang-switch .urdu {
+    padding-inline: 0.12em;
+  }
 }

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Monthly Walay — Mahinay ka hisaab, sirf tabdeeli likhein</title>
+    <title>Monthly Walay: Mahinay ka hisaab, sirf tabdeeli likhein</title>
     <meta
       name="description"
       content="Doodh, paani, akhbar aur kaam wali ka mahinay ka hisaab. Roz sirf tabdeeli likhein, mahinay ke aakhir mein baqi ki wajah ke saath hisaab bhejein. Na account, na password, hisaab aap ke phone mein rehta hai."
@@ -11,10 +11,10 @@
     <link rel="canonical" href="https://monthly-walay.pages.dev/about" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="about.css" />
-    <meta property="og:title" content="Monthly Walay — Mahinay ka hisaab, sirf tabdeeli likhein" />
+    <meta property="og:title" content="Monthly Walay: Mahinay ka hisaab, sirf tabdeeli likhein" />
     <meta
       property="og:description"
-      content="Wala ki copy par kul likha aata hai, wajah nahi. Monthly Walay farq ki wajah dhoondne mein madad karta hai."
+      content="Wala ki copy par raqam likhi aati hai, wajah nahi. Monthly Walay farq ki wajah dhoondne mein madad karta hai."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://monthly-walay.pages.dev/about" />
@@ -24,14 +24,15 @@
     <meta property="og:site_name" content="Monthly Walay" />
     <meta property="og:locale" content="ur_PK" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Monthly Walay — Mahinay ka hisaab, sirf tabdeeli likhein" />
+    <meta name="twitter:title" content="Monthly Walay: Mahinay ka hisaab, sirf tabdeeli likhein" />
     <meta
       name="twitter:description"
-      content="Wala ki copy par kul likha aata hai, wajah nahi. Monthly Walay farq ki wajah dhoondne mein madad karta hai."
+      content="Wala ki copy par raqam likhi aati hai, wajah nahi. Monthly Walay farq ki wajah dhoondne mein madad karta hai."
     />
     <meta name="twitter:image" content="https://monthly-walay.pages.dev/og.png" />
     <meta property="og:image:alt" content="Monthly Walay demo: Aaj ka hisaab, routine walay aur Demo label" />
-    <meta name="theme-color" content="#1e4634" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1e4634" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131b16" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -57,6 +58,8 @@
     <nav class="pagenav" aria-label="Is safhay par">
       <a href="#kaise">Kaise chalta hai</a>
       <a href="#milao">Farq milao</a>
+      <a href="#operator">Operator</a>
+      <a href="#rang">Din / Raat rang</a>
       <a href="#download">App download</a>
       <a href="#privacy">Privacy</a>
       <a href="#faq">Sawal jawab</a>
@@ -75,10 +78,12 @@
         </p>
         <div class="parchi" aria-label="Hisaab ki misaal">
           <p class="parchi-head">Doodh wala · misaal</p>
-          <p class="row"><span>Wala ki copy par kul</span><strong>Rs 10,800</strong></p>
-          <p class="row"><span>App ka kul</span><strong>Rs 10,360</strong></p>
+          <p class="row"><span>Wala ki poori raqam</span><strong>Rs 11,240</strong></p>
+          <p class="row"><span>App ka baqi</span><strong>Rs 10,800</strong></p>
           <p class="row farq"><span>Farq</span><strong>Rs 440</strong></p>
-          <p class="wajah">Wajah: 1 nagha din copy mein shamil tha, app mein nahi. 2 litre × Rs 220 = Rs 440. Hisaab mil gaya.</p>
+          <p class="wajah">
+            Wajah: 1 nagha din wala ki raqam mein shamil tha, app ke baqi mein nahi. 2 litre × Rs 220 = Rs 440. Hisaab mil gaya.
+          </p>
         </div>
       </section>
 
@@ -120,7 +125,8 @@
       <section id="milao">
         <h2>Wala ki copy se milao</h2>
         <p>
-          Wala ki copy par kul likha aata hai, wajah nahi. Jab wala ka kul aap ke kul se farq ho, copy wala kul likhein. App woh wajah bata
+          Wala ki copy par raqam likhi aati hai, wajah nahi. Jab wala ki raqam aap ke baqi se farq ho, wala jo poori raqam maang raha hai
+          woh likhein, sirf is mahinay ka kul nahi: pichla baqi us mein shamil ho aur advance ya adaigi kam ho chuki ho. App woh wajah bata
           deta hai jo raqam se poori milti ho: nagha din gin liye gaye, khali din shamil ho gaye, advance, adaigi, bonus ya katauti kam nahi
           hui, pichla baqi dobara lag gaya, ya poora mahina purane ya naye rate par lag gaya. Do wajahen barabar milein to app kisi ek ka
           naam nahi leta.
@@ -132,13 +138,37 @@
         </p>
       </section>
 
+      <section id="operator">
+        <h2>Operator ke liye</h2>
+        <p>
+          Jo roz route par ghar ghar jata hai, us ke liye app mein Operator tab hai. Route ke ghar aur patay, roz ka route, nagha, adaigi,
+          har ghar ka baqi, mahina band aur WhatsApp hisaab wahan milta hai. Yeh data ghar walay hisaab se alag rehta hai, aur is ka backup
+          bhi alag download hota hai.
+        </p>
+        <p>
+          Ghar ke liye app muft hai. Operator qeemat abhi tay nahi, is liye is build mein koi payment nahi hai. Cloud sync bhi abhi nahi
+          hai: operator data bhi is phone mein rehta hai, backup waqt par download kar lein.
+        </p>
+      </section>
+
+      <section id="rang">
+        <h2>Din, Raat ya Phone jaisa rang</h2>
+        <p>
+          App din ke safhay par bhi chalta hai aur raat walay safhay par bhi. Upar walay button se Din ya Raat karein, ya Settings mein
+          Phone jaisa chunein to rang phone ki setting ke saath badlega. Yeh sirf is phone ki pasand hai: rang hisaab ya backup mein shamil
+          nahi hota.
+        </p>
+        <p>Yeh safha bhi phone ke rang ke saath badalta hai. Print karne par hisaab din walay safhay par hi aata hai.</p>
+      </section>
+
       <section id="download">
         <h2>App download karein</h2>
         <div class="download-card">
           <p class="download-head">Android app · version 1.0.0 · 920 KB</p>
           <p>
-            Yeh wohi Monthly Walay hai jo browser mein chalta hai, Android app ki shakal mein. Hisaab wohi rehta hai jo is phone ke Chrome browser
-            mein hai; doosray browser ka hisaab app mein nahi aayega, backup se layein, aur app khud update ho jata hai jab website update ho. Android 7 ya us se naya chahiye.
+            Yeh wohi Monthly Walay hai jo browser mein chalta hai, Android app ki shakal mein. Hisaab wohi rehta hai jo is phone ke Chrome
+            browser mein hai; doosray browser ka hisaab app mein nahi aayega, backup se layein, aur app khud update ho jata hai jab website
+            update ho. Android 7 ya us se naya chahiye.
           </p>
           <p class="actions">
             <a class="cta" href="downloads/monthly-walay-1.0.0.apk" download>monthly-walay-1.0.0.apk download karein</a>
@@ -156,8 +186,9 @@
         </div>
         <h3>iPhone ya browser se lagana ho to</h3>
         <p>
-          iPhone par Safari mein <a href="./">app kholein</a>, Share dabayein, phir Add to Home Screen chunein. Android browser mein bhi
-          menu se Install ya Add to Home Screen milta hai. Baghair lagaye bhi app browser mein poora chalta hai.
+          iPhone par Safari mein <a href="./">app kholein</a>, Share dabayein, phir Add to Home Screen chunein. Seedhi baat: yeh tareeqa
+          abhi asal iPhone par aazmaya nahi gaya, aur hisaab Safari mein hi rehta hai, is liye backup download karte rahein. Android browser
+          mein bhi menu se Install ya Add to Home Screen milta hai. Baghair lagaye bhi app browser mein poora chalta hai.
         </p>
       </section>
 
@@ -180,8 +211,8 @@
         <h2>Aksar sawal</h2>
         <h3>Kya yeh muft hai?</h3>
         <p>
-          Ghar ke liye muft hai. Operator ke liye app mein Operator tab hai: route ke ghar aur patay, roz ka route, nagha, adaigi, har ghar
-          ka baqi, mahina band aur WhatsApp hisaab, sab ek jagah. Operator qeemat abhi tay nahi.
+          Ghar ke liye muft hai. Operator ke liye app mein Operator tab hai, tafseel <a href="#operator">Operator hisse</a> mein hai.
+          Operator qeemat abhi tay nahi.
         </p>
         <h3>Khali din ka paisa lagega?</h3>
         <p>

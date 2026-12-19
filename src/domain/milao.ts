@@ -1,5 +1,5 @@
 import { computeBill, isScheduled, rateAt, type Bill } from "./bill";
-import { addDays, eachDate, monthEnd, monthStart } from "./dates";
+import { addDays, eachDate, monthEnd, monthStart, weekday } from "./dates";
 import { cleanName } from "./share";
 import { entryAmountPaisa, formatRs } from "./money";
 import type { AppState, Lang, Wala } from "./types";
@@ -96,10 +96,15 @@ function candidatesFor(state: AppState, wala: Wala, bill: Bill, month: string, t
     const lastInMonth = inMonth[inMonth.length - 1];
     if (lastInMonth && lastInMonth.ratePaisa !== bill.fixedPaisa)
       out.push({ kind: "newRate", amountPaisa: lastInMonth.ratePaisa - bill.fixedPaisa });
-    if (bill.naghaDays > 0 && bill.scheduledDays > 0)
+    // Denominator is the FULL month's routine days: the fixed
+    // charge is for the whole month, so a wala deducting nagha
+    // pro-rata divides by the month, not by the days elapsed so
+    // far (bill.scheduledDays stops at today/start/archive).
+    const fullMonthDays = eachDate(monthStart(month), monthEnd(month)).filter((d) => wala.schedule.includes(weekday(d))).length;
+    if (bill.naghaDays > 0 && fullMonthDays > 0)
       out.push({
         kind: "nagha",
-        amountPaisa: -Math.round((bill.fixedPaisa * bill.naghaDays) / bill.scheduledDays),
+        amountPaisa: -Math.round((bill.fixedPaisa * bill.naghaDays) / fullMonthDays),
         days: bill.naghaDays
       });
   }

@@ -656,7 +656,7 @@ export default function App() {
               role="radiogroup"
               onKeyDown={radioKeys}
               aria-label={t(lang, "language")}
-              className="lang-switch flex max-w-full flex-wrap overflow-visible rounded-md border border-register bg-paper p-1"
+              className="lang-switch flex min-w-0 flex-1 flex-nowrap overflow-visible rounded-md border border-register bg-paper p-1"
             >
               {(["ur", "roman", "en"] as Lang[]).map((l) => (
                 <button
@@ -665,9 +665,9 @@ export default function App() {
                   aria-checked={lang === l}
                   tabIndex={lang === l ? 0 : -1}
                   onClick={() => update((s) => ({ ...s, lang: l }), false)}
-                  className={`min-h-11 min-w-[4.25rem] flex-[1_1_auto] rounded-[4px] px-3 text-sm font-semibold ${lang === l ? "bg-register text-paper" : "text-register"}`}
+                  className={`min-h-11 min-w-0 flex-1 rounded-[4px] px-1 text-sm font-semibold whitespace-nowrap sm:px-3 ${lang === l ? "bg-register text-paper" : "text-register"}`}
                 >
-                  <span className={l === "ur" ? "urdu px-2" : "px-1"} lang={l === "ur" ? "ur" : undefined}>
+                  <span className={l === "ur" ? "urdu px-1 sm:px-2" : "px-0.5 sm:px-1"} lang={l === "ur" ? "ur" : undefined}>
                     {l === "ur" ? "اردو" : l === "roman" ? "Roman" : "English"}
                   </span>
                 </button>
@@ -675,7 +675,7 @@ export default function App() {
             </div>
             <button
               type="button"
-              aria-label={t(lang, isDark ? "themeLight" : "themeDark")}
+              aria-label={t(lang, isDark ? "themeToLight" : "themeToDark")}
               aria-pressed={isDark}
               onClick={() => setTheme(isDark ? "light" : "dark")}
               className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register bg-paper text-register"
@@ -1305,7 +1305,7 @@ function AajScreen(props: {
                 {wala.rateType === "perUnit" && (
                   <span className="col-span-2 flex flex-wrap items-center gap-1" dir="ltr">
                     <button
-                      aria-label={`${displayName(wala, lang)} — ${t(lang, "qtyLess")}`}
+                      aria-label={`${displayName(wala, lang)}: ${t(lang, "qtyLess")}`}
                       className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
                       disabled={!!block || entry?.status === "nagha" || qty - wala.qtyStepMilli <= 0}
                       onClick={() => props.confirmDay(wala, viewDate, qty - wala.qtyStepMilli)}
@@ -1316,7 +1316,7 @@ function AajScreen(props: {
                       {formatQty(qty)}
                     </span>
                     <button
-                      aria-label={`${displayName(wala, lang)} — ${t(lang, "qtyMore")}`}
+                      aria-label={`${displayName(wala, lang)}: ${t(lang, "qtyMore")}`}
                       disabled={!!block || entry?.status === "nagha"}
                       className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
                       onClick={() => props.confirmDay(wala, viewDate, qty + wala.qtyStepMilli)}
@@ -1327,7 +1327,7 @@ function AajScreen(props: {
                 )}
                 <button
                   disabled={!!block}
-                  aria-label={`${displayName(wala, lang)} — ${CAME_VERB[lang][wala.preset]}`}
+                  aria-label={`${displayName(wala, lang)}: ${CAME_VERB[lang][wala.preset]}`}
                   title={block ? dayBlockMessage(lang, block) : undefined}
                   onClick={() => props.confirmDay(wala, viewDate, qty)}
                   className="h-full min-h-12 w-full min-w-0 rounded-md bg-register px-3 py-2 text-sm leading-snug font-bold break-words text-paper disabled:opacity-40"
@@ -1336,7 +1336,7 @@ function AajScreen(props: {
                 </button>
                 <button
                   disabled={viewDate > props.today || !scheduled}
-                  aria-label={`${displayName(wala, lang)} — ${t(lang, "nagha")}`}
+                  aria-label={`${displayName(wala, lang)}: ${t(lang, "nagha")}`}
                   title={viewDate > props.today ? t(lang, "futureBlocked") : !scheduled ? t(lang, "offSchedule") : undefined}
                   onClick={() => props.markNagha(wala, viewDate)}
                   className="h-full min-h-12 w-full min-w-0 rounded-md border-2 border-margin px-3 py-2 text-sm leading-snug font-bold break-words text-margin disabled:opacity-40"
@@ -1435,7 +1435,7 @@ function WalayScreen({
                   {displayName(wala, lang)}
                 </button>
                 <button
-                  aria-label={`${displayName(wala, lang)} — ${t(lang, "restore")}`}
+                  aria-label={`${displayName(wala, lang)}: ${t(lang, "restore")}`}
                   className="min-h-12 font-bold text-register underline"
                   onClick={() => {
                     update((s) => ({
@@ -1638,7 +1638,7 @@ function WalaDetail({
                   tabIndex={date === focusDate || (monthOf(focusDate) !== month && date === `${month}-01`) ? 0 : -1}
                   onFocus={() => setFocusDate(date)}
                   onClick={() => openSheet({ kind: "day", walaId, date })}
-                  aria-label={`${displayName(wala, lang)} — ${dateLabel(date, lang)}${date === today ? `, ${t(lang, "aaj")}` : ""} ${e ? t(lang, e.status) : khali ? t(lang, "khali") : date > today ? t(lang, "futureBlocked") : scheduled ? t(lang, "scheduled") : t(lang, "offSchedule")}`}
+                  aria-label={`${displayName(wala, lang)}: ${dateLabel(date, lang)}${date === today ? `, ${t(lang, "aaj")}` : ""} ${e ? t(lang, e.status) : khali ? t(lang, "khali") : date > today ? t(lang, "futureBlocked") : scheduled ? t(lang, "scheduled") : t(lang, "offSchedule")}`}
                   className={`flex min-h-12 flex-col items-center justify-center rounded-md border text-sm font-semibold ${date === today ? "ring-2 ring-margin ring-offset-1 ring-offset-paper" : ""} ${
                     e?.status === "aaya"
                       ? "border-register bg-paper font-extrabold text-register"
@@ -1746,7 +1746,7 @@ function WalaDetail({
                     {m.note ? ` · ${m.note}` : ""}
                   </span>
                   <button
-                    aria-label={`${t(lang, "deleteEntry")} — ${dateLabel(m.date, lang)}, ${formatRs(m.amountPaisa, state.hideAmounts)}`}
+                    aria-label={`${t(lang, "deleteEntry")}: ${dateLabel(m.date, lang)}, ${formatRs(m.amountPaisa, state.hideAmounts)}`}
                     className="flex min-h-12 min-w-12 items-center justify-center text-margin"
                     onClick={() => {
                       update((s) => ({ ...s, money: s.money.filter((x) => x.id !== m.id) }));
@@ -1932,7 +1932,7 @@ function MahinaScreen({
                   <span className="font-bold" dir="auto">
                     {displayName(wala, lang)}
                   </span>
-                  {" — "}
+                  {": "}
                   {t(lang, "kul")} {formatRs(bill.kulPaisa, state.hideAmounts)} · {t(lang, "diye")}{" "}
                   {formatRs(bill.diyePaisa, state.hideAmounts)} · {t(lang, "baqi")} {formatRs(bill.baqiPaisa, state.hideAmounts)}
                   {bill.khaliDays > 0 && (
@@ -2123,7 +2123,7 @@ function MahinaScreen({
                 <p className="min-h-5 text-xs text-ballpoint">{bill.khaliDays > 0 ? `${bill.khaliDays} ${t(lang, "khali")}` : "\u00a0"}</p>
                 <div className="mt-auto flex flex-wrap gap-2 pt-2">
                   <button
-                    aria-label={`${displayName(wala, lang)} — ${t(lang, "bhejein")}`}
+                    aria-label={`${displayName(wala, lang)}: ${t(lang, "bhejein")}`}
                     className="flex min-h-12 min-w-0 flex-[2_1_7rem] items-center justify-center gap-1 rounded-md bg-register px-3 py-2 leading-snug font-bold break-words text-paper"
                     onClick={() => openSheet({ kind: "share", walaId: wala.id, month: viewMonth })}
                   >
@@ -2131,7 +2131,7 @@ function MahinaScreen({
                     {t(lang, "bhejein")}
                   </button>
                   <button
-                    aria-label={`${displayName(wala, lang)} — ${t(lang, (wala.closedMonths ?? []).includes(viewMonth) ? "mahinaKholein" : "mahinaBand")}`}
+                    aria-label={`${displayName(wala, lang)}: ${t(lang, (wala.closedMonths ?? []).includes(viewMonth) ? "mahinaKholein" : "mahinaBand")}`}
                     disabled={viewMonth > monthOf(today) || viewMonth < monthOf(wala.startDate)}
                     title={
                       viewMonth > monthOf(today)
@@ -2153,7 +2153,7 @@ function MahinaScreen({
                     {t(lang, (wala.closedMonths ?? []).includes(viewMonth) ? "mahinaKholein" : "mahinaBand")}
                   </button>
                   <button
-                    aria-label={`${displayName(wala, lang)} — ${t(lang, "adaigi")}`}
+                    aria-label={`${displayName(wala, lang)}: ${t(lang, "adaigi")}`}
                     className="min-h-12 flex-[1_1_4.5rem] rounded-md border border-ballpoint px-3 py-2 leading-snug font-bold break-words text-ballpoint"
                     onClick={() => openSheet({ kind: "money", walaId: wala.id, month: viewMonth })}
                   >
@@ -2386,6 +2386,9 @@ function SettingsScreen({
                 try {
                   localStorage.removeItem(`mw-${mode}-corrupt`);
                   localStorage.removeItem(`mw-${mode}-preimport`);
+                  localStorage.removeItem("mw-operator-real-v1");
+                  localStorage.removeItem("mw-operator-real-corrupt");
+                  localStorage.removeItem("mw-operator-real-preimport");
                 } catch {
                   /* state overwrite below still runs */
                 }
@@ -2440,13 +2443,11 @@ function SettingsScreen({
         <h3 className="text-base font-extrabold text-register">{t(lang, "seedhiBaat")}</h3>
         <p>{t(lang, "storyFarq")}</p>
         <p>
-          {t(lang, "onboard1b")} {t(lang, "onboard2b")} {t(lang, "onboard3b")}
+          {t(lang, "sharePrivacy")} {t(lang, "backupWarn")}
         </p>
-        <p>{t(lang, "featuresLine")}</p>
-        <p>{t(lang, "sharePrivacy")}</p>
-        <p>{t(lang, "backupWarn")}</p>
-        <p>{t(lang, "faqKhali")}</p>
-        <p>{t(lang, "faqFarq")}</p>
+        <p>
+          {t(lang, "faqKhali")} {t(lang, "faqFarq")}
+        </p>
         <p>{t(lang, "installHelp")}</p>
         <p>
           {t(lang, "aboutLine")} {t(lang, "aiLine")}
@@ -3173,7 +3174,10 @@ function ShareSheet({
         if (!cardRef.current) return;
         await document.fonts.ready;
         const { domToBlob } = await import("modern-screenshot");
-        const blob = await domToBlob(cardRef.current, { scale: 2, backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--color-paper").trim() || "#F6F3EA" });
+        const blob = await domToBlob(cardRef.current, {
+          scale: 2,
+          backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--color-paper").trim() || "#F6F3EA"
+        });
         if (alive && blob) setPngBlob(blob);
         else if (alive) setPngFailed(true);
       } catch {

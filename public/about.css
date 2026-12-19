@@ -267,3 +267,23 @@ footer a {
     --faint: #aeb8ad;
   }
 }
+
+/* Print: din kagaz, even when the phone is in dark mode. */
+@media print {
+  :root {
+    color-scheme: light;
+    --paper: #ffffff;
+    --ink: #1f2a24;
+    --register: #1e4634;
+    --ballpoint: #24507a;
+    --margin: #a93a2a;
+    --faint: #55615a;
+  }
+  body {
+    background-image: none;
+  }
+  .top .cta,
+  .pagenav {
+    display: none;
+  }
+}
