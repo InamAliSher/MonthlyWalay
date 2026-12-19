@@ -40,3 +40,5 @@ Every production deploy of Monthly Walay to Cloudflare Pages (project `monthly-w
 | 2026-12-19 20:38 PKT | c4a893e                | fe696aae                           | https://monthly-walay.pages.dev                                                                                                                              | stale-demo/totals/share-card/large-font fixes, tests 81/81 |
 | 19 Dec 2026          | `1bb91ae`              | `8ab1ef65`                         | Mobile inspection fixes: switcher baseline, wordmark gap, equal Came/Missed, Mahina cards, switch, scroll top, focus, /about parchi/footer, tests 81/81      |
 | 19 Dec 2026          | `1c61d07`              | `634c801a`                         | Website download: Android APK on /about hero + download section, nav, FAQ, README download, tests 81/81 |
+| 19 Dec 2026 | `ca40bcb` | `c0063467` | Operator system live: route houses, daily route, payments, baqi, band, share, demo seed, tests 86/86 |
+| 19 Dec 2026 | `cb5b186` | `a135c38f` | Completeness fixes: rate cap, merge address, operator a11y, stable font path, cache headers, i18n parity test, tests 87/87 |
