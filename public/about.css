@@ -40,6 +40,7 @@ body {
   overflow: visible;
 }
 .top,
+.pagenav,
 main,
 footer {
   max-width: 44rem;
@@ -212,4 +213,44 @@ footer a {
   font-weight: 700;
   padding-block: 0.75rem;
   display: inline-block;
+}
+.pagenav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  padding-block: 0.5rem;
+  border-bottom: 1px solid rgb(30 70 52 / 25%);
+}
+.pagenav a {
+  color: var(--ballpoint);
+  font-weight: 700;
+  padding-block: 0.6rem;
+}
+.cta-alt {
+  background: var(--paper);
+  color: var(--register);
+  border: 2px solid var(--register);
+}
+.download-card {
+  border: 2px solid rgb(30 70 52 / 60%);
+  border-radius: 6px;
+  background: var(--paper);
+  padding: 1rem 1.25rem;
+}
+.download-head {
+  font-weight: 800;
+  color: var(--register);
+  margin-top: 0;
+}
+.hash {
+  display: block;
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  color: var(--faint);
+}
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
 }

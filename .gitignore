@@ -15,3 +15,6 @@ android/build/
 android/.gradle/
 *.apk
 *.aab
+
+# Signed release APK served from the website download section
+!public/downloads/*.apk
