@@ -611,7 +611,7 @@ export default function App() {
               role="radiogroup"
               onKeyDown={radioKeys}
               aria-label={t(lang, "language")}
-              className="flex max-w-full flex-wrap overflow-visible rounded-md border border-register bg-paper"
+              className="lang-switch flex max-w-full flex-wrap overflow-visible rounded-md border border-register bg-paper p-1"
             >
               {(["ur", "roman", "en"] as Lang[]).map((l) => (
                 <button
@@ -620,9 +620,11 @@ export default function App() {
                   aria-checked={lang === l}
                   tabIndex={lang === l ? 0 : -1}
                   onClick={() => update((s) => ({ ...s, lang: l }), false)}
-                  className={`min-h-11 px-3 text-sm font-semibold ${lang === l ? "bg-register text-paper" : "text-register"}`}
+                  className={`min-h-11 min-w-[4.25rem] flex-[1_1_auto] rounded-[4px] px-3 text-sm font-semibold ${lang === l ? "bg-register text-paper" : "text-register"}`}
                 >
-                  {l === "ur" ? "اردو" : l === "roman" ? "Roman" : "English"}
+                  <span className={l === "ur" ? "urdu px-2" : "px-1"} lang={l === "ur" ? "ur" : undefined}>
+                    {l === "ur" ? "اردو" : l === "roman" ? "Roman" : "English"}
+                  </span>
                 </button>
               ))}
             </div>
@@ -1135,7 +1137,7 @@ function AajScreen(props: {
   const pending = rows.filter((w) => isScheduled(w, viewDate) && !props.entryFor(w.id, viewDate));
   return (
     <section>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           aria-label={t(lang, "prevDay")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
@@ -1143,7 +1145,7 @@ function AajScreen(props: {
         >
           <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
-        <h2 className="min-w-0 flex-1 text-center text-lg font-extrabold text-register [overflow-wrap:normal]">
+        <h2 className="min-w-0 flex-[1_1_7rem] px-2 text-center text-lg font-extrabold text-register [overflow-wrap:break-word]">
           {viewDate === props.today ? `${t(lang, "today")} · ` : ""}
           {dateLabel(viewDate, lang)}
         </h2>
@@ -1874,7 +1876,7 @@ function MahinaScreen({
           )}
         </ul>
       </div>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           aria-label={t(lang, "prevMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
@@ -1882,7 +1884,7 @@ function MahinaScreen({
         >
           <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
-        <h2 className="min-w-0 flex-1 text-center text-lg font-extrabold text-register [overflow-wrap:normal]">
+        <h2 className="min-w-0 flex-[1_1_7rem] px-2 text-center text-lg font-extrabold text-register [overflow-wrap:break-word]">
           {monthLabel(viewMonth, lang)}
         </h2>
         <button

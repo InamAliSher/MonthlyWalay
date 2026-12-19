@@ -10,24 +10,24 @@ a katauti. At month end the baqi builds itself, working shown, ready to
 send on WhatsApp.
 
 **[Try the live demo](https://monthly-walay.pages.dev)** — it opens on a
-labelled fictional hisaab. No signup, no account, nothing to install.
+labelled fictional hisaab. No signup, no account, nothing to install to try it.
 [About Monthly Walay](https://monthly-walay.pages.dev/about) — منتھلی والے,
 how the farq milana works, privacy and FAQ.
 
-![Monthly Walay demo: Aaj ka hisaab aur Mahina baqi](https://monthly-walay.pages.dev/og.png)
+![Monthly Walay demo: Aaj ka hisaab, routine walay aur Demo label](https://monthly-walay.pages.dev/og.png)
 
-## Try it in 60 seconds
+## Try it
 
 1. Open the [live demo](https://monthly-walay.pages.dev). You are on
    **Aaj**, with the day's routine rows waiting.
-2. Tap **Sab routine se aaye**. A normal day is done. Tap **Nagha** on
-   one row instead, and only that change is written.
+2. Tap **Sab routine se aaye** for a normal day, or tap **Nagha** on
+   one row instead. Only that change is written.
 3. Open **Mahina**. Kul, diye, katauti, pichla baqi and baqi, with the
    working under each wala.
-4. Tap **Hisaab bhejein** on a wala. WhatsApp opens with the text ready;
-   the app never sends anything itself. A card image and copy-text are
-   there too.
-5. In that same sheet, open **Wala ki copy se milao** and write a
+4. Tap **Hisaab bhejein** on a wala. The share sheet shows the full
+   text and card first; the WhatsApp button then opens WhatsApp with
+   the text ready. The app never sends anything itself.
+5. At the top of that sheet, use **Wala ki copy se milao** and write a
    different kul. That is the farq check below.
 
 "Apna hisaab shuru karein" starts a clean household. Demo entries do not
