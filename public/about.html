@@ -6,7 +6,7 @@
     <title>Monthly Walay: Mahinay ka hisaab, sirf tabdeeli likhein</title>
     <meta
       name="description"
-      content="Doodh, paani, akhbar aur kaam wali ka mahinay ka hisaab. Roz sirf tabdeeli likhein, mahinay ke aakhir mein baqi ki wajah ke saath hisaab bhejein. Account nahi banana padta, chaahein to PIN laga lein, hisaab aap ke phone mein rehta hai."
+      content="Doodh, paani, akhbar aur kaam wali ka mahinay ka hisaab. Roz sirf tabdeeli likhein, mahinay ke aakhir mein baqi ki wajah ke saath hisaab bhejein. Account nahi banana padta, chaahein to PIN laga lein, sync band ho to hisaab aap ke phone mein rehta hai."
     />
     <link rel="canonical" href="https://monthly-walay.pages.dev/about" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -46,11 +46,12 @@
         "operatingSystem": "Android, Web",
         "inLanguage": ["ur-Latn-PK", "ur", "en"],
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "PKR" },
-        "description": "Mahinay ka hisaab, sirf tabdeeli likhein. Household vendor hisaab with farq ki wajah, no account, data stays on the phone."
+        "description": "Mahinay ka hisaab, sirf tabdeeli likhein. Household vendor hisaab with farq ki wajah, no account, data stays on the phone unless optional encrypted sync is turned on."
       }
     </script>
   </head>
   <body>
+    <a href="#main" class="skip">Seedha asal baat par jayein</a>
     <header class="top">
       <p class="wordmark">Monthly Walay <span class="urdu" lang="ur">منتھلی والے</span></p>
       <a class="cta cta-small" href="./">Demo kholein</a>
@@ -64,7 +65,7 @@
       <a href="#privacy">Privacy</a>
       <a href="#faq">Sawal jawab</a>
     </nav>
-    <main>
+    <main id="main">
       <section class="hero">
         <h1>Mahinay ka hisaab, sirf tabdeeli likhein.</h1>
         <p class="lede">
@@ -149,7 +150,7 @@
           bhi alag download hota hai.
         </p>
         <p>
-          Ghar ke liye app muft hai. Operator qeemat abhi tay nahi, is liye is build mein koi payment nahi hai. Cloud sync sirf personal ghar ke hisaab ke liye hai (Settings mein, band lifafay yani encrypted); demo data server par nahi jata, operator data is phone mein rehta hai, is liye operator backup waqt par download ya share kar lein.
+          Ghar ke liye app muft hai. Operator ke liye takreeban Rs 300 mahina andaza hai, qeemat abhi tay nahi, is liye is build mein koi payment nahi hai. Cloud sync sirf personal ghar ke hisaab ke liye hai (Settings mein, band lifafay yani encrypted); demo data server par nahi jata, operator data is phone mein rehta hai, is liye operator backup waqt par download ya share kar lein.
           Ghar pause karna ho to route mein hi Pause aur Resume milta hai, aur operator ka mahina bhi apni tareekh se shuru ho sakta hai.
         </p>
       </section>
@@ -198,7 +199,7 @@
       <section id="privacy">
         <h2>Hisaab aap ke phone mein rehta hai</h2>
         <p>
-          Account nahi banana padta, aur hisaab server par nahi jata. Data is browser mein save hota hai, is liye phone badlein ya browser
+          Account nahi banana padta, aur sync band ho to hisaab server par nahi jata. Sync chaahein to Settings se on karein, woh bhi band lifafay (encrypted) mein jata hai. Data is browser mein save hota hai, is liye phone badlein ya browser
           ka data saaf ho to backup se wapas aayega. Settings aakhri backup ka waqt dikhata hai aur purana ho to bata deta hai. Backup
           download ya share kar lein, ya password wala backup bana lein jo password ke baghair nahi khulta. Aam backup mein naam, number aur
           raqam hoti hai, use kisi ko dena aap ke haath mein hai. Wapas laana ho to backup import karein; pehle jaanch hoti hai, phir hisaab
@@ -293,7 +294,8 @@
           <a class="ghost-link" href="https://www.youtube.com/@MonthlyWalay">YouTube @MonthlyWalay</a>
         </p>
       </section>
-    </main>
+    <section><h2>Naya: ghar band, bill number, rasid</h2><p>Planned pause aur poora ghar band ek saath, JazzCash/Easypaisa/Raast adaigi ki rasid, bill number ke saath hisaab, Mahina CSV/print, paani bottle counter, walay search aur ek tap call.</p></section>
+</main>
     <footer>
       <p>Monthly Walay · <span class="urdu" lang="ur">منتھلی والے</span> · Ledger Express · Banao Express</p>
       <p class="footer-links">

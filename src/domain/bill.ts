@@ -199,6 +199,10 @@ export function pauseOverlapDays(wala: Wala, from: string, to: string, today?: s
  * between the edit and the restore.
  */
 export function scheduleEditedWala(wala: Wala, days: number[], today: string): Wala {
+  // No-days is the archive-gap encoding; a plain edit to [] would
+  // silently stop fixed charging and later retro-charge archived
+  // months. Refuse: pause/archive are the honest routes.
+  if (days.length === 0 && wala.schedule.length > 0) return wala;
   if (JSON.stringify([...days].sort()) === JSON.stringify([...wala.schedule].sort())) return { ...wala, schedule: days };
   if (wala.archivedAt) return { ...wala, schedule: days };
   return {
@@ -323,10 +327,13 @@ function monthTotals(
   // charges are every aaya entry in the month, scheduled or not, so
   // the day-by-day scheduled scan is skipped entirely.
   const routine = light ? [] : eachDate(rangeStart, rangeEnd).filter((d) => isRoutineDay(wala, d));
-  const pausedDates = routine.filter((d) => isPausedOn(wala, d));
-  const scheduled = routine.filter((d) => !isPausedOn(wala, d));
   const byDate = new Map<string, DayEntry>();
   for (const e of monthEntries) byDate.set(e.date, e);
+  // Confirmed aaya wins over pause (sync union can create overlap):
+  // it charges and counts as aaya, never inert behind a pause stamp.
+  const aayaOn = (d: string) => byDate.get(d)?.status === "aaya";
+  const pausedDates = routine.filter((d) => isPausedOn(wala, d) && !aayaOn(d));
+  const scheduled = routine.filter((d) => !isPausedOn(wala, d) || aayaOn(d));
   const scheduledSet = new Set(scheduled);
   let aaya = 0;
   let nagha = 0;
@@ -360,8 +367,7 @@ function monthTotals(
       !scheduledSet.has(e.date) &&
       e.date <= today &&
       e.date >= wala.startDate &&
-      (!wala.archivedAt || e.date <= wala.archivedAt) &&
-      !isPausedOn(wala, e.date)
+      (!wala.archivedAt || e.date <= wala.archivedAt)
     ) {
       aaya += 1;
       offScheduleDays += 1;

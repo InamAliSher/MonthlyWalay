@@ -69,10 +69,10 @@ export function parsePinRecord(raw: string | null): PinRecord | null {
       value.iterations > 1_000_000
     )
       return null;
-    unb64(value.salt);
-    unb64(value.hash);
-    unb64(value.recoverySalt);
-    unb64(value.recoveryHash);
+    if (!Number.isInteger(value.iterations)) return null;
+    if (unb64(value.salt).length !== 16 || unb64(value.recoverySalt).length !== 16) return null;
+    if (unb64(value.hash).length !== 32 || unb64(value.recoveryHash).length !== 32) return null;
+    if (typeof value.createdAt !== "string" || Number.isNaN(Date.parse(value.createdAt))) return null;
     return value as PinRecord;
   } catch {
     return null;
@@ -88,4 +88,11 @@ export async function verifyRecoveryCode(record: PinRecord, code: string): Promi
   const normalized = normalizeRecoveryCode(code);
   if (normalized.length !== 16) return false;
   return equal(await derive(normalized, unb64(record.recoverySalt), record.iterations), unb64(record.recoveryHash));
+}
+
+/** Tri-state: a present-but-corrupt PIN record must fail closed,
+ *  never open the hisaab as if no PIN was set. */
+export function pinRecordState(raw: string | null): "absent" | "valid" | "corrupt" {
+  if (!raw) return "absent";
+  return parsePinRecord(raw) ? "valid" : "corrupt";
 }

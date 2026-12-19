@@ -334,7 +334,9 @@ export function cashCollectedOn(state: AppState, date: string): number {
 
 const csvCell = (v: string | number): string => {
   const s = String(v);
-  // Neutralise spreadsheet formula injection from typed names.
+  // Numbers stay numbers (negative baqi must SUM in a spreadsheet);
+  // only text cells get formula-injection neutralising.
+  if (typeof v === "number" || /^-?\d+\.\d{2}$/.test(s)) return s;
   const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
@@ -350,7 +352,9 @@ export function monthCsv(state: AppState, month: string, today: string, walay: W
     return [
       w.name,
       w.address ?? "",
+      w.archivedAt ? "archived" : "active",
       rs(b.kulPaisa),
+      rs(b.bonusPaisa),
       rs(b.diyePaisa),
       rs(b.katautiPaisa),
       rs(b.pichlaBaqiPaisa),
@@ -363,9 +367,16 @@ export function monthCsv(state: AppState, month: string, today: string, walay: W
       .map(csvCell)
       .join(",");
   });
-  return ["name,address,kul,diye,katauti,pichla_baqi,baqi,aaya,nagha,khali,pause", ...rows].join("\n") + "\n";
+  return ["name,address,status,kul,bonus,diye,katauti,pichla_baqi,baqi,aaya,nagha,khali,pause", ...rows].join("\n") + "\n";
 }
 
 export function operatorCsv(state: AppState, month: string, today: string): string {
-  return monthCsv(state, month, today, routeHouses(state));
+  // Archived houses with baqi/activity still reconcile in the CSV.
+  const bills = computeBills(state, month, today);
+  const walay = state.walay.filter((w) => {
+    if (!w.archivedAt) return true;
+    const b = bills.get(w.id);
+    return !!b && (b.baqiPaisa !== 0 || b.kulPaisa !== 0 || b.diyePaisa !== 0);
+  });
+  return monthCsv(state, month, today, walay);
 }

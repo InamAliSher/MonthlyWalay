@@ -60,8 +60,13 @@ export default defineConfig({
         start_url: "/",
         scope: "/",
         display: "standalone",
-        background_color: "#F6F3EA",
-        theme_color: "#1E4634",
+        background_color: "#F3F5F1",
+        theme_color: "#17573A",
+        shortcuts: [
+          { name: "Aaj ka hisaab", short_name: "Aaj", url: "/#/aaj" },
+          { name: "Mahina", short_name: "Mahina", url: "/#/mahina" },
+          { name: "Operator", short_name: "Operator", url: "/#/operator" }
+        ],
         icons: [
           { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" },
@@ -93,7 +98,7 @@ export default defineConfig({
         // Operator and screenshot (dist-*) chunks ARE precached: both
         // are core flows (route hisaab, card image) and must open
         // offline first time, not only after a lucky online visit.
-        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "**/noto-nastaliq-urdu-latin-*", "og.png", "fonts/**", "icons/**"],
+        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "**/noto-nastaliq-urdu-latin-*", "og.png", "fonts/**", "icons/**", "about.html", "about.css", "assets/404.html"],
         runtimeCaching: [{ urlPattern: /\/assets\/.*\.js$/, handler: "StaleWhileRevalidate", options: { cacheName: "mw-js" } }],
         maximumFileSizeToCacheInBytes: 900000
       }

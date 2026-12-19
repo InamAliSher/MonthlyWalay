@@ -81,6 +81,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
   const lines: string[] = [];
   const defaultNames = Object.values(PRESET_NAMES).map((m) => m[wala.preset]);
   const shownName = defaultNames.includes(wala.name) ? PRESET_NAMES[lang][wala.preset] : cleanName(wala.name);
+  lines.push(`${t(lang, "billNo")}: MW-${bill.month.replace("-", "")}-${wala.id.slice(0, 6).toUpperCase()}${today ? ` · ${dateLabel(today, lang)}` : ""}`);
   lines.push(
     `${t(lang, "assalam")}, ${shownName || PRESET_NAMES[lang][wala.preset]}: ${periodLabel(bill.month, bill.billingStartDay, lang)} ${t(lang, "hisaabLine")}`
   );
@@ -124,6 +125,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
       ? `*${t(lang, negativeBaqiLabelKey(bill))}: ${formatRs(-bill.baqiPaisa, hide)}*`
       : `*${t(lang, "baqi")}: ${formatRs(bill.baqiPaisa, hide)}*`
   );
+  if (bill.baqiPaisa <= 0 && bill.kulPaisa > 0) lines.push(`✓ ${t(lang, "adaHoGaya")}`);
   if (today && bill.month === periodOf(today, bill.billingStartDay)) lines.push(t(lang, "abhiTak"));
   lines.push(t(lang, "checkLine"));
   lines.push(t(lang, "shukriya"));

@@ -6,10 +6,10 @@ const b64 = (bytes: Uint8Array) => {
 };
 const unb64 = (value: string) => Uint8Array.from(atob(value), (ch) => ch.charCodeAt(0));
 
-async function keyFor(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
+async function keyFor(passphrase: string, salt: Uint8Array, iterations = ITERATIONS): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations: ITERATIONS },
+    { name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations },
     material,
     { name: "AES-GCM", length: 256 },
     false,
@@ -28,7 +28,9 @@ export interface EncryptedBackup {
 }
 
 export async function encryptBackupText(plainText: string, passphrase: string): Promise<string> {
-  if (passphrase.length < 8) throw new Error("Passphrase kam se kam 8 characters ka rakhein.");
+  passphrase = passphrase.normalize("NFC");
+  if (passphrase.length < 10 || /^(.)\1+$/.test(passphrase) || ["password123", "1234567890", "qwertyuiop"].includes(passphrase.toLowerCase()))
+    throw new Error("Passphrase kam se kam 10 characters ka, aasan wala na rakhein.");
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await keyFor(passphrase, salt);
@@ -60,13 +62,13 @@ export async function decryptBackupText(text: string, passphrase: string): Promi
     value.monthlyWalayBackup !== 1 ||
     value.encrypted !== true ||
     value.kdf !== "PBKDF2-SHA256" ||
-    value.iterations !== ITERATIONS ||
+    typeof value.iterations !== "number" || !Number.isInteger(value.iterations) || value.iterations < 50_000 || value.iterations > 2_000_000 ||
     typeof value.salt !== "string" ||
     typeof value.iv !== "string" ||
     typeof value.data !== "string"
   )
     throw new Error("Protected backup sahi nahi hai.");
-  const key = await keyFor(passphrase, unb64(value.salt));
+  const key = await keyFor(passphrase.normalize("NFC"), unb64(value.salt), value.iterations);
   const plain = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: unb64(value.iv) as BufferSource },
     key,

@@ -44,6 +44,8 @@ export const MAX_CIPHERTEXT_CHARS = 1024 * 1024;
 const MIN_CIPHERTEXT_CHARS = 38; // 12-byte iv + 16-byte GCM tag, base64url
 const MAX_OPS_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_SMALL_BODY_BYTES = 4 * 1024;
+const MAX_OPS_PER_HOUSEHOLD = 100_000;
+const MAX_PULL_PAGE_CHARS = 2 * 1024 * 1024;
 
 // Real client values: householdId is base64url(16 bytes) = 22 chars,
 // authToken is base64url(32 bytes) = 43 chars, op ids look like
@@ -169,6 +171,8 @@ async function pushOps(env: RelayEnv, request: Request): Promise<Response> {
       return fail(400, "invalid_op");
     }
   }
+  const countRow = await env.DB.prepare("SELECT COUNT(*) AS n FROM ops WHERE household_id = ?").bind(householdId).first<{ n: number }>();
+  if ((countRow?.n ?? 0) + ops.length > MAX_OPS_PER_HOUSEHOLD) return fail(413, "household_full");
   // INSERT OR IGNORE: retrying a push can never duplicate an op, and a
   // repeated id keeps the first ciphertext (ids are idempotency keys).
   await runAll(
@@ -200,11 +204,19 @@ async function pullOps(env: RelayEnv, request: Request, url: URL): Promise<Respo
   const { results } = await env.DB.prepare("SELECT seq, op_id, ciphertext FROM ops WHERE household_id = ? AND seq > ? ORDER BY seq LIMIT ?")
     .bind(householdId, after, limit + 1)
     .all<{ seq: number; op_id: string; ciphertext: string }>();
-  const page = results.slice(0, limit);
+  // Byte-cap the page too: 500 x 1 MiB ops must not become a
+  // 500 MB response. At least one op always goes out.
+  const page: typeof results = [];
+  let chars = 0;
+  for (const r of results.slice(0, limit)) {
+    if (page.length && chars + r.ciphertext.length > MAX_PULL_PAGE_CHARS) break;
+    page.push(r);
+    chars += r.ciphertext.length;
+  }
   return json({
     ops: page.map((r) => ({ id: r.op_id, ciphertext: r.ciphertext })),
     cursor: page.length ? page[page.length - 1]!.seq : after,
-    hasMore: results.length > limit
+    hasMore: results.length > page.length
   });
 }
 

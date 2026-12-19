@@ -55,6 +55,9 @@ export function milao(state: AppState, walaId: string, month: string, today: str
   let exactCount = 0;
   for (let mask = 1; mask < 1 << candidates.length; mask++) {
     const subset = candidates.filter((_, i) => mask & (1 << i));
+    // Whole month at old rate AND whole month at new rate is an
+    // impossible story; never an exact attribution.
+    if (subset.some((x) => x.kind === "oldRate") && subset.some((x) => x.kind === "newRate")) continue;
     if (subset.reduce((s, p) => s + p.amountPaisa, 0) === farq) {
       exactCount += 1;
       if (!best || subset.length < best.length) best = subset;
