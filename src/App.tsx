@@ -10,6 +10,7 @@ import {
   Home,
   MessageCircle,
   Milk,
+  Moon,
   Newspaper,
   NotebookPen,
   Plus,
@@ -17,6 +18,7 @@ import {
   Settings as SettingsIcon,
   Share2,
   ShoppingBasket,
+  Sun,
   Trash2,
   Undo2,
   Wheat,
@@ -263,6 +265,29 @@ export default function App() {
   const undoPillRef = useRef<HTMLButtonElement>(null);
   const [undoStack, setUndoStack] = useState<AppState[]>([]);
   const [online, setOnline] = useState(navigator.onLine);
+  // Theme is a device preference, not hisaab data: kept out of
+  // AppState/backup/import so sync and money paths never see it.
+  const [theme, setTheme] = useState<"system" | "light" | "dark">(() => {
+    try {
+      const v = localStorage.getItem("mw-theme");
+      return v === "light" || v === "dark" ? v : "system";
+    } catch {
+      return "system";
+    }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("mw-theme", theme);
+    } catch {
+      /* preference only; app still works */
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+    meta?.setAttribute("content", dark ? "#131B16" : "#1E4634");
+  }, [theme]);
+  const isDark =
+    theme === "dark" || (theme === "system" && typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches);
   const [updateReady, setUpdateReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<Event | null>(null);
   const [onboardStep, setOnboardStep] = useState(0);
@@ -648,6 +673,15 @@ export default function App() {
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              aria-label={t(lang, isDark ? "themeLight" : "themeDark")}
+              aria-pressed={isDark}
+              onClick={() => setTheme(isDark ? "light" : "dark")}
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register bg-paper text-register"
+            >
+              {isDark ? <Sun size={20} aria-hidden /> : <Moon size={20} aria-hidden />}
+            </button>
             {!online && (
               <span role="status" className="flex items-center gap-1 text-xs font-semibold text-margin">
                 <WifiOff size={14} aria-hidden /> {t(lang, "offlineShort")}
@@ -832,6 +866,8 @@ export default function App() {
               clearUndo={() => setUndoStack([])}
               showToast={showToast}
               today={today}
+              theme={theme}
+              setTheme={setTheme}
             />
           )}
         </main>
@@ -2152,7 +2188,9 @@ function SettingsScreen({
   setState,
   clearUndo,
   showToast,
-  today
+  today,
+  theme,
+  setTheme
 }: {
   lang: Lang;
   state: AppState;
@@ -2163,6 +2201,8 @@ function SettingsScreen({
   clearUndo: () => void;
   showToast: (m: string) => void;
   today: string;
+  theme: "system" | "light" | "dark";
+  setTheme: (t: "system" | "light" | "dark") => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
@@ -2275,6 +2315,23 @@ function SettingsScreen({
           onChange={(e) => update((s) => ({ ...s, hideAmounts: e.target.checked }), false)}
         />
       </label>
+      <div className={row}>
+        <span>{t(lang, "theme")}</span>
+        <div role="radiogroup" onKeyDown={radioKeys} aria-label={t(lang, "theme")} className="flex flex-wrap gap-1">
+          {(["light", "dark", "system"] as const).map((th) => (
+            <button
+              key={th}
+              role="radio"
+              aria-checked={theme === th}
+              tabIndex={theme === th ? 0 : -1}
+              onClick={() => setTheme(th)}
+              className={`min-h-11 rounded-md border border-register px-3 text-sm font-semibold ${theme === th ? "bg-register text-paper" : "text-register"}`}
+            >
+              {t(lang, th === "light" ? "themeLight" : th === "dark" ? "themeDark" : "themeSystem")}
+            </button>
+          ))}
+        </div>
+      </div>
       {mode === "demo" ? (
         <button className={row} onClick={() => switchMode("real")}>
           {t(lang, "startOwn")}
@@ -3116,7 +3173,7 @@ function ShareSheet({
         if (!cardRef.current) return;
         await document.fonts.ready;
         const { domToBlob } = await import("modern-screenshot");
-        const blob = await domToBlob(cardRef.current, { scale: 2, backgroundColor: "#F6F3EA" });
+        const blob = await domToBlob(cardRef.current, { scale: 2, backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--color-paper").trim() || "#F6F3EA" });
         if (alive && blob) setPngBlob(blob);
         else if (alive) setPngFailed(true);
       } catch {

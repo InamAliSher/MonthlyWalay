@@ -4,6 +4,12 @@ import { registerSW } from "virtual:pwa-register";
 import App from "./App";
 import "./index.css";
 
+try {
+  const v = localStorage.getItem("mw-theme");
+  if (v === "light" || v === "dark") document.documentElement.dataset.theme = v;
+} catch {
+  /* system theme via CSS media query */
+}
 const updateSW = registerSW({
   onNeedRefresh() {
     window.dispatchEvent(new CustomEvent("mw-update-ready"));

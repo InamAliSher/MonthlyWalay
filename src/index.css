@@ -16,6 +16,51 @@
   --font-sans: "Public Sans Variable", system-ui, sans-serif;
   --font-urdu: "Noto Nastaliq Urdu Variable", serif;
 }
+
+/* Dark mode: same notebook, raat wala safha. Deep register-green
+   paper, warm ink, lightened register/ballpoint/margin so every
+   text colour stays >= 7:1 on the dark paper (checked: ink 14.3,
+   register 9.1, ballpoint 8.6, margin 7.1, faint 8.6; paper text
+   on register/margin buttons 9.1 / 7.1). No grey SaaS palette. */
+:root {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #131b16;
+  --color-ink: #ede8d8;
+  --color-register: #8fc7a8;
+  --color-ballpoint: #93bade;
+  --color-margin: #e58f78;
+  --color-faint: #aeb8ad;
+  --color-rule: #3d5546;
+  --shadow-hard: 3px 3px 0 rgb(0 0 0 / 55%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-paper: #131b16;
+    --color-ink: #ede8d8;
+    --color-register: #8fc7a8;
+    --color-ballpoint: #93bade;
+    --color-margin: #e58f78;
+    --color-faint: #aeb8ad;
+    --color-rule: #3d5546;
+    --shadow-hard: 3px 3px 0 rgb(0 0 0 / 55%);
+  }
+}
+@media (hover: hover) {
+  :root[data-theme="dark"] button:hover,
+  :root[data-theme="dark"] a:hover {
+    filter: brightness(1.12);
+  }
+}
+@media (prefers-color-scheme: dark) and (hover: hover) {
+  :root:not([data-theme="light"]) button:hover,
+  :root:not([data-theme="light"]) a:hover {
+    filter: brightness(1.12);
+  }
+}
 html {
   background: var(--color-paper);
   scroll-padding-bottom: 6rem;
@@ -211,6 +256,14 @@ dialog {
   }
 }
 @media print {
+  :root {
+    --color-paper: #f6f3ea;
+    --color-ink: #1f2a24;
+    --color-register: #1e4634;
+    --color-ballpoint: #24507a;
+    --color-margin: #a93a2a;
+    --color-faint: #55615a;
+  }
   header,
   footer,
   nav,
