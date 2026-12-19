@@ -83,13 +83,23 @@ npx wrangler pages functions build --outfile /tmp/_worker.bundle \
   --output-config-path /tmp/functions-filepath-routing-config.json
 ```
 
+`wrangler pages functions build --outfile` does not read
+`wrangler.toml`, so its bundle metadata carries no bindings. Two
+extra steps, both with the Pages token, before creating the
+deployment (proven 19 Dec 2026, deployment `0093a173`):
+
+1. PATCH the project: `deployment_configs.production.d1_databases`
+   = `{"DB": {"id": "06a36313-7c9c-4341-a917-18d585c4d2b6"}}`.
+2. Inject `compatibility_date` and
+   `bindings: [{"type": "d1", "name": "DB", "id": "..."}]` into the
+   bundle's `metadata` part, the shape `wrangler pages deploy` sends.
+
 Then create the production deployment exactly like the static helper
 (upload-token -> assets/upload -> upsert-hashes -> deployments POST)
 with three extra multipart file fields: `_worker.bundle`,
-`_routes.json`, and `functions-filepath-routing-config.json` (the
-same fields `wrangler pages deploy` sends). Confirm project
-`monthly-walay` and branch `main` through the API before uploading,
-as the helper does.
+`_routes.json`, and `functions-filepath-routing-config.json`.
+Confirm project `monthly-walay` and branch `main` through the API
+before uploading, as the helper does.
 
 **Warning:** a later static-only Direct Upload (the plain helper)
 replaces the deployment without the Function and the relay 404s.

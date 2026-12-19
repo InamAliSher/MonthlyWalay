@@ -47,3 +47,4 @@ Every production deploy of Monthly Walay to Cloudflare Pages (project `monthly-w
 | 19 Dec 2026 | `8b26be0` | `943aefd9` | PIN lock, pause/resume, flexible month start, recovery/protected backup, farq tie honesty, tests 106/106 |
 | 19 Dec 2026 | `bba2e56` | `e466c279` | Operator month-start warning uses in-app confirm, tests 106/106 |
 | 19 Dec 2026 | `a0ec209` | `f9b24a27` | Purana baqi, operator search/load/cash-today/CSV, milao fixed-pause fix, backup kind guard, PIN demo guard, tests 112/112 |
+| 19 Dec 2026 | `de3e893` | `0093a173` | Optional cloud sync live: Pages Function relay /api/sync + D1 monthly-walay-sync binding DB, Settings pairing/conflicts, tests 135/135, production smoke create 201/push/pull/wrong-token 401/delete/pull-after-delete 401 |
