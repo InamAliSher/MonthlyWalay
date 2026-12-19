@@ -23,14 +23,19 @@ import {
   X
 } from "lucide-react";
 import {
+  archivedWala,
   baqiList,
   computeBill,
   computeBills,
   dayConfirmBlock,
+  fillBlankEntries,
   isScheduled,
   rangeNaghaBlock,
   rateAt,
+  restoredWala,
+  scheduleEditedWala,
   rateFromBlock,
+  toggledClosedMonths,
   type Bill,
   type DayConfirmBlock
 } from "./domain/bill";
@@ -48,10 +53,10 @@ import {
   todayLocal,
   weekday
 } from "./domain/dates";
-import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
+import { formatQty, formatRs, parseClaimedToPaisa, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
 import { buildSeed, emptyState, isStaleDemo, reseedIfStaleDemo, uid } from "./domain/seed";
 import { billText, negativeBaqiLabelKey, normalizeWhatsapp, whatsappUrl } from "./domain/share";
-import { milao, milaoText } from "./domain/milao";
+import { milao, milaoPartKey, milaoText } from "./domain/milao";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
 import { mergeStates } from "./domain/merge";
 import { salvageState, validateState } from "./domain/validate";
@@ -202,7 +207,38 @@ export default function App() {
     setViewDate((d) => (d === prev ? today : d));
     setViewMonth((m) => (m === monthOf(prev) ? monthOf(today) : m));
   }, [today]);
-  const [sheet, setSheet] = useState<Sheet>(null);
+  const [sheet, setSheetRaw] = useState<Sheet>(null);
+  const sheetHistoryRef = useRef(false);
+  // Sheet back: opening a sheet pushes one history entry so the
+  // phone/browser Back closes the sheet instead of leaving the tab.
+  // Switching sheet kind reuses the entry; closing by hand pops it.
+  const setSheet = useCallback(
+    (next: Sheet) => {
+      if (next && !sheet) {
+        try {
+          history.pushState({ mwSheet: true }, "");
+          sheetHistoryRef.current = true;
+        } catch {
+          sheetHistoryRef.current = false;
+        }
+        setSheetRaw(next);
+      } else if (!next && sheet && sheetHistoryRef.current) {
+        sheetHistoryRef.current = false;
+        setSheetRaw(null);
+        history.back();
+      } else setSheetRaw(next);
+    },
+    [sheet]
+  );
+  useEffect(() => {
+    const onPop = () => {
+      if (!sheetHistoryRef.current) return;
+      sheetHistoryRef.current = false;
+      setSheetRaw(null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const [bannerReloadConfirm, setBannerReloadConfirm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [toastSeq, setToastSeq] = useState(0);
@@ -233,6 +269,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang === "ur" ? "ur" : lang === "en" ? "en" : "ur-Latn-PK";
     document.documentElement.dir = dir;
+    document.title = `Monthly Walay: ${t(lang, "tagline")}`;
   }, [lang, dir]);
   useEffect(() => {
     const on = () => setOnline(true);
@@ -556,7 +593,7 @@ export default function App() {
         {t(lang, "skipToHisaab")}
       </a>
       <div className="mx-auto max-w-[480px] px-4 md:max-w-[760px] pb-28 pt-[max(1rem,env(safe-area-inset-top))]">
-        <header className="margin-line ps-3">
+        <header className="margin-line ps-3 print:hidden">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h1 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-2xl font-extrabold text-register">
@@ -773,7 +810,7 @@ export default function App() {
           )}
         </main>
 
-        <footer className="mt-8 ps-3 text-xs text-faint">
+        <footer className="mt-8 ps-3 text-xs text-faint print:hidden">
           Monthly Walay · {t(lang, "version")} <span dir="ltr">{__COMMIT__}</span>
         </footer>
       </div>
@@ -862,7 +899,11 @@ export default function App() {
               today={today}
               onClose={() => setSheet(null)}
               onSave={(wala) => {
-                update((s) => ({ ...s, walay: [...s.walay, { ...wala, sortOrder: Math.max(0, ...s.walay.map((w) => w.sortOrder)) + 1 }] }));
+                update((s) =>
+                  s.walay.length >= 100
+                    ? s
+                    : { ...s, walay: [...s.walay, { ...wala, sortOrder: Math.max(0, ...s.walay.map((w) => w.sortOrder)) + 1 }] }
+                );
                 setSheet(null);
                 showToast(t(lang, "saved"));
               }}
@@ -894,6 +935,10 @@ export default function App() {
             <MoneyForm
               lang={lang}
               walaId={sheet.walaId}
+              walaName={(() => {
+                const w = state.walay.find((x) => x.id === sheet.walaId);
+                return w ? displayName(w, lang) : "";
+              })()}
               initialMonth={sheet.month}
               today={today}
               onClose={() => setSheet(null)}
@@ -1018,7 +1063,7 @@ function SheetShell({
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
-      className="mb-0 mt-auto w-full max-w-[480px]"
+      className="mx-auto mb-0 mt-auto w-full max-w-[480px] md:max-w-[640px]"
     >
       <div className="sheet max-h-[88dvh] overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="mb-3 flex justify-end">
@@ -1178,7 +1223,11 @@ function AajScreen(props: {
                     ) : entry?.status === "nagha" ? (
                       <span className="stamp text-margin">{t(lang, "nagha")}</span>
                     ) : scheduled ? (
-                      t(lang, "routineGhost")
+                      wala.rateType === "fixed" ? (
+                        t(lang, "fixedMonth")
+                      ) : (
+                        t(lang, "routineGhost")
+                      )
                     ) : (
                       t(lang, "offSchedule")
                     )}
@@ -1228,7 +1277,6 @@ function AajScreen(props: {
                   {t(lang, "nagha")}
                 </button>
               </div>
-              {!scheduled && viewDate <= props.today && <p className="mt-1 text-xs text-ballpoint">{t(lang, "offSchedule")}</p>}
             </li>
           );
         })}
@@ -1257,12 +1305,14 @@ function WalayScreen({
   return (
     <section>
       <h2 className="text-lg font-extrabold text-register">{t(lang, "walay")}</h2>
+      {state.walay.length >= 100 && <p className="tabular mt-2 text-sm font-bold text-margin">100 / 100</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {PRESETS.map((p) => (
           <button
             key={p.id}
+            disabled={state.walay.length >= 100}
             onClick={() => openSheet({ kind: "addWala", preset: p.id })}
-            className="flex min-h-12 items-center gap-1 rounded-md border border-register bg-transparent px-3 font-semibold"
+            className="flex min-h-12 items-center gap-1 rounded-md border border-register bg-transparent px-3 font-semibold disabled:opacity-40"
           >
             <Plus size={16} aria-hidden />
             {PRESET_NAMES[lang][p.id]}
@@ -1323,19 +1373,7 @@ function WalayScreen({
                   onClick={() => {
                     update((s) => ({
                       ...s,
-                      walay: s.walay.map((w) => {
-                        if (w.id !== wala.id) return w;
-                        const { archivedAt: _drop, ...rest } = w;
-                        const history = [
-                          ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory).filter(
-                            (point) => point.from <= todayLocal()
-                          ),
-                          { from: todayLocal(), days: w.schedule }
-                        ]
-                          .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
-                          .sort((a, b) => a.from.localeCompare(b.from));
-                        return { ...rest, scheduleHistory: history };
-                      })
+                      walay: s.walay.map((w) => (w.id === wala.id ? restoredWala(w, todayLocal()) : w))
                     }));
                     showToast(t(lang, "restoredToast"));
                   }}
@@ -1471,7 +1509,7 @@ function WalaDetail({
         </button>
       </div>
       <div
-        className="mt-2 grid grid-cols-7 gap-1 text-center text-xs font-bold text-ballpoint"
+        className="mt-2 grid grid-cols-7 gap-1 text-center text-[11px] font-bold leading-tight text-ballpoint"
         dir={lang === "ur" ? "rtl" : "ltr"}
         aria-hidden
       >
@@ -1479,9 +1517,9 @@ function WalaDetail({
           ? ["اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"]
           : lang === "en"
             ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-            : ["Itwar", "Peer", "Mangal", "Budh", "Jumerat", "Juma", "Hafta"]
+            : ["Itw", "Peer", "Mang", "Budh", "Jume", "Juma", "Haft"]
         ).map((d) => (
-          <span key={d} className="break-words">
+          <span key={d} className="min-w-0 break-words">
             {d}
           </span>
         ))}
@@ -1558,19 +1596,7 @@ function WalaDetail({
         <button
           className="mt-3 min-h-12 w-full rounded-xl border-2 border-ballpoint font-bold text-ballpoint"
           onClick={() => {
-            update((s) => ({
-              ...s,
-              entries: [
-                ...s.entries,
-                ...bill.khaliDates.map((date) => ({
-                  walaId,
-                  date,
-                  status: "aaya" as const,
-                  qtyMilli: wala.defaultQtyMilli,
-                  ratePaisa: rateAt(wala, date)
-                }))
-              ]
-            }));
+            update((s) => ({ ...s, entries: fillBlankEntries(s, wala, bill.khaliDates) }));
             showToast(t(lang, "saved"));
           }}
         >
@@ -1679,7 +1705,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
           <span dir="auto">{displayName(wala, lang)}</span> · {monthLabel(bill.month, lang)}
         </h3>
         <span
-          className="urdu inline-flex h-11 w-11 -rotate-6 items-center justify-center rounded-full border-2 border-margin text-xl font-normal text-margin"
+          className="urdu seal inline-flex h-11 w-11 -rotate-6 items-center justify-center rounded-full border-2 border-margin text-lg font-normal text-margin"
           lang="ur"
           aria-hidden
         >
@@ -1774,7 +1800,7 @@ function MahinaScreen({
     return [...state.walay]
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((wala) => ({ wala, bill: byId.get(wala.id) ?? null }))
-      .filter((x) => x.bill && (!x.wala.archivedAt || x.bill.baqiPaisa !== 0));
+      .filter((x) => x.bill && (!x.wala.archivedAt || x.bill.baqiPaisa !== 0 || (x.wala.closedMonths ?? []).includes(viewMonth)));
   }, [state, viewMonth, today]);
   const totals = bills.reduce(
     (acc, { bill }) => ({
@@ -2016,7 +2042,7 @@ function MahinaScreen({
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button
                     aria-label={`${displayName(wala, lang)} — ${t(lang, "bhejein")}`}
-                    className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-register font-bold text-paper"
+                    className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-register px-3 font-bold text-paper"
                     onClick={() => openSheet({ kind: "share", walaId: wala.id, month: viewMonth })}
                   >
                     <Share2 size={16} aria-hidden />
@@ -2025,22 +2051,19 @@ function MahinaScreen({
                   <button
                     aria-label={`${displayName(wala, lang)} — ${t(lang, (wala.closedMonths ?? []).includes(viewMonth) ? "mahinaKholein" : "mahinaBand")}`}
                     disabled={viewMonth > monthOf(today) || viewMonth < monthOf(wala.startDate)}
-                    title={viewMonth > monthOf(today) ? t(lang, "shareFuture") : viewMonth < monthOf(wala.startDate) ? t(lang, "shareBeforeStart") : undefined}
+                    title={
+                      viewMonth > monthOf(today)
+                        ? t(lang, "shareFuture")
+                        : viewMonth < monthOf(wala.startDate)
+                          ? t(lang, "shareBeforeStart")
+                          : undefined
+                    }
                     className="min-h-12 rounded-xl border border-margin px-3 font-bold text-margin disabled:opacity-40"
                     onClick={() => {
                       const closed = (wala.closedMonths ?? []).includes(viewMonth);
                       update((st) => ({
                         ...st,
-                        walay: st.walay.map((w) =>
-                          w.id === wala.id
-                            ? {
-                                ...w,
-                                closedMonths: closed
-                                  ? (w.closedMonths ?? []).filter((m) => m !== viewMonth)
-                                  : [...(w.closedMonths ?? []), viewMonth].slice(-240)
-                              }
-                            : w
-                        )
+                        walay: st.walay.map((w) => (w.id === wala.id ? { ...w, closedMonths: toggledClosedMonths(w, viewMonth) } : w))
                       }));
                       showToast(t(lang, closed ? "mahinaKholein" : "mahinaBandShuda"));
                     }}
@@ -2157,6 +2180,7 @@ function SettingsScreen({
           a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
           setState({ ...next, demoMode: mode === "demo" });
+          clearUndo();
           showToast(t(lang, "saved"));
         }
       });
@@ -2202,7 +2226,7 @@ function SettingsScreen({
           type="checkbox"
           role="switch"
           checked={state.hideAmounts}
-          className="h-8 w-8 shrink-0 accent-register"
+          className="h-10 w-10 shrink-0 accent-register"
           onChange={(e) => update((s) => ({ ...s, hideAmounts: e.target.checked }), false)}
         />
       </label>
@@ -2544,22 +2568,16 @@ function EditWalaForm({
           walay: s.walay.map((w) => {
             if (w.id !== walaId) return w;
             const { whatsapp: _oldWhatsapp, ...restWala } = w;
-            return {
-              ...restWala,
-              ...(normalizedWhatsapp ? { whatsapp: normalizedWhatsapp } : {}),
-              name: name.trim(),
-              defaultQtyMilli: qtyMilli,
-              schedule: days,
-              scheduleHistory:
-                JSON.stringify([...days].sort()) === JSON.stringify([...w.schedule].sort())
-                  ? w.scheduleHistory
-                  : [
-                      ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
-                      { from: todayLocal(), days }
-                    ]
-                      .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
-                      .sort((a, b) => a.from.localeCompare(b.from))
-            };
+            return scheduleEditedWala(
+              {
+                ...restWala,
+                ...(normalizedWhatsapp ? { whatsapp: normalizedWhatsapp } : {}),
+                name: name.trim(),
+                defaultQtyMilli: qtyMilli
+              },
+              days,
+              todayLocal()
+            );
           })
         }));
         showToast(t(lang, "saved"));
@@ -2655,16 +2673,7 @@ function EditWalaForm({
           onClick={() => {
             update((s) => ({
               ...s,
-              walay: s.walay.map((w) => {
-                if (w.id !== walaId) return w;
-                const history = [
-                  ...(w.scheduleHistory.length === 0 ? [{ from: w.startDate, days: w.schedule }] : w.scheduleHistory),
-                  { from: addDays(todayLocal(), 1), days: [] as number[] }
-                ]
-                  .filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i)
-                  .sort((a, b) => a.from.localeCompare(b.from));
-                return { ...w, archivedAt: todayLocal(), scheduleHistory: history };
-              })
+              walay: s.walay.map((w) => (w.id === walaId ? archivedWala(w, todayLocal()) : w))
             }));
             showToast(t(lang, "archivedToast"));
             onClose();
@@ -2785,6 +2794,7 @@ function RateForm({
 function MoneyForm({
   lang,
   walaId,
+  walaName,
   initialMonth,
   today,
   onClose,
@@ -2793,6 +2803,7 @@ function MoneyForm({
 }: {
   lang: Lang;
   walaId: string;
+  walaName: string;
   initialMonth?: string | undefined;
   today: string;
   onClose: () => void;
@@ -2828,8 +2839,8 @@ function MoneyForm({
           setError(fieldError("mf", "month", t(lang, "errorMonth")));
           return;
         }
-        if (date > today && kind !== "advance") {
-          setError(fieldError("mf", "date", t(lang, "futureAdvance")));
+        if (date > today) {
+          setError(fieldError("mf", "date", t(lang, "futureBlocked")));
           return;
         }
         update((s) => ({
@@ -2843,7 +2854,9 @@ function MoneyForm({
         onClose();
       }}
     >
-      <h2 className="text-lg font-extrabold text-register">{t(lang, "paisay")}</h2>
+      <h2 className="text-lg font-extrabold text-register">
+        {t(lang, "paisay")} · <span dir="auto">{walaName}</span>
+      </h2>
       <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" onKeyDown={radioKeys} aria-label={t(lang, "paisay")}>
         {kinds.map(([id, label]) => (
           <button
@@ -2879,7 +2892,7 @@ function MoneyForm({
           type="date"
           value={date}
           min="2000-01-01"
-          max="2100-12-31"
+          max={today}
           onChange={(e) => setDate(e.target.value)}
           className={inputCls}
           required
@@ -2977,6 +2990,7 @@ function DayForm({
       >
         {CAME_VERB[lang][wala.preset]}
       </button>
+      {wala.rateType === "fixed" && !block && <p className="mt-2 text-sm font-semibold text-faint">{t(lang, "fixedFullMonthNote")}</p>}
       <FormErrorText error={error} prefix="df" />
       {blockWhy && (
         <p id="day-block-why" className="mt-1 text-sm font-semibold text-margin">
@@ -3241,7 +3255,7 @@ function ShareSheet({
           <button
             className="min-h-12 shrink-0 rounded-xl bg-register px-4 font-extrabold text-paper"
             onClick={() => {
-              const paisa = parseRsToPaisa(claimed);
+              const paisa = parseClaimedToPaisa(claimed);
               if (paisa === null) {
                 showToast(t(lang, "errorAmount"));
                 claimedRef.current?.focus();
@@ -3268,7 +3282,7 @@ function ShareSheet({
                 <ul className="mt-1 list-disc ps-5">
                   {(milaoResult.parts.length ? milaoResult.parts : milaoResult.candidates).map((part) => (
                     <li key={part.kind} dir="auto">
-                      {t(lang, ("milao" + part.kind[0]!.toUpperCase() + part.kind.slice(1)) as never)}
+                      {t(lang, milaoPartKey(part))}
                       {part.days ? ` (${part.days} ${t(lang, "days")})` : ""}:{" "}
                       <span dir="ltr">{formatRs(Math.abs(part.amountPaisa), state.hideAmounts)}</span>
                     </li>
@@ -3283,7 +3297,7 @@ function ShareSheet({
                 <ul className="mt-1 list-disc ps-5">
                   {milaoResult.candidates.map((part) => (
                     <li key={part.kind} dir="auto">
-                      {t(lang, ("milao" + part.kind[0]!.toUpperCase() + part.kind.slice(1)) as never)}
+                      {t(lang, milaoPartKey(part))}
                       {part.days ? ` (${part.days} ${t(lang, "days")})` : ""}:{" "}
                       <span dir="ltr">{formatRs(Math.abs(part.amountPaisa), state.hideAmounts)}</span>
                     </li>

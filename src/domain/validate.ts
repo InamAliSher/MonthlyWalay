@@ -36,11 +36,13 @@ const isInt = (v: unknown): v is number => typeof v === "number" && Number.isSaf
 
 // `today` is passed only on file import: a backup must not smuggle
 // in what the UI blocks (future aaya that would charge itself when
-// the date arrives, future rate, future non-advance cash, entries
+// the date arrives, future rate, future cash of any kind, entries
 // outside the wala's life). Stored-state load omits it, so a clock
-// change never makes a household's own data unreadable. A future
-// advance and the archive schedule point (tomorrow, days=[]) are
-// legitimate and stay allowed.
+// change never makes a household's own data unreadable. Cash is
+// dated when it changed hands, so an advance for next month is
+// cash today with appliesToMonth next month; a future cash date
+// would silently appear in the bill when the date arrives. The
+// archive schedule point (tomorrow, days=[]) stays allowed.
 export function validateState(raw: unknown, today?: string): { ok: true; state: AppState } | { ok: false; error: string } {
   if (!isObj(raw)) return { ok: false, error: "File sahi nahi hai." };
   if (raw.version !== 1) return { ok: false, error: "Version match nahi karta." };
@@ -188,7 +190,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
     if (typeof m.appliesToMonth !== "string" || !isMonthKey(m.appliesToMonth)) return { ok: false, error: "Mahina sahi nahi." };
     if (!KINDS.includes(String(m.kind))) return { ok: false, error: "Paisay ki qisam sahi nahi." };
     if (!isInt(m.amountPaisa) || m.amountPaisa <= 0 || m.amountPaisa > 100_000_000) return { ok: false, error: "Raqam had se bahar hai." };
-    if (today && m.date > today && m.kind !== "advance") return { ok: false, error: "Paisay ki date sahi nahi." };
+    if (today && m.date > today) return { ok: false, error: "Paisay ki date sahi nahi." };
     if (today && (m.appliesToMonth as string) > `${Number(today.slice(0, 4)) + 1}-${today.slice(5, 7)}`)
       return { ok: false, error: "Mahina sahi nahi." };
   }

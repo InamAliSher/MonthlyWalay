@@ -6,6 +6,8 @@ Monthly Walay is a small web app for the household walay who come every day or e
 
 At month end the baqi builds itself, with the working shown, ready to send on WhatsApp as text or a card image. WhatsApp opens with the text ready; the app never sends anything itself. Blank days are shown as khali and never charged quietly.
 
+If the wala's copy shows a different kul, open Mahina, then "Hisaab bhejein" on that wala, then "Wala ki copy se milao" in the share sheet: write their kul and the app looks for the farq wajah (nagha/khali days counted, advance/adaigi/katauti not deducted, pichla counted again or a pichla credit forgotten, whole month at the old/new rate, bonus left out) and names any residual it cannot explain instead of forcing a story. Mahina can be band (closed) with a stamp and reopened; sudhar edits after band move the next month's pichla, note only, no snapshot. Mahina also carries the operator nazara: baqi walay first, largest at the top, with a copyable baqi list. That glance is shipped; a full operator system is not built, and the operator payer (doodh/paani/van/cable, about Rs 300/month) is still only a hypothesis, not validated. Households are free.
+
 - Roman Urdu first, Urdu script with RTL, English third
 - No signup, no account, no backend. Hisaab stays in your browser
 - Designed to work offline after the first load and install where the browser supports it; real-phone and iOS proof pending
@@ -18,7 +20,7 @@ Honest limits: one browser, one hisaab; a shared phone means a shared hisaab, an
 
 Live: https://monthly-walay.pages.dev (opens on a labelled fictional demo; "Apna hisaab shuru karein" starts a clean household, demo entries do not copy over)
 
-Repo: https://github.com/InamAliSher/MonthlyWalay · YouTube: https://www.youtube.com/@MonthlyWalay (demo video pending record after freeze; no link until uploaded and checked signed-out)
+Repo: https://github.com/InamAliSher/MonthlyWalay · YouTube: https://www.youtube.com/@MonthlyWalay · Day 1 vlog (Short): https://youtube.com/shorts/F7oU4Gp0eiM (demo video pending record after freeze)
 
 ## Run it
 
@@ -37,34 +39,32 @@ Stack: React, TypeScript, Vite, Tailwind CSS, vite-plugin-pwa. Money is integer 
 
 ## Deploy log
 
-| Date (PKT)  | Commit                 | Link                               | Note                                                                              |
-| ----------- | ---------------------- | ---------------------------------- | --------------------------------------------------------------------------------- |
-| 17 Dec 2026 | 71ae8dd                | https://monthly-walay.pages.dev    | Gate 1 live, deployment 42610660                                                  |
-| 17 Dec 2026 | 6e01250                | https://monthly-walay.pages.dev    | Gate 1 full MUST, deployment dc0f1cac                                             |
-| 17 Dec 2026 | `71dd79b` to `733c20b` | `65368ad1`, `75f47e5d`, `d34d19af` | Overnight audit fixes, desktop two-column                                         |
-| 17 Dec 2026 | `82ae709`              | `c708cd80`                         | Knip clean, gated tools run                                                       |
-| 17 Dec 2026 | `edf5990`              | `863fa7f6`                         | CSP headers live via multipart _headers                                           |
-| 17 Dec 2026 | `151fafd`              | `1ed2f53f`                         | X1 tokens in @theme, sloplint 128 to 1                                            |
-| 17 Dec 2026 | `dcc1e99`              | `5b24ea29`                         | Contrast and radio roving                                                         |
-| 17 Dec 2026 | `26929d1` to `09a85f9` | `ad719b5c`                         | Copy, design and code audit fixes                                                 |
-| 17 Dec 2026 | `fff7d64`              | `dbbe08f4`                         | Journey audit fixes, tests 25/25, Lighthouse perf 93, CLS 0                       |
-| 17 Dec 2026 | `75664db`              | `6fa24fae`                         | Demo reseed guard, pichla index, font preload, Lighthouse perf 94, CLS 0          |
-| 17 Dec 2026 | `31c1059`              | `ed05f9b4`                         | Overnight manual/Gate2 audit fixes, tests 29/29                                   |
-| 17 Dec 2026 | `d5092f2`              | `55c03017`                         | Audit rerun fix: robots.txt + sitemap, harness proofs pass                        |
-| 17 Dec 2026 | `3df8389`              | `b29d8112`                         | DECIDE copy: fixed full-month line, pause archive note, limits                    |
-| 17 Dec 2026 | `35b82fe`              | `c9f10660`                         | Independent audit fixes, tests 30/30                                              |
-| 17 Dec 2026 | `ec150ee`              | `2c46a1b3`                         | Audit remainders: cross-tab merge, salvage, quota/share guards, tests 32/32       |
-| 17 Dec 2026 | `e3ba699`              | `1a304bbd`                         | Security audit fixes M1-M6, tests 32/32, 404/CSP/meta/print                       |
-| 17 Dec 2026 | `51393e5`              | `f54734e5`                         | Strict style-src hash, print summary, unknown-hash view, honest copy, tests 32/32 |
-| 18 Dec 2026 | `81453cc` to `32c5d48` | `07c7aa12` to `fd885cdb`           | Gate2 tools, sloplint rerun, manual-pass 9 fixes, tests 38/38                     |
-| 18 Dec 2026 | `e3b6aaf`              | `03b7765a`                         | Audit fuzz: import future guard, share localization, a11y focus/undo, tests 52/52 |
-| 18 Dec 2026 | `037df2d`              | `113cd3b5`                         | Remainders: form aria, calendar roving, import caps, share grammar, tests 59/59   |
-| 18 Dec 2026 | `e2f5417`              | `f8d86a7c`                         | Final rerun fixes: knip export, skip-link shift, 404 CSP style, tests 59/59       |
-| 18 Dec 2026 | `fe243e8` | `0b2a36b8` | Wala ki copy se milao: farq wajah (nagha/khali/advance/old rate), rate tay card, jawab loop, tests 64/64 |
-| 18 Dec 2026 | `c7a50e9` | `27743266` | Mahina band + sudhar lite: closedMonths stamp/reopen, tests 65/65 |
-| 18 Dec 2026 | `00d6a53` | `cf4b33a2` | Website seedhi baat: Settings farq/FAQ/privacy/install, SEO JSON-LD/OG/HSTS, tests 65/65 |
-| 18 Dec 2026 | `f21e5eb` | `330c8d06` | Operator nazara: sorted baqi list + copy list in Mahina, tests 66/66 |
-| 18 Dec 2026 | `899acf7` | `31346fe9` | Share card khali denominator matches WhatsApp text, tests 66/66 |
-
-Hisaab milana: wala ki copy ka kul alag ho to Share sheet mein woh kul likhein. App farq ki wajah dhoondta hai (nagha/khali din gin liye, advance/katauti kam nahi hua, pichla dobara, poora mahina purane/naye rate par) aur sirf wohi wajah batata hai jo farq poora milaye; na milay to bacha farq saaf likhta hai. Polite WhatsApp farq message tayyar milta hai. Mahina band karne par stamp lagta hai, sudhar par note aata hai, dobara khol sakte hain. Households ke liye free hai; Mahina mein operator nazara baqi wale pehle dikhata hai; operator payer (doodh/paani/van/cable, takreeban Rs 300/mahina) sirf hypothesis hai, validated nahi, poora operator system nahi bana.
-| 18 Dec 2026 | `89e8c03` | `5fcfb084` | Band future/pre-start guard, money month cap, adaigi milao wajah, merge band+sent, tests 68/68 |
+| Date (PKT)  | Commit                 | Link                               | Note                                                                                                     |
+| ----------- | ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 17 Dec 2026 | 71ae8dd                | https://monthly-walay.pages.dev    | Gate 1 live, deployment 42610660                                                                         |
+| 17 Dec 2026 | 6e01250                | https://monthly-walay.pages.dev    | Gate 1 full MUST, deployment dc0f1cac                                                                    |
+| 17 Dec 2026 | `71dd79b` to `733c20b` | `65368ad1`, `75f47e5d`, `d34d19af` | Overnight audit fixes, desktop two-column                                                                |
+| 17 Dec 2026 | `82ae709`              | `c708cd80`                         | Knip clean, gated tools run                                                                              |
+| 17 Dec 2026 | `edf5990`              | `863fa7f6`                         | CSP headers live via multipart _headers                                                                  |
+| 17 Dec 2026 | `151fafd`              | `1ed2f53f`                         | X1 tokens in @theme, sloplint 128 to 1                                                                   |
+| 17 Dec 2026 | `dcc1e99`              | `5b24ea29`                         | Contrast and radio roving                                                                                |
+| 17 Dec 2026 | `26929d1` to `09a85f9` | `ad719b5c`                         | Copy, design and code audit fixes                                                                        |
+| 17 Dec 2026 | `fff7d64`              | `dbbe08f4`                         | Journey audit fixes, tests 25/25, Lighthouse perf 93, CLS 0                                              |
+| 17 Dec 2026 | `75664db`              | `6fa24fae`                         | Demo reseed guard, pichla index, font preload, Lighthouse perf 94, CLS 0                                 |
+| 17 Dec 2026 | `31c1059`              | `ed05f9b4`                         | Overnight manual/Gate2 audit fixes, tests 29/29                                                          |
+| 17 Dec 2026 | `d5092f2`              | `55c03017`                         | Audit rerun fix: robots.txt + sitemap, harness proofs pass                                               |
+| 17 Dec 2026 | `3df8389`              | `b29d8112`                         | DECIDE copy: fixed full-month line, pause archive note, limits                                           |
+| 17 Dec 2026 | `35b82fe`              | `c9f10660`                         | Independent audit fixes, tests 30/30                                                                     |
+| 17 Dec 2026 | `ec150ee`              | `2c46a1b3`                         | Audit remainders: cross-tab merge, salvage, quota/share guards, tests 32/32                              |
+| 17 Dec 2026 | `e3ba699`              | `1a304bbd`                         | Security audit fixes M1-M6, tests 32/32, 404/CSP/meta/print                                              |
+| 17 Dec 2026 | `51393e5`              | `f54734e5`                         | Strict style-src hash, print summary, unknown-hash view, honest copy, tests 32/32                        |
+| 18 Dec 2026 | `81453cc` to `32c5d48` | `07c7aa12` to `fd885cdb`           | Gate2 tools, sloplint rerun, manual-pass 9 fixes, tests 38/38                                            |
+| 18 Dec 2026 | `e3b6aaf`              | `03b7765a`                         | Audit fuzz: import future guard, share localization, a11y focus/undo, tests 52/52                        |
+| 18 Dec 2026 | `037df2d`              | `113cd3b5`                         | Remainders: form aria, calendar roving, import caps, share grammar, tests 59/59                          |
+| 18 Dec 2026 | `e2f5417`              | `f8d86a7c`                         | Final rerun fixes: knip export, skip-link shift, 404 CSP style, tests 59/59                              |
+| 18 Dec 2026 | `fe243e8`              | `0b2a36b8`                         | Wala ki copy se milao: farq wajah (nagha/khali/advance/old rate), rate tay card, jawab loop, tests 64/64 |
+| 18 Dec 2026 | `c7a50e9`              | `27743266`                         | Mahina band + sudhar lite: closedMonths stamp/reopen, tests 65/65                                        |
+| 18 Dec 2026 | `00d6a53`              | `cf4b33a2`                         | Website seedhi baat: Settings farq/FAQ/privacy/install, SEO JSON-LD/OG/HSTS, tests 65/65                 |
+| 18 Dec 2026 | `f21e5eb`              | `330c8d06`                         | Operator nazara: sorted baqi list + copy list in Mahina, tests 66/66                                     |
+| 18 Dec 2026 | `899acf7`              | `31346fe9`                         | Share card khali denominator matches WhatsApp text, tests 66/66                                          |
+| 18 Dec 2026 | `89e8c03`              | `5fcfb084`                         | Band future/pre-start guard, money month cap, adaigi milao wajah, merge band+sent, tests 68/68           |

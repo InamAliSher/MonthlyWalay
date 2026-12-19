@@ -4,7 +4,7 @@ import type { Bill } from "./bill";
 import type { Lang, Wala } from "./types";
 import { PRESET_NAMES, t, unitLabelDisplay } from "../i18n";
 
-const cleanName = (s: string) =>
+export const cleanName = (s: string) =>
   Array.from(s)
     .filter((ch) => {
       const cp = ch.codePointAt(0) ?? 0;

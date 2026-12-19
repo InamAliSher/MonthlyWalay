@@ -120,7 +120,29 @@ dialog {
   line-height: 2.2;
   padding-top: 0.2em;
 }
+@media (forced-colors: active) {
+  button,
+  input,
+  select,
+  textarea {
+    border: 1px solid ButtonText;
+  }
+  .ghost,
+  .stamp,
+  .sheet,
+  .margin-line {
+    border-color: CanvasText;
+  }
+  .safha {
+    background-image: none;
+  }
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}
 @media print {
+  header,
+  footer,
   nav,
   button,
   dialog,

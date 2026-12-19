@@ -45,16 +45,44 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
     return localNewer ? local[k] : remote[k];
   };
   const mergeMonths = (b: string[] = [], l: string[] = [], r: string[] = []) =>
-    [...new Set([...l, ...r])].filter((m) => !(b.includes(m) && (!l.includes(m) || !r.includes(m)))).sort().slice(-240);
+    [...new Set([...l, ...r])]
+      .filter((m) => !(b.includes(m) && (!l.includes(m) || !r.includes(m))))
+      .sort()
+      .slice(-240);
   const walay = mergeRecords<Wala>(base.walay, local.walay, remote.walay, (w) => w.id, localNewer).map((w) => {
     const b = base.walay.find((x) => x.id === w.id);
     const l = local.walay.find((x) => x.id === w.id);
     const r = remote.walay.find((x) => x.id === w.id);
     if (!b || !l || !r) return w;
+    // Field-level three-way merge: a rename in one tab and a
+    // schedule/archive/rate change in the other both survive;
+    // only the same field changed on both sides is last-writer.
+    const field = <K extends keyof Wala>(k: K): Wala[K] => {
+      if (eq(l[k], b[k])) return r[k];
+      if (eq(r[k], b[k])) return l[k];
+      return localNewer ? l[k] : r[k];
+    };
     const closedMonths = mergeMonths(b.closedMonths, l.closedMonths, r.closedMonths);
-    const merged: Wala = { ...w, sentMonths: mergeMonths(b.sentMonths, l.sentMonths, r.sentMonths) };
+    const merged: Wala = {
+      id: w.id,
+      preset: field("preset"),
+      name: field("name"),
+      rateType: field("rateType"),
+      unitLabel: field("unitLabel"),
+      rateHistory: field("rateHistory"),
+      defaultQtyMilli: field("defaultQtyMilli"),
+      qtyStepMilli: field("qtyStepMilli"),
+      schedule: field("schedule"),
+      scheduleHistory: field("scheduleHistory"),
+      startDate: field("startDate"),
+      sentMonths: mergeMonths(b.sentMonths, l.sentMonths, r.sentMonths),
+      sortOrder: field("sortOrder")
+    };
+    const archivedAt = field("archivedAt");
+    if (archivedAt) merged.archivedAt = archivedAt;
+    const whatsapp = field("whatsapp");
+    if (whatsapp) merged.whatsapp = whatsapp;
     if (closedMonths.length) merged.closedMonths = closedMonths;
-    else delete merged.closedMonths;
     return merged;
   });
   const walaIds = new Set(walay.map((w) => w.id));

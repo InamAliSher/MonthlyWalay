@@ -15,21 +15,36 @@ export function formatQty(qtyMilli: number): string {
   const v = qtyMilli / 1000;
   return Number.isInteger(v) ? String(v) : String(v).replace(/0+$/, "").replace(/\.$/, "");
 }
-export function parseRsToPaisa(input: string): number | null {
-  const clean = input.replace(/[, ]/g, "").trim();
+// Urdu/Arabic-Indic digits and separators typed on an Urdu keyboard
+// mean the same numbers: ۰۱۲۳ / ٠١٢٣, decimal ٫, thousands ٬.
+export function normalizeDigits(input: string): string {
+  return input
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/\u066b/g, ".")
+    .replace(/\u066c/g, ",");
+}
+function parseRs(input: string, allowZero: boolean): number | null {
+  const clean = normalizeDigits(input).replace(/[, ]/g, "").trim();
   if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
   const [r = "0", p = ""] = clean.split(".");
   const paisa = Number(r) * 100 + Number(p.padEnd(2, "0") || "0");
-  if (!Number.isSafeInteger(paisa) || paisa <= 0 || paisa > 100_000_000) return null;
+  if (!Number.isSafeInteger(paisa) || paisa < 0 || paisa > 100_000_000) return null;
+  if (paisa === 0 && !allowZero) return null;
   return paisa;
 }
+export function parseRsToPaisa(input: string): number | null {
+  return parseRs(input, false);
+}
+/** Wala-copy claimed kul may honestly be zero (nothing owed). */
+export function parseClaimedToPaisa(input: string): number | null {
+  return parseRs(input, true);
+}
 export function parseRateToPaisa(input: string): number | null {
-  if (/^0(\.0{1,2})?$/.test(input.trim())) return 0;
-  return parseRsToPaisa(input);
+  return parseRs(input, true);
 }
 
 export function parseQtyMilli(input: string): number | null {
-  const clean = input.trim();
+  const clean = normalizeDigits(input).trim();
   if (!/^\d+(\.\d{1,3})?$/.test(clean)) return null;
   const [whole = "0", frac = ""] = clean.split(".");
   const milli = Number(whole) * 1000 + Number(frac.padEnd(3, "0") || "0");

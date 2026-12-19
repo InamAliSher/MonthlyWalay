@@ -25,7 +25,7 @@ function fontPreload(): Plugin {
         );
         return files.map((f) => ({
           tag: "link",
-          attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: true, href: `./${f}` },
+          attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: true, href: `/${f}` },
           injectTo: "head" as const
         }));
       }
@@ -41,7 +41,7 @@ export default defineConfig({
       }
     }
   },
-  base: "./",
+  base: "/",
   define: { __COMMIT__: JSON.stringify(commitHash()) },
   plugins: [
     fontPreload(),
@@ -51,14 +51,14 @@ export default defineConfig({
       registerType: "prompt",
       manifest: {
         name: "Monthly Walay",
-        id: "./",
+        id: "/",
         categories: ["finance", "productivity"],
         short_name: "Monthly Walay",
         description: "Mahinay ka hisaab, sirf tabdeeli likhein.",
         lang: "ur-PK",
         dir: "ltr",
-        start_url: "./",
-        scope: "./",
+        start_url: "/",
+        scope: "/",
         display: "standalone",
         background_color: "#F6F3EA",
         theme_color: "#1E4634",
@@ -70,7 +70,18 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/assets\//, /^\/icons\//],
+        navigateFallbackDenylist: [
+          /^\/robots\.txt$/,
+          /^\/sitemap\.xml$/,
+          /^\/assets\//,
+          /^\/icons\//,
+          /^\/og\.png$/,
+          /^\/favicon\.svg$/,
+          /^\/manifest\.webmanifest$/,
+          /^\/sw\.js$/,
+          /^\/workbox-/,
+          /^\/404\.html$/
+        ],
         globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],
         globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "og.png"],
         maximumFileSizeToCacheInBytes: 900000

@@ -78,8 +78,12 @@ describe("fri evening band/milao fixes", () => {
   });
   it("cross-tab merge band aur sent dono bachata hai", () => {
     const base = structuredClone(seed);
-    const local = structuredClone(seed); local.walay[0]!.closedMonths = ["2026-12"]; local.updatedAt = "2026-12-18T10:00:00Z";
-    const remote = structuredClone(seed); remote.walay[0]!.sentMonths = ["2026-12"]; remote.updatedAt = "2026-12-18T11:00:00Z";
+    const local = structuredClone(seed);
+    local.walay[0]!.closedMonths = ["2026-12"];
+    local.updatedAt = "2026-12-18T10:00:00Z";
+    const remote = structuredClone(seed);
+    remote.walay[0]!.sentMonths = ["2026-12"];
+    remote.updatedAt = "2026-12-18T11:00:00Z";
     const merged = mergeStates(base, local, remote);
     expect(merged.walay[0]!.closedMonths).toEqual(["2026-12"]);
     expect(merged.walay[0]!.sentMonths).toEqual(["2026-12"]);

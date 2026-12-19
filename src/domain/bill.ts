@@ -1,4 +1,4 @@
-import { addMonths, daysBetween, eachDate, isRealDate, monthEnd, monthOf, monthStart, weekday } from "./dates";
+import { addDays, addMonths, daysBetween, eachDate, isRealDate, monthEnd, monthOf, monthStart, weekday } from "./dates";
 import { entryAmountPaisa } from "./money";
 import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
 
@@ -32,15 +32,86 @@ function archiveGapRanges(wala: Wala): [string, string][] {
   const ranges: [string, string][] = [];
   let seenNonEmpty = wala.schedule.length > 0 && wala.scheduleHistory.length === 0;
   let gapFrom: string | null = null;
+  let seenPoint = false;
   for (const point of wala.scheduleHistory) {
     if (point.days.length > 0) {
       seenNonEmpty = true;
       if (gapFrom) ranges.push([gapFrom, point.from]);
       gapFrom = null;
-    } else if (seenNonEmpty && !gapFrom) gapFrom = point.from;
+    } else if (!gapFrom && (seenNonEmpty || (seenPoint && point.from > wala.startDate))) {
+      // Cable-style fixed wala (schedule=[]) never has a non-empty
+      // segment: a later [] point after the start point is the
+      // archive marker, and the next point (restore, also []) ends
+      // the gap. Without this a restored cable retro-charged every
+      // whole month it was archived.
+      gapFrom = point.from;
+    } else if (gapFrom && wala.schedule.length === 0 && point.from > gapFrom) {
+      // Restore point for an empty-schedule wala: same [] days, so
+      // it closes the gap instead of extending it.
+      ranges.push([gapFrom, point.from]);
+      gapFrom = null;
+      seenNonEmpty = false;
+    }
+    seenPoint = true;
   }
   if (gapFrom) ranges.push([gapFrom, "9999-12-31"]);
   return ranges;
+}
+
+const dedupeSchedule = (history: Wala["scheduleHistory"]) =>
+  history.filter((point, i, arr) => arr.findLastIndex((x) => x.from === point.from) === i).sort((a, b) => a.from.localeCompare(b.from));
+const baseHistory = (wala: Wala) =>
+  wala.scheduleHistory.length === 0 ? [{ from: wala.startDate, days: wala.schedule }] : wala.scheduleHistory;
+
+/** Archive from tomorrow: today still counts, gap starts next day. */
+export function archivedWala(wala: Wala, today: string): Wala {
+  return {
+    ...wala,
+    archivedAt: today,
+    scheduleHistory: dedupeSchedule([...baseHistory(wala), { from: addDays(today, 1), days: [] }])
+  };
+}
+/** Restore from today; the archived interval stays a gap. */
+export function restoredWala(wala: Wala, today: string): Wala {
+  const { archivedAt: _drop, ...rest } = wala;
+  return {
+    ...rest,
+    scheduleHistory: dedupeSchedule([...baseHistory(wala).filter((point) => point.from <= today), { from: today, days: wala.schedule }])
+  };
+}
+/**
+ * Schedule edit. While archived the new days are stored for the
+ * restore, but no history point is written: a point dated during
+ * the gap would close the gap early and retro-charge the months
+ * between the edit and the restore.
+ */
+export function scheduleEditedWala(wala: Wala, days: number[], today: string): Wala {
+  if (JSON.stringify([...days].sort()) === JSON.stringify([...wala.schedule].sort())) return { ...wala, schedule: days };
+  if (wala.archivedAt) return { ...wala, schedule: days };
+  return {
+    ...wala,
+    schedule: days,
+    scheduleHistory: dedupeSchedule([...baseHistory(wala), { from: today, days }])
+  };
+}
+/** Band toggle with duplicate guard (stale render / cross-tab). */
+export function toggledClosedMonths(wala: Wala, month: string): string[] {
+  const closed = wala.closedMonths ?? [];
+  return closed.includes(month) ? closed.filter((m) => m !== month) : [...new Set([...closed, month])].sort().slice(-240);
+}
+/** Khali bhar dein: only dates still blank, never a duplicate day. */
+export function fillBlankEntries(state: AppState, wala: Wala, dates: string[]): AppState["entries"] {
+  const existing = new Set(state.entries.filter((e) => e.walaId === wala.id).map((e) => e.date));
+  const added = dates
+    .filter((date) => !existing.has(date))
+    .map((date) => ({
+      walaId: wala.id,
+      date,
+      status: "aaya" as const,
+      qtyMilli: wala.defaultQtyMilli,
+      ratePaisa: rateAt(wala, date)
+    }));
+  return [...state.entries, ...added];
 }
 export const isScheduled = (wala: Wala, date: string) =>
   date >= wala.startDate && (!wala.archivedAt || date <= wala.archivedAt) && scheduleAt(wala, date).includes(weekday(date));
