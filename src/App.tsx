@@ -80,7 +80,10 @@ interface CorruptInfo {
   dropped: number;
 }
 let corruptInfo: CorruptInfo | null = null;
-function loadState(mode: "demo" | "real", today: string): AppState {
+function loadState(
+  mode: "demo" | "real",
+  today: string
+): { state: AppState; base: AppState; corruptRaw: string | null; mode: "demo" | "real" } {
   const raw = (() => {
     try {
       return localStorage.getItem(mode === "demo" ? DEMO_KEY : REAL_KEY);
@@ -104,7 +107,7 @@ function loadState(mode: "demo" | "real", today: string): AppState {
   corruptInfo = null;
   if (raw) {
     const loaded = tryLoad(raw);
-    if (loaded) return mode === "demo" ? reseedIfStaleDemo(loaded, today) : loaded;
+    if (loaded) return { state: mode === "demo" ? reseedIfStaleDemo(loaded, today) : loaded, base: loaded, corruptRaw: null, mode };
     try {
       localStorage.setItem(`mw-${mode}-corrupt`, raw);
     } catch {
@@ -121,11 +124,17 @@ function loadState(mode: "demo" | "real", today: string): AppState {
         kept: salvaged.keptWalay + salvaged.keptEntries + salvaged.keptMoney,
         dropped: salvaged.dropped
       };
-      return mode === "demo" ? reseedIfStaleDemo(salvaged.state, today) : salvaged.state;
+      return {
+        state: mode === "demo" ? reseedIfStaleDemo(salvaged.state, today) : salvaged.state,
+        base: salvaged.state,
+        corruptRaw: raw,
+        mode
+      };
     }
     corruptInfo = { kept: 0, dropped: salvaged?.dropped ?? 0 };
   }
-  return mode === "demo" ? buildSeed(today) : emptyState();
+  const fresh = mode === "demo" ? buildSeed(today) : emptyState();
+  return { state: fresh, base: fresh, corruptRaw: raw, mode };
 }
 function initialMode(): "demo" | "real" {
   try {
@@ -194,8 +203,9 @@ export default function App() {
     };
   }, []);
   const prevTodayRef = useRef(today);
-  const [mode, setMode] = useState<"demo" | "real">(initialMode);
-  const [state, setState] = useState<AppState>(() => loadState(initialMode(), today));
+  const [initialLoad] = useState(() => loadState(initialMode(), today));
+  const [mode, setMode] = useState<"demo" | "real">(initialLoad.mode);
+  const [state, setState] = useState<AppState>(initialLoad.state);
   const [tab, setTab] = useState<Tab>("aaj");
   const [selectedWala, setSelectedWala] = useState<string | null>(null);
   const [viewDate, setViewDate] = useState(today);
@@ -322,7 +332,8 @@ export default function App() {
   // the last state this tab synced with storage; a save first
   // three-way merges anything another tab wrote since then, so
   // neither tab's records are silently overwritten.
-  const baseRef = useRef(state);
+  const baseRef = useRef(initialLoad.base);
+  const corruptRawRef = useRef<string | null>(initialLoad.corruptRaw);
   const replaceRef = useRef(false);
   const persistNow = useCallback(
     (current: AppState): boolean => {
@@ -342,7 +353,7 @@ export default function App() {
             if (stored) {
               toWrite = mergeStates(baseRef.current, current, stored);
               if (JSON.stringify(toWrite) !== JSON.stringify(current)) setState(toWrite);
-            } else if (localStorage.getItem(`mw-${mode}-corrupt`) !== storedRaw) {
+            } else if (storedRaw !== corruptRawRef.current) {
               // Stored data this build cannot read may be from a newer
               // build in another tab. Preserve it and refuse to roll back.
               try {
@@ -357,6 +368,7 @@ export default function App() {
           }
         }
         localStorage.setItem(key, JSON.stringify(toWrite));
+        corruptRawRef.current = null;
         baseRef.current = toWrite;
         replaceRef.current = false;
         setStorageError(false);
@@ -484,9 +496,11 @@ export default function App() {
       showToast(t(lang, "storageFull"));
       return;
     }
-    const loaded = { ...loadState(next, today), lang };
+    const load = loadState(next, today);
+    const loaded = { ...load.state, lang };
     setMode(next);
-    baseRef.current = loaded;
+    baseRef.current = load.base;
+    corruptRawRef.current = load.corruptRaw;
     replaceRef.current = false;
     setCorrupt(corruptInfo);
     setState(loaded);
@@ -840,7 +854,7 @@ export default function App() {
               className={`relative flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 break-words px-1 text-center text-sm font-semibold ${tab === id ? "text-register" : "text-ink"}`}
             >
               <Icon size={22} aria-hidden />
-              <span className="w-full min-w-0 break-words leading-tight [font-size:clamp(11px,3.4vw,14px)]">{label}</span>
+              <span className="w-full min-w-0 break-words leading-tight [font-size:clamp(0.75rem,3.4vw,1rem)]">{label}</span>
               {tab === id && <span className="absolute inset-x-6 bottom-1 h-[3px] rounded bg-margin" />}
             </button>
           ))}
@@ -1101,11 +1115,17 @@ function Onboarding({ step, lang, onNext, onDone }: { step: number; lang: Lang; 
       <p className="mt-2">{body}</p>
       <div className="mt-5 flex gap-3">
         {step < 2 ? (
-          <button onClick={onNext} className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 py-2 leading-snug font-bold break-words text-paper">
+          <button
+            onClick={onNext}
+            className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 py-2 leading-snug font-bold break-words text-paper"
+          >
             {t(lang, "next")}
           </button>
         ) : (
-          <button onClick={onDone} className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 py-2 leading-snug font-bold break-words text-paper">
+          <button
+            onClick={onDone}
+            className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 py-2 leading-snug font-bold break-words text-paper"
+          >
             {t(lang, "start")}
           </button>
         )}
@@ -1509,7 +1529,7 @@ function WalaDetail({
         </button>
       </div>
       <div
-        className="mt-2 grid grid-cols-7 gap-1 text-center text-[11px] font-bold leading-tight text-ballpoint"
+        className="weekday mt-2 grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-ballpoint"
         dir={lang === "ur" ? "rtl" : "ltr"}
         aria-hidden
       >
@@ -1795,14 +1815,17 @@ function MahinaScreen({
   update: (fn: (s: AppState) => AppState, undoable?: boolean) => void;
   showToast: (m: string) => void;
 }) {
-  const bills = useMemo(() => {
+  const allBills = useMemo(() => {
     const byId = computeBills(state, viewMonth, today);
     return [...state.walay]
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((wala) => ({ wala, bill: byId.get(wala.id) ?? null }))
-      .filter((x) => x.bill && (!x.wala.archivedAt || x.bill.baqiPaisa !== 0 || (x.wala.closedMonths ?? []).includes(viewMonth)));
+      .filter((x) => x.bill);
   }, [state, viewMonth, today]);
-  const totals = bills.reduce(
+  const bills = allBills.filter(
+    (x) => !x.wala.archivedAt || (x.bill?.baqiPaisa ?? 0) !== 0 || (x.wala.closedMonths ?? []).includes(viewMonth)
+  );
+  const totals = allBills.reduce(
     (acc, { bill }) => ({
       kul: acc.kul + (bill?.kulPaisa ?? 0),
       diye: acc.diye + (bill?.diyePaisa ?? 0),
@@ -1855,7 +1878,7 @@ function MahinaScreen({
           )}
         </div>
         <ul className="tabular mt-4 space-y-2 text-sm">
-          {bills.map(
+          {allBills.map(
             ({ wala, bill }) =>
               bill && (
                 <li key={wala.id} className="border-b border-register/60 pb-2">
@@ -3057,7 +3080,13 @@ function ShareSheet({
   const [claimed, setClaimed] = useState("");
   const [milaoResult, setMilaoResult] = useState<ReturnType<typeof milao>>(null);
   const claimedRef = useRef<HTMLInputElement>(null);
+  const billKey = bill ? JSON.stringify([wala?.name, bill]) : "";
   useEffect(() => {
+    setMilaoResult(null);
+  }, [billKey]);
+  useEffect(() => {
+    setPngBlob(null);
+    setPngFailed(false);
     let alive = true;
     const timer = setTimeout(async () => {
       try {
@@ -3075,7 +3104,7 @@ function ShareSheet({
       alive = false;
       clearTimeout(timer);
     };
-  }, [walaId, month, lang, state.hideAmounts, bill?.baqiPaisa]);
+  }, [walaId, month, lang, state.hideAmounts, billKey]);
   if (!wala || !bill) return null;
   const shareGuard = month > monthOf(today) ? t(lang, "shareFuture") : month < monthOf(wala.startDate) ? t(lang, "shareBeforeStart") : null;
   const text = billText(wala, bill, lang, state.hideAmounts, today);

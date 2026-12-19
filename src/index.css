@@ -58,11 +58,18 @@ body {
   font-weight: 700;
   letter-spacing: 0.04em;
 }
-button,
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+}
 input,
 select,
 textarea {
-  font: inherit;
+  font-size: max(16px, 1rem);
 }
 button,
 a {
@@ -251,9 +258,7 @@ html[lang="ur"] button,
 html[lang="ur"] .stamp {
   line-height: 2.2;
 }
-html[lang="ur"] button {
-  padding-block: 0.45rem;
-}
+
 button {
   overflow-wrap: break-word;
 }
@@ -274,4 +279,40 @@ button {
   line-height: 2.2;
   padding-inline: 0.35em;
   overflow: visible;
+}
+
+/* Large phone font: spacing stays in px so the content column does
+   not shrink as text grows. */
+.safha > div {
+  padding-inline: 16px;
+}
+header,
+main,
+footer {
+  padding-inline-start: 12px;
+}
+.sheet {
+  padding-inline: 20px;
+}
+.lang-switch button {
+  min-height: 60px;
+  overflow: visible;
+}
+.lang-switch .urdu {
+  display: inline-block;
+  font-size: 1.25rem;
+  line-height: 2.2;
+  padding-block: 0.22em 0.08em;
+  overflow: visible;
+}
+.seal {
+  min-height: 48px;
+  min-width: 48px;
+  font-size: clamp(16px, 1rem, 24px);
+}
+[role="grid"] button {
+  padding-block: 2px;
+}
+.weekday {
+  line-height: 2.2;
 }

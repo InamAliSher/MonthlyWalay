@@ -33,7 +33,7 @@ Every production deploy of Monthly Walay to Cloudflare Pages (project `monthly-w
 | 18 Dec 2026 | `89e8c03`              | `5fcfb084`                         | Band future/pre-start guard, money month cap, adaigi milao wajah, merge band+sent, tests 68/68                                                               |
 | 19 Dec 2026 | `4ab8d31`              | `0851407b`                         | Sat fixes: milao adaigi/pichla-credit/fixed candidates, cable archive gap, future cash cap, 100 wala cap, Urdu digits, sheet back, SW deep link, tests 79/79 |
 | 19 Dec 2026 | `cc3bcc7`              | `5c76e5e3`                         | Sat evening rebuild: compact header, softer safha lines, precache 683 KiB, docs/CI, tests 79/79                                                              |
-| 19 Dec 2026 | `d573c25` | `ebfdbed5` | Design/milao honesty: solid boxes, one radius, no icon tiles, farq first in share sheet, signed residual text, tests 81/81 |
-| 19 Dec 2026 | `89de8ab` | `efb370f2` | Real-phone large-font button wrap, Urdu منتھلی + charge wording, marketing page /about |
-| 19 Dec 2026 | `b7500d8` | `a50be6d8` | Nastaliq clipping fix: tall padded Urdu line boxes, marketing page self-hosts the font, tests 81/81 |
-| 19 Dec 2026 | `9a798ce` | `6db837a3` | Sat night: language switcher اردو padding/min-width, date heading wrap, marketing honesty, fresh OG, tests 81/81 |
+| 19 Dec 2026 | `d573c25`              | `ebfdbed5`                         | Design/milao honesty: solid boxes, one radius, no icon tiles, farq first in share sheet, signed residual text, tests 81/81                                   |
+| 19 Dec 2026 | `89de8ab`              | `efb370f2`                         | Real-phone large-font button wrap, Urdu منتھلی + charge wording, marketing page /about                                                                       |
+| 19 Dec 2026 | `b7500d8`              | `a50be6d8`                         | Nastaliq clipping fix: tall padded Urdu line boxes, marketing page self-hosts the font, tests 81/81                                                          |
+| 19 Dec 2026 | `9a798ce`              | `6db837a3`                         | Sat night: language switcher اردو padding/min-width, date heading wrap, marketing honesty, fresh OG, tests 81/81                                             |

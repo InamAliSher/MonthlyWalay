@@ -23,12 +23,12 @@ export function normalizeDigits(input: string): string {
     .replace(/\u066b/g, ".")
     .replace(/\u066c/g, ",");
 }
-function parseRs(input: string, allowZero: boolean): number | null {
+function parseRs(input: string, allowZero: boolean, capPaisa = 100_000_000): number | null {
   const clean = normalizeDigits(input).replace(/[, ]/g, "").trim();
   if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
   const [r = "0", p = ""] = clean.split(".");
   const paisa = Number(r) * 100 + Number(p.padEnd(2, "0") || "0");
-  if (!Number.isSafeInteger(paisa) || paisa < 0 || paisa > 100_000_000) return null;
+  if (!Number.isSafeInteger(paisa) || paisa < 0 || paisa > capPaisa) return null;
   if (paisa === 0 && !allowZero) return null;
   return paisa;
 }
@@ -37,10 +37,10 @@ export function parseRsToPaisa(input: string): number | null {
 }
 /** Wala-copy claimed kul may honestly be zero (nothing owed). */
 export function parseClaimedToPaisa(input: string): number | null {
-  return parseRs(input, true);
+  return parseRs(input, true, 1_000_000_000);
 }
 export function parseRateToPaisa(input: string): number | null {
-  return parseRs(input, true);
+  return parseRs(input, true, 1_000_000_000);
 }
 
 export function parseQtyMilli(input: string): number | null {

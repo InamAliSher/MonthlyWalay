@@ -28,10 +28,14 @@ function mergeRecords<T>(base: T[], local: T[], remote: T[], key: (r: T) => stri
   }
   // Stable order: local order first, then remote-only records.
   const ordered: T[] = [];
+  const emitted = new Set<string>();
   for (const rec of [...local, ...remote]) {
     const k = key(rec);
     const winner = out.get(k);
-    if (winner !== undefined && !ordered.includes(winner)) ordered.push(winner);
+    if (winner !== undefined && !emitted.has(k)) {
+      emitted.add(k);
+      ordered.push(winner);
+    }
   }
   return ordered;
 }
