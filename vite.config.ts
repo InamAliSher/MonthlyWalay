@@ -80,6 +80,7 @@ export default defineConfig({
           /^\/og\.png$/,
           /^\/favicon\.svg$/,
           /^\/manifest\.webmanifest$/,
+          /^\/\.well-known\//,
           /^\/sw\.js$/,
           /^\/workbox-/,
           /^\/404\.html$/

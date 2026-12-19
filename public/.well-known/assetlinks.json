@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.pages.monthlywalay.twa",
+      "sha256_cert_fingerprints": [
+        "DF:D3:51:2F:39:EF:EE:2D:F0:29:D2:3F:86:62:CD:D3:53:7B:23:74:1B:FA:C5:EE:F2:D2:0D:66:1B:6A:CF:08"
+      ]
+    }
+  }
+]
