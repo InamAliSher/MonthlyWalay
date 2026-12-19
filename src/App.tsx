@@ -3113,6 +3113,7 @@ function SettingsScreen({
         (numbers ? `\nWhatsApp:\n${numbers}` : "") +
         (mode === "demo" ? `\n${t(lang, "importDemoWarn")}` : v.state.demoMode ? `\n${t(lang, "importDemoIntoReal")}` : "") +
         (v.backupKind ? "" : `\n${t(lang, "importKindUnknown")}`) +
+        (sync.enabled ? `\n${t(lang, "importSyncWarn")}` : "") +
         `\n${t(lang, "importPreserveNote")}`;
       const next = v.state;
       const before = state;
@@ -3131,6 +3132,10 @@ function SettingsScreen({
           a.download = `monthly-walay-before-import-${today}.json`;
           a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
+          // Import replaces this device only; sync off first so the
+          // replace never tombstones newer records on other devices.
+          // Rejoin with the pairing code to union back.
+          if (sync.enabled) sync.disable();
           setState({ ...next, demoMode: mode === "demo" });
           clearUndo();
           showToast(t(lang, "saved"));
@@ -3349,6 +3354,9 @@ function SettingsScreen({
               message: t(lang, "confirmDelete"),
               danger: true,
               run: () => {
+                // Stop sync first: wiping local state while sync is on
+                // would diff into tombstones and wipe every device.
+                sync.disable();
                 try {
                   localStorage.removeItem(`mw-${mode}-corrupt`);
                   localStorage.removeItem(`mw-${mode}-preimport`);
