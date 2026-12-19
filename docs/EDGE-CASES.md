@@ -15,12 +15,24 @@ only the limits that affect daily use; the rest lives here.
   Baqi = pichla + kul − katauti − diye. A negative baqi shows as
   "zyada diye" credit; it is never clamped or hidden.
 - Fixed monthly walay (cable, van, kaam wali) charge the full agreed
-  month, including a mid-month start or archive. The app says so on
-  screen; katauti is how you adjust. A whole month inside an
-  archive-and-restore gap charges nothing.
+  period, including a mid-period start or archive. The app says so on
+  screen; katauti is how you adjust. A whole period inside an
+  archive-and-restore gap charges nothing. Explicit pause days reduce
+  the fixed charge pro-rata, and a pause covering every active day
+  charges nothing.
+- The billing period can start on any date from 1 to 28, one setting for
+  the household hisaab and one for the operator route. Period keys stay
+  `YYYY-MM` for the month the period starts in. Entries bucket by the
+  period containing their date, money follows the period picked, and
+  pichla baqi walks period by period. Changing the start date moves
+  earlier boundaries too; the app warns and asks for a backup first.
 - Rate changes apply from the date you pick. Earlier days keep the old
   rate, and the bill shows the split.
-- There is no pause button. Archive plus "Wapas layein" is the break.
+- Pause marks days as paused, separate from nagha and khali. The bill
+  reconciles as aaya + nagha + khali + pause = scheduled days, and daily
+  walay charge nothing for paused days. Resume starts charging again
+  from the resume day and never rewrites confirmed days. Archive remains
+  the way to retire a wala; pause is for a break with a return.
 
 ## Wala ki copy se milao (farq)
 
@@ -28,12 +40,18 @@ only the limits that affect daily use; the rest lives here.
   pichla baqi included, advance or adaigi already deducted. That
   amount is compared with your baqi (pichla + kul, minus katauti and
   diye), and the app tests exact explanations only:
-  nagha/khali days counted, advance/adaigi/katauti not deducted in
+  nagha/khali/pause days counted, advance/adaigi/katauti not deducted in
   their amount, pichla
   counted again or a pichla credit forgotten, the whole month at the old
   or new rate, bonus left out.
+- If two different explanations match the farq exactly, the app reports
+  the tie and names neither as the wajah. Picking one would be a guess
+  dressed as arithmetic.
 - If no exact subset explains the farq, the leftover is named as
   unexplained. The app never forces a story onto the numbers.
+- Khali protection covers daily walay. Fixed monthly walay charge the
+  full agreed period unless explicit pause days reduce it, so a
+  khali-looking gap there is settled with katauti, and the bill says so.
 - The farq WhatsApp text is prepared in the share sheet; the WhatsApp button opens WhatsApp with it ready. Nothing sends itself.
 
 ## Mahina band
@@ -50,23 +68,37 @@ only the limits that affect daily use; the rest lives here.
   demo.
 - The demo seed is fictional and date-aware. Opened on the 1st or 2nd of
   a month, its deliberate blank days sit in the previous month.
-- Backup export is one JSON file. It contains names, WhatsApp numbers
-  and amounts, so treat it like the copy it replaces. Import validates
+- Backup export is one JSON file. A plain backup contains names,
+  WhatsApp numbers and amounts, so treat it like the copy it replaces.
+  A password-protected backup encrypts that file with AES-GCM from the
+  password; forget the password and it will not open. Import validates
   the whole shape before replacing anything, shows what will change, and
-  keeps a pre-import safety copy you can download.
+  keeps a pre-import safety copy you can download. Settings shows the
+  last backup time and warns after a week. Household and operator
+  backups are separate files.
 - An off-schedule nagha arriving through a hand-edited backup import is
   inert: it never charges and does not count in the bill.
 - Cross-tab edits merge record by record; a second tab does not silently
   roll back the first.
-- Clearing browser data deletes the hisaab. The exported backup is the
-  only copy. There is no account, no sync and no recovery desk.
+- Clearing browser data deletes the local copy, PIN included. Cloud sync
+  is built on a branch but is not live, and there is no recovery desk.
+  The recovery path today is the backup: open the app on the new phone
+  or fresh browser, then import in Settings, and import the operator
+  backup in the Operator tab. When sync goes live, the pairing code will
+  be the key on another phone; losing it and every device will still
+  mean the encrypted synced copy cannot be opened.
 
 ## Limits by design
 
-- One browser, one hisaab. A shared phone means a shared hisaab;
-  hide-amounts is a curtain, not a PIN.
-- Calendar months only. Rates are whatever you agreed; the app never
-  claims a market rate.
+- One browser, one hisaab. The optional PIN locks the app screen on a
+  shared phone, on open, by hand, and after two minutes hidden. It does
+  not split the hisaab per person, does not encrypt a plain backup, and
+  does not protect data from someone with the browser profile itself.
+  Wrong PIN tries slow down. The recovery code shown once at setup opens
+  the app and removes the PIN; lose both and the way back is clearing
+  site data and importing a backup.
+- One month-start date per hisaab, not per wala. Rates are whatever you
+  agreed; the app never claims a market rate.
 - At most 100 walay. Amounts up to Rs 10 lakh per entry.
 - Offline and install are designed in and headless-proven; real-phone
   and iOS proof is still pending, so the README says "designed to", not

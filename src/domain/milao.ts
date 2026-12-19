@@ -1,11 +1,11 @@
 import { computeBill, isScheduled, rateAt, type Bill } from "./bill";
-import { addDays, eachDate, monthEnd, monthStart, weekday } from "./dates";
+import { addDays, eachDate, periodLabel, weekday } from "./dates";
 import { cleanName } from "./share";
 import { entryAmountPaisa, formatRs } from "./money";
 import type { AppState, Lang, Wala } from "./types";
 import { PRESET_NAMES, t, type StrKey } from "../i18n";
 
-export type MilaoPartKind = "nagha" | "khali" | "advance" | "payment" | "katauti" | "pichla" | "oldRate" | "newRate" | "bonus";
+export type MilaoPartKind = "nagha" | "khali" | "advance" | "payment" | "katauti" | "pichla" | "oldRate" | "newRate" | "bonus" | "pause";
 export interface MilaoPart {
   kind: MilaoPartKind;
   amountPaisa: number; // signed contribution to (claimed - app baqi)
@@ -20,6 +20,7 @@ export interface MilaoResult {
   candidates: MilaoPart[];
   residualPaisa: number; // farq - sum(parts); 0 when exact
   exact: boolean;
+  billingStartDay?: number;
 }
 
 /**
@@ -38,7 +39,17 @@ export function milao(state: AppState, walaId: string, month: string, today: str
   if (!wala || !bill) return null;
   const candidates = candidatesFor(state, wala, bill, month, today);
   const farq = claimedPaisa - bill.baqiPaisa;
-  if (farq === 0) return { claimedPaisa, appBaqiPaisa: bill.baqiPaisa, farqPaisa: 0, parts: [], candidates, residualPaisa: 0, exact: true };
+  if (farq === 0)
+    return {
+      claimedPaisa,
+      appBaqiPaisa: bill.baqiPaisa,
+      farqPaisa: 0,
+      parts: [],
+      candidates,
+      residualPaisa: 0,
+      exact: true,
+      billingStartDay: bill.billingStartDay
+    };
   // subset-sum over at most 8 candidates; prefer fewest parts
   let best: MilaoPart[] | null = null;
   let exactCount = 0;
@@ -52,8 +63,26 @@ export function milao(state: AppState, walaId: string, month: string, today: str
   // Exact arithmetic is not exact attribution: if two different
   // subsets explain the farq, name no cause rather than guess one.
   if (best && exactCount === 1)
-    return { claimedPaisa, appBaqiPaisa: bill.baqiPaisa, farqPaisa: farq, parts: best, candidates, residualPaisa: 0, exact: true };
-  return { claimedPaisa, appBaqiPaisa: bill.baqiPaisa, farqPaisa: farq, parts: [], candidates, residualPaisa: farq, exact: false };
+    return {
+      claimedPaisa,
+      appBaqiPaisa: bill.baqiPaisa,
+      farqPaisa: farq,
+      parts: best,
+      candidates,
+      residualPaisa: 0,
+      exact: true,
+      billingStartDay: bill.billingStartDay
+    };
+  return {
+    claimedPaisa,
+    appBaqiPaisa: bill.baqiPaisa,
+    farqPaisa: farq,
+    parts: [],
+    candidates,
+    residualPaisa: farq,
+    exact: false,
+    billingStartDay: bill.billingStartDay
+  };
 }
 
 function candidatesFor(state: AppState, wala: Wala, bill: Bill, month: string, today: string): MilaoPart[] {
@@ -62,7 +91,7 @@ function candidatesFor(state: AppState, wala: Wala, bill: Bill, month: string, t
     const byDate = new Map(state.entries.filter((e) => e.walaId === wala.id).map((e) => [e.date, e]));
     let naghaValue = 0;
     let naghaDays = 0;
-    for (const date of eachDate(monthStart(month), monthEnd(month))) {
+    for (const date of eachDate(bill.periodStart, bill.periodEnd)) {
       if (date > today || !isScheduled(wala, date)) continue;
       if (byDate.get(date)?.status === "nagha") {
         naghaDays += 1;
@@ -72,6 +101,8 @@ function candidatesFor(state: AppState, wala: Wala, bill: Bill, month: string, t
     if (naghaValue) out.push({ kind: "nagha", amountPaisa: naghaValue, days: naghaDays });
     const khaliValue = bill.khaliDates.reduce((s, d) => s + entryAmountPaisa(wala.defaultQtyMilli, rateAt(wala, d)), 0);
     if (khaliValue) out.push({ kind: "khali", amountPaisa: khaliValue, days: bill.khaliDates.length });
+    const pauseValue = bill.pausedDates.reduce((sum, d) => sum + entryAmountPaisa(wala.defaultQtyMilli, rateAt(wala, d)), 0);
+    if (pauseValue) out.push({ kind: "pause", amountPaisa: pauseValue, days: bill.pausedDates.length });
     if (bill.segments.length > 1) {
       const first = bill.segments[0]!.ratePaisa;
       const last = bill.segments[bill.segments.length - 1]!.ratePaisa;
@@ -82,25 +113,27 @@ function candidatesFor(state: AppState, wala: Wala, bill: Bill, month: string, t
       if (atNew) out.push({ kind: "newRate", amountPaisa: atNew });
     }
   }
-  if (wala.rateType === "fixed" && bill.fixedPaisa > 0) {
+  if (wala.rateType === "fixed" && bill.fixedFullPaisa > 0) {
     // Rate tay mid-month: app charges the rate at month start all
     // month; the wala may charge the whole month at the rate before
     // or after. Nagha: app charges full fixed; the wala may deduct
     // nagha days pro-rata, so their kul is lower by that share.
-    const start = monthStart(month);
+    const start = bill.periodStart;
     if (wala.startDate < start) {
       const before = rateAt(wala, addDays(start, -1));
       if (before !== bill.fixedPaisa) out.push({ kind: "oldRate", amountPaisa: before - bill.fixedPaisa });
     }
-    const inMonth = wala.rateHistory.filter((r) => r.from > start && r.from <= monthEnd(month));
+    const inMonth = wala.rateHistory.filter((r) => r.from > start && r.from <= bill.periodEnd);
     const lastInMonth = inMonth[inMonth.length - 1];
     if (lastInMonth && lastInMonth.ratePaisa !== bill.fixedPaisa)
       out.push({ kind: "newRate", amountPaisa: lastInMonth.ratePaisa - bill.fixedPaisa });
-    // Denominator is the FULL month's routine days: the fixed
+    if (bill.fixedFullPaisa > bill.fixedPaisa)
+      out.push({ kind: "pause", amountPaisa: bill.fixedFullPaisa - bill.fixedPaisa, days: bill.fixedPausedDays });
+    // Denominator is the FULL period's routine days: the fixed
     // charge is for the whole month, so a wala deducting nagha
     // pro-rata divides by the month, not by the days elapsed so
     // far (bill.scheduledDays stops at today/start/archive).
-    const fullMonthDays = eachDate(monthStart(month), monthEnd(month)).filter((d) => wala.schedule.includes(weekday(d))).length;
+    const fullMonthDays = eachDate(bill.periodStart, bill.periodEnd).filter((d) => wala.schedule.includes(weekday(d))).length;
     if (bill.naghaDays > 0 && fullMonthDays > 0)
       out.push({
         kind: "nagha",
@@ -129,7 +162,8 @@ const PART_KEY: Record<MilaoPartKind, StrKey> = {
   pichla: "milaoPichla",
   oldRate: "milaoOldRate",
   newRate: "milaoNewRate",
-  bonus: "milaoBonus"
+  bonus: "milaoBonus",
+  pause: "milaoPause"
 };
 
 /** Existing label for a part; payment reuses adaigi, pichla credit reuses zyadaDiye. */
@@ -147,7 +181,7 @@ export function milaoText(wala: Wala, month: string, result: MilaoResult, lang: 
   const defaultNames = Object.values(PRESET_NAMES).map((m) => m[wala.preset]);
   const shownName = defaultNames.includes(wala.name) ? PRESET_NAMES[lang][wala.preset] : cleanName(wala.name);
   const lines = [
-    `${t(lang, "assalam")}, ${shownName || PRESET_NAMES[lang][wala.preset]}: ${t(lang, "milaoIntro")}`,
+    `${t(lang, "assalam")}, ${shownName || PRESET_NAMES[lang][wala.preset]}: ${t(lang, "milaoIntro")} (${periodLabel(month, result.billingStartDay ?? 1, lang)})`,
     `${t(lang, "milaoWalaKul")}: ${formatRs(result.claimedPaisa, hide)}`,
     `${t(lang, "milaoAppBaqi")}: ${formatRs(result.appBaqiPaisa, hide)}`,
     `${t(lang, "milaoFarq")}: ${formatRs(result.farqPaisa, hide)}`

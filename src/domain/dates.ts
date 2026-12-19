@@ -78,6 +78,15 @@ const MONTHS_ROMAN = [
   "December"
 ];
 const MONTHS_UR = ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"];
+export const billingStartDayOf = (state: { billingStartDay?: number }): number =>
+  Number.isSafeInteger(state.billingStartDay) && state.billingStartDay! >= 1 && state.billingStartDay! <= 28 ? state.billingStartDay! : 1;
+export const periodStart = (month: string, startDay = 1): string =>
+  startDay <= 1 ? monthStart(month) : `${month}-${pad(Math.min(startDay, 28))}`;
+export const periodEnd = (month: string, startDay = 1): string =>
+  startDay <= 1 ? monthEnd(month) : addDays(periodStart(addMonths(month, 1), startDay), -1);
+export const periodOf = (date: string, startDay = 1): string =>
+  startDay <= 1 || Number(date.slice(8, 10)) >= startDay ? monthOf(date) : addMonths(monthOf(date), -1);
+
 export function monthLabel(month: string, lang: string): string {
   const m = Number(month.slice(5, 7)) - 1;
   const name = lang === "ur" ? MONTHS_UR[m] : MONTHS_ROMAN[m];
@@ -87,3 +96,8 @@ export function dateLabel(date: string, lang: string): string {
   const { d } = parseDate(date);
   return `${d} ${monthLabel(monthOf(date), lang)}`;
 }
+
+export const periodLabel = (month: string, startDay: number, lang: string): string =>
+  startDay <= 1
+    ? monthLabel(month, lang)
+    : `${dateLabel(periodStart(month, startDay), lang)} – ${dateLabel(periodEnd(month, startDay), lang)}`;

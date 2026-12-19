@@ -43,7 +43,9 @@ function mergeRecords<T>(base: T[], local: T[], remote: T[], key: (r: T) => stri
 export function mergeStates(base: AppState, local: AppState, remote: AppState): AppState {
   if (eq(local, remote)) return local;
   const localNewer = local.updatedAt >= remote.updatedAt;
-  const scalar = <K extends "lang" | "demoMode" | "seedStamp" | "hideAmounts" | "householdName" | "onboarded">(k: K): AppState[K] => {
+  const scalar = <K extends "lang" | "demoMode" | "seedStamp" | "hideAmounts" | "billingStartDay" | "householdName" | "onboarded">(
+    k: K
+  ): AppState[K] => {
     if (eq(local[k], base[k])) return remote[k];
     if (eq(remote[k], base[k])) return local[k];
     return localNewer ? local[k] : remote[k];
@@ -84,6 +86,8 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
     };
     const archivedAt = field("archivedAt");
     if (archivedAt) merged.archivedAt = archivedAt;
+    const pauses = field("pauses");
+    if (pauses?.length) merged.pauses = pauses;
     const whatsapp = field("whatsapp");
     if (whatsapp) merged.whatsapp = whatsapp;
     const address = field("address");
@@ -104,6 +108,7 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
     demoMode: scalar("demoMode"),
     ...(scalar("seedStamp") ? { seedStamp: scalar("seedStamp") } : {}),
     hideAmounts: scalar("hideAmounts"),
+    ...(scalar("billingStartDay") && scalar("billingStartDay")! > 1 ? { billingStartDay: scalar("billingStartDay") } : {}),
     householdName: scalar("householdName") ?? "",
     onboarded: scalar("onboarded"),
     walay,

@@ -1,4 +1,5 @@
-import { isMonthKey, isRealDate } from "./dates";
+import { addDays, addMonths, isMonthKey, isRealDate, periodOf } from "./dates";
+import { normalizePauses } from "./bill";
 import type { AppState } from "./types";
 
 const PRESETS = ["doodh", "paani", "akhbar", "kaam", "roti", "cable", "van", "other"];
@@ -51,6 +52,14 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
   if (raw.hideAmounts !== undefined && typeof raw.hideAmounts !== "boolean") return { ok: false, error: "Data adhoora hai." };
   if (raw.onboarded !== undefined && typeof raw.onboarded !== "boolean") return { ok: false, error: "Data adhoora hai." };
   if (raw.householdName !== undefined && typeof raw.householdName !== "string") return { ok: false, error: "Data adhoora hai." };
+  if (
+    raw.billingStartDay !== undefined &&
+    (typeof raw.billingStartDay !== "number" ||
+      !Number.isSafeInteger(raw.billingStartDay) ||
+      raw.billingStartDay < 1 ||
+      raw.billingStartDay > 28)
+  )
+    return { ok: false, error: "Data adhoora hai." };
   if (raw.seedStamp !== undefined && (typeof raw.seedStamp !== "string" || !isRealDate(raw.seedStamp)))
     return { ok: false, error: "Data adhoora hai." };
   for (const key of ["createdAt", "updatedAt"] as const) {
@@ -145,6 +154,22 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
       (typeof w.archivedAt !== "string" || !isRealDate(w.archivedAt) || w.archivedAt < (w.startDate as string))
     )
       return { ok: false, error: "Archive date sahi nahi." };
+    if (w.pauses !== undefined) {
+      if (!Array.isArray(w.pauses) || w.pauses.length > 240) return { ok: false, error: "Pause sahi nahi." };
+      let lastPauseTo = "";
+      for (const x of w.pauses) {
+        if (
+          !isObj(x) ||
+          typeof x.from !== "string" ||
+          !isRealDate(x.from) ||
+          x.from < (w.startDate as string) ||
+          x.from <= lastPauseTo ||
+          (x.to !== undefined && (typeof x.to !== "string" || !isRealDate(x.to) || x.to < x.from))
+        )
+          return { ok: false, error: "Pause sahi nahi." };
+        lastPauseTo = typeof x.to === "string" ? x.to : "9999-12-31";
+      }
+    }
     // First history point must not start after the wala: otherwise a
     // future rate/schedule silently rewrites earlier months on import.
     const firstRate = (w.rateHistory as { from: string }[])[0];
@@ -157,8 +182,10 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
       if (typeof w.archivedAt === "string" && w.archivedAt > today) return { ok: false, error: "Archive date sahi nahi." };
       if ((w.rateHistory as { from: string }[]).some((r) => r.from > today)) return { ok: false, error: "Rate sahi nahi." };
       if (schedHist.some((x) => x.from > today && x.days.length > 0)) return { ok: false, error: "Schedule sahi nahi." };
-      if (((w.sentMonths ?? []) as string[]).some((m) => m > today.slice(0, 7))) return { ok: false, error: "Data adhoora hai." };
-      if (((w.closedMonths ?? []) as string[]).some((m) => m > today.slice(0, 7))) return { ok: false, error: "Data adhoora hai." };
+      const currentPeriod = periodOf(today, typeof raw.billingStartDay === "number" ? raw.billingStartDay : 1);
+      if (((w.sentMonths ?? []) as string[]).some((m) => m > currentPeriod)) return { ok: false, error: "Data adhoora hai." };
+      if (((w.closedMonths ?? []) as string[]).some((m) => m > currentPeriod)) return { ok: false, error: "Data adhoora hai." };
+      if (((w.pauses ?? []) as { from: string }[]).some((x) => x.from > addDays(today, 1))) return { ok: false, error: "Pause sahi nahi." };
     }
   }
   const dayKeys = new Set<string>();
@@ -193,7 +220,10 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
     if (!KINDS.includes(String(m.kind))) return { ok: false, error: "Paisay ki qisam sahi nahi." };
     if (!isInt(m.amountPaisa) || m.amountPaisa <= 0 || m.amountPaisa > 100_000_000) return { ok: false, error: "Raqam had se bahar hai." };
     if (today && m.date > today) return { ok: false, error: "Paisay ki date sahi nahi." };
-    if (today && (m.appliesToMonth as string) > `${Number(today.slice(0, 4)) + 1}-${today.slice(5, 7)}`)
+    if (
+      today &&
+      (m.appliesToMonth as string) > addMonths(periodOf(today, typeof raw.billingStartDay === "number" ? raw.billingStartDay : 1), 12)
+    )
       return { ok: false, error: "Mahina sahi nahi." };
   }
   const r = raw as unknown as AppState;
@@ -203,6 +233,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
     demoMode: r.demoMode ?? false,
     ...(r.seedStamp ? { seedStamp: r.seedStamp } : {}),
     hideAmounts: r.hideAmounts ?? false,
+    ...(r.billingStartDay && r.billingStartDay > 1 ? { billingStartDay: r.billingStartDay } : {}),
     householdName: cleanText(r.householdName ?? ""),
     onboarded: r.onboarded ?? true,
     walay: r.walay.map((w) => ({
@@ -220,6 +251,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
       ...((w.closedMonths ?? []).length ? { closedMonths: [...(w.closedMonths ?? [])] } : {}),
       startDate: w.startDate,
       ...(w.archivedAt ? { archivedAt: w.archivedAt } : {}),
+      ...((w.pauses ?? []).length ? { pauses: normalizePauses(w.pauses) } : {}),
       ...(w.whatsapp ? { whatsapp: normalizeWa(w.whatsapp)! } : {}),
       ...(w.address && cleanText(w.address) ? { address: cleanText(w.address) } : {}),
       sortOrder: Math.min(Math.max(w.sortOrder ?? 99, -1000), 1000)
@@ -274,6 +306,12 @@ export function salvageState(raw: unknown): SalvageResult | null {
     hideAmounts: typeof raw.hideAmounts === "boolean" ? raw.hideAmounts : false,
     onboarded: typeof raw.onboarded === "boolean" ? raw.onboarded : true,
     householdName: typeof raw.householdName === "string" && raw.householdName.length <= 80 ? raw.householdName : "",
+    ...(typeof raw.billingStartDay === "number" &&
+    Number.isSafeInteger(raw.billingStartDay) &&
+    raw.billingStartDay >= 1 &&
+    raw.billingStartDay <= 28
+      ? { billingStartDay: raw.billingStartDay }
+      : {}),
     ...(typeof raw.seedStamp === "string" && isRealDate(raw.seedStamp) ? { seedStamp: raw.seedStamp } : {}),
     createdAt: typeof raw.createdAt === "string" && !Number.isNaN(Date.parse(raw.createdAt)) ? raw.createdAt : new Date(0).toISOString(),
     updatedAt: typeof raw.updatedAt === "string" && !Number.isNaN(Date.parse(raw.updatedAt)) ? raw.updatedAt : new Date(0).toISOString()
@@ -287,6 +325,14 @@ export function salvageState(raw: unknown): SalvageResult | null {
   for (const key of ["demoMode", "hideAmounts", "onboarded"] as const)
     if (raw[key] !== undefined && typeof raw[key] !== "boolean") dropped += 1;
   if (raw.householdName !== undefined && (typeof raw.householdName !== "string" || raw.householdName.length > 80)) dropped += 1;
+  if (
+    raw.billingStartDay !== undefined &&
+    (typeof raw.billingStartDay !== "number" ||
+      !Number.isSafeInteger(raw.billingStartDay) ||
+      raw.billingStartDay < 1 ||
+      raw.billingStartDay > 28)
+  )
+    dropped += 1;
   if (raw.seedStamp !== undefined && (typeof raw.seedStamp !== "string" || !isRealDate(raw.seedStamp))) dropped += 1;
   for (const key of ["createdAt", "updatedAt"] as const)
     if (raw[key] !== undefined && (typeof raw[key] !== "string" || Number.isNaN(Date.parse(raw[key] as string)))) dropped += 1;

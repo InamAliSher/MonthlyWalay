@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+import { computeBill, dayConfirmBlock, isPausedOn, pausedWala, resumedWala } from "../src/domain/bill";
+import { periodEnd, periodLabel, periodOf, periodStart } from "../src/domain/dates";
+import { emptyState } from "../src/domain/seed";
+import { validateState } from "../src/domain/validate";
+import { mergeStates } from "../src/domain/merge";
+import { milao } from "../src/domain/milao";
+import { billText } from "../src/domain/share";
+import { createPinRecord, makeRecoveryCode, parsePinRecord, verifyPin, verifyRecoveryCode } from "../src/domain/pin";
+import { decryptBackupText, encryptBackupText, isEncryptedBackupText } from "../src/domain/backupCrypto";
+import type { AppState, Wala } from "../src/domain/types";
+
+const wala = (patch: Partial<Wala> = {}): Wala => ({
+  id: "w1",
+  preset: "doodh",
+  name: "Doodh wala",
+  rateType: "perUnit",
+  unitLabel: "litre",
+  rateHistory: [{ from: "2026-11-01", ratePaisa: 22000 }],
+  defaultQtyMilli: 2000,
+  qtyStepMilli: 500,
+  schedule: [0, 1, 2, 3, 4, 5, 6],
+  scheduleHistory: [],
+  startDate: "2026-11-01",
+  sentMonths: [],
+  sortOrder: 1,
+  ...patch
+});
+const state = (patch: Partial<AppState> = {}): AppState => ({
+  ...emptyState(),
+  onboarded: true,
+  walay: [wala()],
+  entries: [],
+  money: [],
+  ...patch
+});
+const aaya = (date: string, ratePaisa = 22000) => ({ walaId: "w1", date, status: "aaya" as const, qtyMilli: 2000, ratePaisa });
+
+describe("flexible month start", () => {
+  it("period helpers keep calendar month at day 1 and cross the year at day 10", () => {
+    expect(periodStart("2026-12", 1)).toBe("2026-12-01");
+    expect(periodEnd("2026-12", 1)).toBe("2026-12-31");
+    expect(periodStart("2026-12", 10)).toBe("2026-12-10");
+    expect(periodEnd("2026-12", 10)).toBe("2027-01-09");
+    expect(periodOf("2027-01-09", 10)).toBe("2026-12");
+    expect(periodOf("2027-01-10", 10)).toBe("2027-01");
+    expect(periodEnd("2027-02", 28)).toBe("2027-03-27");
+    expect(periodLabel("2026-12", 10, "en")).toContain("10 December 2026");
+  });
+
+  it("entries and money bucket by period, pichla carries across the boundary", () => {
+    const s = state({
+      billingStartDay: 10,
+      entries: [aaya("2026-12-09"), aaya("2026-12-10"), aaya("2027-01-09"), aaya("2027-01-10")],
+      money: [{ id: "m1", walaId: "w1", date: "2026-12-15", appliesToMonth: "2026-12", kind: "payment", amountPaisa: 10000 }]
+    });
+    const dec = computeBill(s, "w1", "2026-12", "2027-01-10")!;
+    expect(dec.periodStart).toBe("2026-12-10");
+    expect(dec.periodEnd).toBe("2027-01-09");
+    expect(dec.chargesPaisa).toBe(88000); // 10 Dec + 9 Jan only
+    expect(dec.diyePaisa).toBe(10000);
+    expect(dec.pichlaBaqiPaisa).toBe(44000); // 9 Dec belongs to November period
+    const jan = computeBill(s, "w1", "2027-01", "2027-01-10")!;
+    expect(jan.chargesPaisa).toBe(44000);
+    expect(jan.pichlaBaqiPaisa).toBe(44000 + 88000 - 10000);
+    expect(billText(s.walay[0]!, dec, "en", false, "2027-01-10")).toContain("10 December 2026");
+  });
+
+  it("fixed charge uses period rate and validates start day roundtrip", () => {
+    const s = state({
+      billingStartDay: 15,
+      walay: [
+        wala({
+          preset: "cable",
+          name: "Cable wala",
+          rateType: "fixed",
+          unitLabel: "mahina",
+          schedule: [],
+          rateHistory: [
+            { from: "2026-11-01", ratePaisa: 150000 },
+            { from: "2026-12-20", ratePaisa: 180000 }
+          ]
+        })
+      ]
+    });
+    expect(computeBill(s, "w1", "2026-12", "2027-01-14")?.fixedPaisa).toBe(150000);
+    expect(computeBill(s, "w1", "2027-01", "2027-01-15")?.fixedPaisa).toBe(180000);
+    const roundtrip = validateState(JSON.parse(JSON.stringify(s)), "2027-01-15");
+    expect(roundtrip.ok && roundtrip.state.billingStartDay).toBe(15);
+    expect(validateState({ ...s, billingStartDay: 29 }).ok).toBe(false);
+  });
+});
+
+describe("pause and resume", () => {
+  it("paused daily days are separate from nagha and khali and charge nothing", () => {
+    const paused = pausedWala(wala(), "2026-12-03");
+    const resumed = resumedWala(paused, "2026-12-06");
+    expect(resumed.pauses).toEqual([{ from: "2026-12-03", to: "2026-12-05" }]);
+    const s = state({
+      walay: [resumed],
+      entries: [aaya("2026-12-01"), { walaId: "w1", date: "2026-12-02", status: "nagha" }, aaya("2026-12-04"), aaya("2026-12-06")]
+    });
+    const bill = computeBill(s, "w1", "2026-12", "2026-12-07")!;
+    expect(bill.aayaDays).toBe(2); // paused 4 Dec entry never charges
+    expect(bill.naghaDays).toBe(1);
+    expect(bill.pausedDays).toBe(3);
+    expect(bill.khaliDays).toBe(0);
+    expect(bill.aayaDays + bill.naghaDays + bill.khaliDays + bill.pausedDays + bill.pendingDays).toBe(bill.scheduledDays);
+    expect(bill.chargesPaisa).toBe(88000);
+    expect(dayConfirmBlock(resumed, "2026-12-04", "2026-12-07")).toBe("paused");
+    expect(billText(resumed, bill, "en")).toContain("Paused 3");
+  });
+
+  it("resume on the pause day cancels it; pause spanning a period charges neither side", () => {
+    expect(resumedWala(pausedWala(wala(), "2026-12-20"), "2026-12-20").pauses).toBeUndefined();
+    const s = state({
+      billingStartDay: 10,
+      walay: [wala({ pauses: [{ from: "2027-01-05", to: "2027-01-15" }] })],
+      entries: [aaya("2027-01-09"), aaya("2027-01-10")]
+    });
+    expect(computeBill(s, "w1", "2026-12", "2027-01-20")?.chargesPaisa).toBe(0);
+    expect(computeBill(s, "w1", "2027-01", "2027-01-20")?.chargesPaisa).toBe(0);
+    expect(isPausedOn(s.walay[0]!, "2027-01-15")).toBe(true);
+  });
+
+  it("fixed pause reduces pro-rata and a whole-period pause charges zero", () => {
+    const fixed = wala({
+      preset: "kaam",
+      name: "Kaam wali",
+      rateType: "fixed",
+      unitLabel: "mahina",
+      schedule: [1, 2, 3, 4, 5, 6],
+      rateHistory: [{ from: "2026-11-01", ratePaisa: 3100000 }],
+      pauses: [{ from: "2026-12-01", to: "2026-12-10" }]
+    });
+    const bill = computeBill(state({ walay: [fixed] }), "w1", "2026-12", "2026-12-31")!;
+    expect(bill.fixedFullPaisa).toBe(3100000);
+    expect(bill.fixedPausedDays).toBe(10);
+    expect(bill.fixedPaisa).toBe(2100000);
+    const whole = { ...fixed, pauses: [{ from: "2026-12-01", to: "2026-12-31" }] };
+    expect(computeBill(state({ walay: [whole] }), "w1", "2026-12", "2026-12-31")?.fixedPaisa).toBe(0);
+  });
+
+  it("pause and billing start survive validation and cross-tab merge", () => {
+    const base = state();
+    const local = state({ billingStartDay: 10, walay: [pausedWala(wala(), "2026-12-20")] });
+    const remote = state({ walay: [{ ...wala(), name: "Doodh bhai" }] });
+    const merged = mergeStates(base, local, remote);
+    expect(merged.billingStartDay).toBe(10);
+    expect(merged.walay[0]?.name).toBe("Doodh bhai");
+    expect(merged.walay[0]?.pauses).toEqual([{ from: "2026-12-20" }]);
+    const roundtrip = validateState(JSON.parse(JSON.stringify(local)), "2026-12-20");
+    expect(roundtrip.ok && roundtrip.state.walay[0]?.pauses).toEqual([{ from: "2026-12-20" }]);
+    expect(validateState(state({ walay: [wala({ pauses: [{ from: "2026-12-10", to: "2026-12-09" }] })] })).ok).toBe(false);
+  });
+});
+
+describe("farq and khali differentiation proof", () => {
+  it("khali is exact, residual is named, and paused days are a farq cause", () => {
+    const s = state({
+      walay: [wala({ pauses: [{ from: "2026-12-03", to: "2026-12-03" }] })],
+      entries: [aaya("2026-12-01"), { walaId: "w1", date: "2026-12-02", status: "nagha" }]
+    });
+    const bill = computeBill(s, "w1", "2026-12", "2026-12-05")!;
+    expect(bill.khaliDays).toBe(1); // 4 Dec; 5 Dec pending, 3 Dec paused
+    expect(bill.pausedDays).toBe(1);
+    const khaliFarq = milao(s, "w1", "2026-12", "2026-12-05", bill.baqiPaisa + 44000)!;
+    // nagha, khali and pause each equal Rs 440 here, so no single cause is claimed.
+    expect(khaliFarq.exact).toBe(false);
+    expect(khaliFarq.parts).toEqual([]);
+    expect(khaliFarq.candidates.map((c) => c.kind)).toEqual(expect.arrayContaining(["nagha", "khali", "pause"]));
+    const residual = milao(s, "w1", "2026-12", "2026-12-05", bill.baqiPaisa + 3700)!;
+    expect(residual.exact).toBe(false);
+    expect(residual.residualPaisa).toBe(3700);
+  });
+});
+
+describe("PIN lock and protected backup recovery", () => {
+  it("PIN and recovery code verify without storing either secret", async () => {
+    const code = makeRecoveryCode();
+    const record = await createPinRecord("2468", code);
+    expect(JSON.stringify(record)).not.toContain("2468");
+    expect(JSON.stringify(record)).not.toContain(code.replace(/-/g, ""));
+    expect(await verifyPin(record, "2468")).toBe(true);
+    expect(await verifyPin(record, "1357")).toBe(false);
+    expect(await verifyRecoveryCode(record, code.toLowerCase())).toBe(true);
+    expect(parsePinRecord(JSON.stringify(record))).toEqual(record);
+    expect(parsePinRecord('{"version":1}')).toBeNull();
+  });
+
+  it("protected backup roundtrips and wrong password cannot open it", async () => {
+    const plain = JSON.stringify({ ...state(), exportedAt: "2026-12-20T00:00:00.000Z" });
+    const encrypted = await encryptBackupText(plain, "correct horse");
+    expect(isEncryptedBackupText(encrypted)).toBe(true);
+    expect(encrypted).not.toContain("Doodh wala");
+    expect(await decryptBackupText(encrypted, "correct horse")).toBe(plain);
+    await expect(decryptBackupText(encrypted, "wrong horse")).rejects.toThrow();
+    expect(isEncryptedBackupText(plain)).toBe(false);
+  });
+});
