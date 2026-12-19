@@ -106,3 +106,37 @@ describe("sat evening milao honesty", () => {
     expect(text).toContain("-Rs 500");
   });
 });
+
+describe("milao fixed nagha denominator", () => {
+  it("divides by the full month's routine days, not days elapsed", () => {
+    // Fixed Mon-Sat wala, Rs 27,000/month. Dec 2026 has 27 Mon-Sat
+    // days, so one nagha deducted pro-rata is exactly Rs 1,000 —
+    // even when milao runs on the 10th (9 routine days elapsed).
+    const wala = {
+      id: "kaam-1",
+      preset: "kaam" as const,
+      name: "Kaam wali",
+      rateType: "fixed" as const,
+      unitLabel: "mahina",
+      rateHistory: [{ from: "2026-12-01", ratePaisa: 2_700_000 }],
+      defaultQtyMilli: 1000,
+      qtyStepMilli: 1000,
+      schedule: [1, 2, 3, 4, 5, 6],
+      scheduleHistory: [],
+      startDate: "2026-12-01",
+      sentMonths: [],
+      sortOrder: 1
+    };
+    const state = {
+      ...seed,
+      walay: [wala],
+      entries: [{ walaId: "kaam-1", date: "2026-12-02", status: "nagha" as const }],
+      money: []
+    };
+    const bill = computeBill(state, "kaam-1", "2026-12", "2026-12-10")!;
+    expect(bill.scheduledDays).toBe(9);
+    const r = milao(state, "kaam-1", "2026-12", "2026-12-10", bill.baqiPaisa - 100_000)!;
+    expect(r.candidates.find((c) => c.kind === "nagha")!.amountPaisa).toBe(-100_000);
+    expect(r.exact).toBe(true);
+  });
+});

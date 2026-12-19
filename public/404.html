@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Safha nahi mila — Monthly Walay</title>
-    <meta name="theme-color" content="#1E4634" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1E4634" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131B16" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta name="description" content="Monthly Walay: Mahinay ka hisaab, sirf tabdeeli likhein." />
     <style>
@@ -43,6 +44,34 @@
       }
       a:active {
         color: #1e4634;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background-color: #131b16;
+          background-image: repeating-linear-gradient(
+            to bottom,
+            transparent 0,
+            transparent 35px,
+            rgba(147, 186, 222, 0.1) 35px,
+            rgba(147, 186, 222, 0.1) 36px
+          );
+          color: #ede8d8;
+        }
+        main {
+          border-inline-start-color: rgba(229, 143, 120, 0.55);
+        }
+        h1 {
+          color: #8fc7a8;
+        }
+        a {
+          color: #93bade;
+        }
+        a:focus-visible {
+          outline-color: #93bade;
+        }
+        a:active {
+          color: #8fc7a8;
+        }
       }
     </style>
   </head>

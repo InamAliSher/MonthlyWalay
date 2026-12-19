@@ -89,17 +89,10 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],
         // Nastaliq latin subsets are not precached: Urdu text uses the
         // arabic subset, Latin glyphs fall back to Public Sans offline.
-        // This keeps the precache under the 700 KiB budget.
-        globIgnores: [
-          "**/*vietnamese*",
-          "**/*latin-ext*",
-          "**/noto-nastaliq-urdu-latin-*",
-          "og.png",
-          "fonts/**",
-          "icons/**",
-          "**/operator-*.js",
-          "**/dist-*.js"
-        ],
+        // Operator and screenshot (dist-*) chunks ARE precached: both
+        // are core flows (route hisaab, card image) and must open
+        // offline first time, not only after a lucky online visit.
+        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "**/noto-nastaliq-urdu-latin-*", "og.png", "fonts/**", "icons/**"],
         runtimeCaching: [{ urlPattern: /\/assets\/.*\.js$/, handler: "StaleWhileRevalidate", options: { cacheName: "mw-js" } }],
         maximumFileSizeToCacheInBytes: 900000
       }

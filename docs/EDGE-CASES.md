@@ -7,7 +7,7 @@ only the limits that affect daily use; the rest lives here.
 
 - Money is integer paisa, quantity is integer milliunits, dates are civil
   dates (`YYYY-MM-DD`). No floating-point money anywhere.
-- A confirmed day charges `roundHalfUp(qty × rate)`. Assumed (ghost) and
+- A confirmed day charges `roundHalfUp(qty × rate)`. Assumed (routine) and
   khali days charge nothing, ever, until a person confirms them.
 - Kul = charges + bonus for the month. Diye = advances and payments
   allocated to that month, whatever the cash date. Katauti is its own
@@ -24,8 +24,12 @@ only the limits that affect daily use; the rest lives here.
 
 ## Wala ki copy se milao (farq)
 
-- You write the wala's kul; the app tests exact explanations only:
-  nagha/khali days counted, advance/adaigi/katauti not deducted, pichla
+- You write the wala's full amount due, not just this month's kul:
+  pichla baqi included, advance or adaigi already deducted. That
+  amount is compared with your baqi (pichla + kul, minus katauti and
+  diye), and the app tests exact explanations only:
+  nagha/khali days counted, advance/adaigi/katauti not deducted in
+  their amount, pichla
   counted again or a pichla credit forgotten, the whole month at the old
   or new rate, bonus left out.
 - If no exact subset explains the farq, the leftover is named as

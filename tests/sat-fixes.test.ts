@@ -127,7 +127,8 @@ describe("sat money fixes", () => {
     const newRate = probe.candidates.find((c) => c.kind === "newRate")!;
     expect(newRate.amountPaisa).toBe(200000);
     const nagha = probe.candidates.find((c) => c.kind === "nagha")!;
-    expect(nagha.amountPaisa).toBe(-Math.round((bill.fixedPaisa * bill.naghaDays) / bill.scheduledDays));
+    // Full-month denominator: Dec 2026 has 27 Mon-Sat routine days.
+    expect(nagha.amountPaisa).toBe(-Math.round((bill.fixedPaisa * bill.naghaDays) / 27));
     const r = milao(seed, "demo-kaam", "2026-12", today, bill.baqiPaisa + nagha.amountPaisa)!;
     expect(r.exact).toBe(true);
   });
