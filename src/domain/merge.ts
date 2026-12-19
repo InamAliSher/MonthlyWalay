@@ -92,6 +92,13 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
     if (whatsapp) merged.whatsapp = whatsapp;
     const address = field("address");
     if (address) merged.address = address;
+    // Opening baqi and bottle count are money-adjacent fields: a
+    // cross-tab merge must never drop them (dropping purana baqi
+    // silently rewrites every baqi that follows).
+    const openingBaqiPaisa = field("openingBaqiPaisa");
+    if (openingBaqiPaisa) merged.openingBaqiPaisa = openingBaqiPaisa;
+    const bottlesAtHome = field("bottlesAtHome");
+    if (bottlesAtHome) merged.bottlesAtHome = bottlesAtHome;
     if (closedMonths.length) merged.closedMonths = closedMonths;
     return merged;
   });

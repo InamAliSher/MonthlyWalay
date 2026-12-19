@@ -104,3 +104,29 @@ only the limits that affect daily use; the rest lives here.
 - Offline and install are designed in and headless-proven; real-phone
   and iOS proof is still pending, so the README says "designed to", not
   "proven on".
+
+## Planned pause, payment method, bottles (20 Dec 2026)
+
+- Planned pause is future dates only (today or later, 92 days max) and
+  refuses any range that already has a recorded day for that wala, so a
+  confirmed day can never be un-charged by planning. Ghar band applies
+  the same rule per wala and reports applied/skipped counts. Cancelling
+  a future pause never rewrites past pause days. Import accepts a
+  bounded future pause (end date required, within 366 days) and refuses
+  open-ended or far-future pauses.
+- Payment method (cash/JazzCash/Easypaisa/bank/Raast/other) is a label
+  on the money record. It is validated on import, synced like any other
+  field, shown on the bill and receipt, and never enters a total.
+  Editing a money entry keeps its id, date and month; only kind, amount
+  and method change in the operator form, and the household form edits
+  in place too. An exact duplicate (same wala/date/amount/kind/month)
+  warns once and saves on the second tap: two real payments stay
+  possible, a double-tap does not silently double.
+- Empty paani bottles at home are a count (0-1000), never rupees and
+  never a deposit ledger. The count validates, merges across tabs and
+  syncs, and cannot move kul/baqi.
+- Sync is personal hisaab only. In demo, Settings shows no sync
+  control: it states demo data never goes to the server and offers the
+  personal hisaab. Every sync failure names its kind (offline, relay
+  missing, pairing mismatch, bad code, server, unreadable copy); the
+  old generic "check the internet" message is gone.

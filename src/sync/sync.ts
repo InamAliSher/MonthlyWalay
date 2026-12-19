@@ -15,6 +15,34 @@ import { validateState } from "../domain/validate";
 
 export type SyncOpKind = "genesis" | "wala" | "day" | "money" | "moneyVoid" | "settings";
 
+/** Specific failure kinds so the UI never blames "internet" for a
+ *  demo block, a wrong code, a missing relay or bad data. */
+export type SyncErrorKind = "demo" | "offline" | "relayMissing" | "pairingMismatch" | "badCode" | "server" | "invalidData" | "unknown";
+
+export class SyncError extends Error {
+  constructor(
+    public kind: SyncErrorKind,
+    message: string,
+    public status?: number
+  ) {
+    super(message);
+    this.name = "SyncError";
+  }
+}
+
+export function syncErrorKind(e: unknown): SyncErrorKind {
+  if (e instanceof SyncError) return e.kind;
+  if (e instanceof TypeError) return "offline"; // fetch network failure
+  return "unknown";
+}
+
+function httpError(step: string, status: number): SyncError {
+  if (status === 404) return new SyncError("relayMissing", `Sync relay nahi mila (${step} ${status})`, status);
+  if (status === 401 || status === 403 || status === 409)
+    return new SyncError("pairingMismatch", `Pairing code is household se match nahi karta (${step} ${status})`, status);
+  return new SyncError("server", `Sync server ne jawab diya: ${step} ${status}`, status);
+}
+
 export interface SyncOp {
   id: string;
   deviceId: string;
@@ -115,7 +143,13 @@ export function materialize(ops: SyncOp[]): Materialized {
 
   const genesis = winners.get("genesis");
   if (genesis) {
-    const g = genesis.payload as { walay: Wala[]; entries: DayEntry[]; money: MoneyEntry[]; householdName?: string; billingStartDay?: number };
+    const g = genesis.payload as {
+      walay: Wala[];
+      entries: DayEntry[];
+      money: MoneyEntry[];
+      householdName?: string;
+      billingStartDay?: number;
+    };
     for (const w of g.walay) walay.set(w.id, w);
     for (const e of g.entries) entries.set(`${e.walaId}|${e.date}`, e);
     for (const m of g.money) money.set(m.id, m);
@@ -183,7 +217,7 @@ export function makeOp(
 /** Genesis snapshot from existing local real data (opt-in migration).
  *  Demo state is refused here and everywhere else in this module. */
 export function genesisOp(state: AppState, deviceId: string, hlc: [number, number]): SyncOp {
-  if (state.demoMode) throw new Error("Demo hisaab never syncs");
+  if (state.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
   return makeOp(deviceId, hlc, [], "genesis", "genesis", {
     walay: state.walay,
     entries: state.entries,
@@ -203,12 +237,13 @@ export function diffToOps(
   parents: string[] | ((key: string) => string[])
 ): SyncOp[] {
   const parentsFor = (key: string): string[] => (typeof parents === "function" ? parents(key) : parents);
-  if (prev.demoMode || next.demoMode) throw new Error("Demo hisaab never syncs");
+  if (prev.demoMode || next.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
   const ops: SyncOp[] = [];
   const tick = (): [number, number] => [hlc[0], hlc[1] + ops.length];
   const prevWalay = new Map(prev.walay.map((w) => [w.id, JSON.stringify(w)]));
   for (const w of next.walay) {
-    if (prevWalay.get(w.id) !== JSON.stringify(w)) ops.push(makeOp(deviceId, tick(), parentsFor(`wala:${w.id}`), "wala", `wala:${w.id}`, w));
+    if (prevWalay.get(w.id) !== JSON.stringify(w))
+      ops.push(makeOp(deviceId, tick(), parentsFor(`wala:${w.id}`), "wala", `wala:${w.id}`, w));
   }
   const dayId = (e: DayEntry) => `${e.walaId}|${e.date}`;
   const prevDays = new Map(prev.entries.map((e) => [dayId(e), JSON.stringify(e)]));
@@ -246,7 +281,7 @@ export function diffToOps(
  *  (a big hisaab would exceed the relay per-op ciphertext cap and
  *  could not push at all). Genesis stays readable for old logs. */
 export function initialOps(state: AppState, deviceId: string, hlc: [number, number]): SyncOp[] {
-  if (state.demoMode) throw new Error("Demo hisaab never syncs");
+  if (state.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
   const { householdName: _hn, billingStartDay: _bsd, ...rest } = state;
   const empty: AppState = { ...rest, walay: [], entries: [], money: [] };
   return diffToOps(empty, state, deviceId, hlc, []);
@@ -255,21 +290,23 @@ export function initialOps(state: AppState, deviceId: string, hlc: [number, numb
 /** Household picks one preserved version. The resolution op descends
  *  from every conflict head, so all devices converge on the choice
  *  and the losing version stays in the log, never deleted. */
-export function resolveConflictOp(
-  conflict: SyncConflict,
-  chosen: SyncOp,
-  deviceId: string,
-  hlc: [number, number]
-): SyncOp {
+export function resolveConflictOp(conflict: SyncConflict, chosen: SyncOp, deviceId: string, hlc: [number, number]): SyncOp {
   if (!conflict.ops.some((o) => o.id === chosen.id)) throw new Error("Chosen version is not in this conflict");
-  return makeOp(deviceId, hlc, conflict.ops.map((o) => o.id), chosen.kind, chosen.key, chosen.payload);
+  return makeOp(
+    deviceId,
+    hlc,
+    conflict.ops.map((o) => o.id),
+    chosen.kind,
+    chosen.key,
+    chosen.payload
+  );
 }
 
 /** Apply materialized records onto local state, keeping per-device
  *  fields. Remote records are validated as a whole state first: a
  *  corrupt or hostile op set can never overwrite local hisaab. */
 export function applyMaterialized(current: AppState, m: Materialized, today?: string): AppState {
-  if (current.demoMode) throw new Error("Demo hisaab never syncs");
+  if (current.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
   const { householdName: _hn, billingStartDay: _bsd, ...rest } = current;
   const candidate: AppState = {
     ...rest,
@@ -280,7 +317,7 @@ export function applyMaterialized(current: AppState, m: Materialized, today?: st
     ...(m.billingStartDay && m.billingStartDay > 1 ? { billingStartDay: m.billingStartDay } : {})
   };
   const v = validateState(JSON.parse(JSON.stringify(candidate)) as unknown, today);
-  if (!v.ok) throw new Error("Sync data sahi nahi, local hisaab mehfooz hai");
+  if (!v.ok) throw new SyncError("invalidData", "Sync data sahi nahi, local hisaab mehfooz hai");
   return { ...v.state, lang: current.lang, hideAmounts: current.hideAmounts, onboarded: current.onboarded, demoMode: false };
 }
 
@@ -289,12 +326,23 @@ export function isSyncOp(v: unknown): v is SyncOp {
   if (typeof v !== "object" || v === null) return false;
   const o = v as Record<string, unknown>;
   return (
-    typeof o.id === "string" && o.id.length > 0 && o.id.length <= 200 &&
-    typeof o.deviceId === "string" && o.deviceId.length > 0 && o.deviceId.length <= 100 &&
-    Array.isArray(o.hlc) && o.hlc.length === 2 && o.hlc.every((n) => Number.isFinite(n)) &&
-    Array.isArray(o.parents) && o.parents.length <= 1000 && o.parents.every((x) => typeof x === "string") &&
-    typeof o.kind === "string" && OP_KINDS.has(o.kind) &&
-    typeof o.key === "string" && o.key.length > 0 && o.key.length <= 200 &&
+    typeof o.id === "string" &&
+    o.id.length > 0 &&
+    o.id.length <= 200 &&
+    typeof o.deviceId === "string" &&
+    o.deviceId.length > 0 &&
+    o.deviceId.length <= 100 &&
+    Array.isArray(o.hlc) &&
+    o.hlc.length === 2 &&
+    o.hlc.every((n) => Number.isFinite(n)) &&
+    Array.isArray(o.parents) &&
+    o.parents.length <= 1000 &&
+    o.parents.every((x) => typeof x === "string") &&
+    typeof o.kind === "string" &&
+    OP_KINDS.has(o.kind) &&
+    typeof o.key === "string" &&
+    o.key.length > 0 &&
+    o.key.length <= 200 &&
     "payload" in o
   );
 }
@@ -302,9 +350,11 @@ export function isSyncOp(v: unknown): v is SyncOp {
 // ---- End-to-end encryption (WebCrypto, no dependency) ----
 
 const b64 = (bytes: Uint8Array): string =>
-  btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-const unb64 = (s: string): Uint8Array =>
-  Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+  btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+const unb64 = (s: string): Uint8Array => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
 
 export interface HouseholdKeys {
   /** Pairing secret shown once as QR/code on the first device. Never sent. */
@@ -326,8 +376,13 @@ async function hkdf(master: Uint8Array, label: string): Promise<Uint8Array> {
 }
 
 export async function keysFromPairingCode(pairingCode: string): Promise<HouseholdKeys> {
-  const master = unb64(pairingCode);
-  if (master.length !== 32) throw new Error("Pairing code galat hai");
+  let master: Uint8Array;
+  try {
+    master = unb64(pairingCode.trim());
+  } catch {
+    throw new SyncError("badCode", "Pairing code galat hai");
+  }
+  if (master.length !== 32) throw new SyncError("badCode", "Pairing code galat hai");
   const [household, auth] = await Promise.all([hkdf(master, "mw-household-id"), hkdf(master, "mw-relay-auth")]);
   return { pairingCode, householdId: b64(household.slice(0, 16)), authToken: b64(auth) };
 }
@@ -369,7 +424,7 @@ export async function decryptOp(wire: WireOp, keys: HouseholdKeys): Promise<Sync
     packed.slice(12) as BufferSource
   );
   const op = JSON.parse(new TextDecoder().decode(pt)) as SyncOp;
-  if (op.id !== wire.id) throw new Error("Sync op id mismatch");
+  if (op.id !== wire.id) throw new SyncError("invalidData", "Sync op id mismatch");
   return op;
 }
 
@@ -413,7 +468,7 @@ export class SyncClient {
   }
 
   enqueue(ops: SyncOp[]): void {
-    if (this.demoMode) throw new Error("Demo hisaab never syncs");
+    if (this.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
     if (!ops.length) return;
     this.storage.set(this.logKey, JSON.stringify(mergeOps(this.log(), ops)));
     this.storage.set(this.outboxKey, JSON.stringify(mergeOps(this.pending(), ops)));
@@ -428,21 +483,21 @@ export class SyncClient {
   }
 
   async deleteServerCopy(fetchFn: FetchFn = fetch): Promise<void> {
-    if (this.demoMode) throw new Error("Demo hisaab never syncs");
-    if (!this.config) throw new Error("Sync band hai");
+    if (this.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
+    if (!this.config) throw new SyncError("unknown", "Sync band hai");
     const { baseUrl, keys } = this.config;
     const res = await fetchFn(`${baseUrl}/v1/household`, {
       method: "DELETE",
       headers: { authorization: `Bearer ${keys.authToken}`, "content-type": "application/json" },
       body: JSON.stringify({ householdId: keys.householdId })
     });
-    if (!res.ok) throw new Error(`Sync delete fail: ${res.status}`);
+    if (!res.ok) throw httpError("delete", res.status);
     this.clearLocal();
   }
 
   async syncNow(fetchFn: FetchFn = fetch): Promise<{ pushed: number; pulled: number; conflicts: SyncConflict[] }> {
-    if (this.demoMode) throw new Error("Demo hisaab never syncs");
-    if (!this.config) throw new Error("Sync band hai");
+    if (this.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
+    if (!this.config) throw new SyncError("unknown", "Sync band hai");
     const { baseUrl, keys } = this.config;
     const headers = { authorization: `Bearer ${keys.authToken}`, "content-type": "application/json" };
 
@@ -453,7 +508,7 @@ export class SyncClient {
       headers,
       body: JSON.stringify({ householdId: keys.householdId, authToken: keys.authToken })
     });
-    if (!reg.ok) throw new Error(`Sync register fail: ${reg.status}`);
+    if (!reg.ok) throw httpError("register", reg.status);
 
     // Push in relay-sized chunks; only confirmed chunks leave the
     // outbox, so a mid-push failure retries exactly what remains.
@@ -468,7 +523,7 @@ export class SyncClient {
         headers,
         body: JSON.stringify({ householdId: keys.householdId, ops: wire })
       });
-      if (!res.ok) throw new Error(`Sync push fail: ${res.status}`);
+      if (!res.ok) throw httpError("push", res.status);
       pushed += chunk.length;
       const done = new Set(chunk.map((o) => o.id));
       this.storage.set(this.outboxKey, JSON.stringify(this.pending().filter((o) => !done.has(o.id))));
@@ -480,10 +535,16 @@ export class SyncClient {
     for (;;) {
       const cursor = Number(this.storage.get(this.cursorKey) ?? "0");
       const res = await fetchFn(`${baseUrl}/v1/ops?householdId=${encodeURIComponent(keys.householdId)}&after=${cursor}`, { headers });
-      if (!res.ok) throw new Error(`Sync pull fail: ${res.status}`);
+      if (!res.ok) throw httpError("pull", res.status);
       const body = (await res.json()) as { ops: WireOp[]; cursor: number; hasMore?: boolean };
-      const remote = await Promise.all(body.ops.map((w) => decryptOp(w, keys)));
-      for (const op of remote) if (!isSyncOp(op)) throw new Error("Sync op sahi nahi, local hisaab mehfooz hai");
+      let remote: SyncOp[];
+      try {
+        remote = await Promise.all(body.ops.map((w) => decryptOp(w, keys)));
+      } catch (e) {
+        if (e instanceof SyncError) throw e;
+        throw new SyncError("badCode", "Pairing code se server wali copy khul nahi rahi");
+      }
+      for (const op of remote) if (!isSyncOp(op)) throw new SyncError("invalidData", "Sync op sahi nahi, local hisaab mehfooz hai");
       const merged = mergeOps(this.log(), remote);
       this.storage.set(this.logKey, JSON.stringify(merged));
       this.storage.set(this.cursorKey, String(body.cursor));

@@ -4,7 +4,21 @@ import { formatQty, formatRs } from "../domain/money";
 import type { AppState, DayEntry, Lang, MoneyEntry, Wala } from "../domain/types";
 import { t } from "../i18n";
 import type { SyncConflict, SyncOp } from "./sync";
-import type { SyncHook } from "./useSync";
+import type { SyncErrorKind } from "./sync";
+import type { SyncHook, SyncResult } from "./useSync";
+
+const ERROR_KEYS: Record<SyncErrorKind, Parameters<typeof t>[1]> = {
+  demo: "syncDemoNote",
+  offline: "syncErrOffline",
+  relayMissing: "syncErrRelay",
+  pairingMismatch: "syncErrPairing",
+  badCode: "syncBadCode",
+  server: "syncErrServer",
+  invalidData: "syncErrData",
+  unknown: "syncFailed"
+};
+
+export const syncErrorText = (lang: Lang, kind: SyncErrorKind | null): string => t(lang, kind ? ERROR_KEYS[kind] : "syncFailed");
 
 function describeOp(lang: Lang, state: AppState, op: SyncOp): string {
   const walaName = (id: string) => state.walay.find((w) => w.id === id)?.name ?? id;
@@ -27,7 +41,10 @@ function describeOp(lang: Lang, state: AppState, op: SyncOp): string {
   }
   if (op.kind === "settings") {
     const v = op.payload as { householdName?: string; billingStartDay?: number };
-    return [v.householdName, v.billingStartDay ? `${t(lang, "billingStart")}: ${v.billingStartDay}` : ""].filter(Boolean).join(" · ") || t(lang, "settings");
+    return (
+      [v.householdName, v.billingStartDay ? `${t(lang, "billingStart")}: ${v.billingStartDay}` : ""].filter(Boolean).join(" · ") ||
+      t(lang, "settings")
+    );
   }
   return op.key;
 }
@@ -38,7 +55,8 @@ export function SyncSettings({
   mode,
   sync,
   showToast,
-  confirm
+  confirm,
+  startPersonal
 }: {
   lang: Lang;
   state: AppState;
@@ -46,16 +64,25 @@ export function SyncSettings({
   sync: SyncHook;
   showToast: (m: string) => void;
   confirm: (message: string, run: () => void, danger?: boolean) => void;
+  startPersonal: () => void;
 }) {
   const [joinCode, setJoinCode] = useState("");
   const [showCode, setShowCode] = useState(false);
   const btn = "min-h-12 flex-[1_1_10rem] rounded-md px-3 font-bold";
   return (
-    <section aria-label={t(lang, "syncTitle")} className="space-y-3 rounded-md border border-register/60 bg-paper p-4">
+    <section aria-label={t(lang, "syncTitle")} className="mw-card space-y-3 p-4">
       <h3 className="font-extrabold text-register">{t(lang, "syncTitle")}</h3>
       <p className="text-sm">{t(lang, "syncHint")}</p>
       {mode === "demo" ? (
-        <p className="text-sm font-bold">{t(lang, "syncDemoNote")}</p>
+        <div className="space-y-3">
+          <p className="rounded-md border-2 border-margin/60 p-3 text-sm font-bold" role="note">
+            {t(lang, "syncDemoNote")}
+          </p>
+          <p className="text-sm">{t(lang, "syncDemoSteps")}</p>
+          <button className={`${btn} w-full bg-register text-paper`} onClick={startPersonal}>
+            {t(lang, "syncStartPersonal")}
+          </button>
+        </div>
       ) : !sync.enabled ? (
         <>
           <p className="text-sm font-bold">{t(lang, "syncOff")}</p>
@@ -64,11 +91,9 @@ export function SyncSettings({
               className={`${btn} bg-register text-paper disabled:opacity-40`}
               disabled={sync.busy}
               onClick={() =>
-                void sync.create().then((code) => {
-                  if (code) {
-                    setShowCode(true);
-                    showToast(t(lang, "syncOn"));
-                  } else showToast(t(lang, "syncFailed"));
+                void sync.create().then((r: SyncResult) => {
+                  if (r.code) setShowCode(true);
+                  showToast(r.ok ? t(lang, "syncOn") : syncErrorText(lang, r.errorKind));
                 })
               }
             >
@@ -91,9 +116,9 @@ export function SyncSettings({
             className={`${btn} w-full border-2 border-ballpoint text-ballpoint disabled:opacity-40`}
             disabled={sync.busy || !joinCode.trim()}
             onClick={() =>
-              void sync.join(joinCode).then((ok) => {
-                showToast(t(lang, ok ? "syncDone" : "syncBadCode"));
-                if (ok) setJoinCode("");
+              void sync.join(joinCode).then((r: SyncResult) => {
+                showToast(r.ok ? t(lang, "syncDone") : syncErrorText(lang, r.errorKind));
+                if (r.ok) setJoinCode("");
               })
             }
           >
@@ -116,14 +141,14 @@ export function SyncSettings({
           </p>
           {sync.error && (
             <p role="alert" className="rounded-md border border-margin/50 p-3 text-sm font-bold text-margin">
-              {t(lang, "syncFailed")}
+              {syncErrorText(lang, sync.errorKind)}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
             <button
               className={`${btn} bg-register text-paper disabled:opacity-40`}
               disabled={sync.busy}
-              onClick={() => void sync.syncNow().then((ok) => showToast(t(lang, ok ? "syncDone" : "syncFailed")))}
+              onClick={() => void sync.syncNow().then((r) => showToast(r.ok ? t(lang, "syncDone") : syncErrorText(lang, r.errorKind)))}
             >
               {sync.busy ? t(lang, "syncing") : t(lang, "syncNow")}
             </button>
@@ -143,7 +168,7 @@ export function SyncSettings({
                   void navigator.clipboard
                     ?.writeText(sync.pairingCode ?? "")
                     .then(() => showToast(t(lang, "copied")))
-                    .catch(() => showToast(t(lang, "syncFailed")))
+                    .catch(() => showToast(t(lang, "copyFail")))
                 }
               >
                 {t(lang, "syncCopyCode")}
@@ -163,7 +188,9 @@ export function SyncSettings({
                       className="flex min-h-12 w-full flex-wrap items-center justify-between gap-2 rounded-md border border-register px-3 py-2 text-start font-semibold disabled:opacity-40"
                       disabled={sync.busy}
                       onClick={() =>
-                        void sync.resolve(conflict, op.id).then((ok) => showToast(t(lang, ok ? "syncDone" : "syncFailed")))
+                        void sync
+                          .resolve(conflict, op.id)
+                          .then((r) => showToast(r.ok ? t(lang, "syncDone") : syncErrorText(lang, r.errorKind)))
                       }
                     >
                       <span>{describeOp(lang, state, op)}</span>
@@ -184,7 +211,7 @@ export function SyncSettings({
               onClick={() =>
                 confirm(
                   t(lang, "syncDeleteWarn"),
-                  () => void sync.deleteServer().then((ok) => showToast(t(lang, ok ? "deleted" : "syncFailed"))),
+                  () => void sync.deleteServer().then((r) => showToast(r.ok ? t(lang, "deleted") : syncErrorText(lang, r.errorKind))),
                   true
                 )
               }

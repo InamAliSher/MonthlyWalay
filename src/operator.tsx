@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, MessageCircle, Pause, Play, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, MessageCircle, Pause, Phone, Play, Plus, Trash2 } from "lucide-react";
 import {
   archivedWala,
+  bulkPlannedPause,
+  cancelPauseFrom,
+  plannedPauseWala,
   isPausedOn,
   isScheduled,
   openPause,
@@ -31,8 +34,8 @@ import {
   routeLoad
 } from "./domain/operator";
 import { emptyState, reseedIfStaleDemo, uid } from "./domain/seed";
-import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
-import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
+import { billText, moneyLine, normalizeWhatsapp, receiptText, whatsappUrl } from "./domain/share";
+import { PRESETS, type AppState, type Lang, type MoneyKind, type PaymentMethod, type Preset, type Wala } from "./domain/types";
 import { salvageState, validateState } from "./domain/validate";
 import { decryptBackupText, encryptBackupText, isEncryptedBackupText } from "./domain/backupCrypto";
 import { PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
@@ -141,6 +144,11 @@ export function OperatorScreen({
   const [pendingBillingDay, setPendingBillingDay] = useState<number | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [payKind, setPayKind] = useState<MoneyKind>("payment");
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
+  const [editMoneyId, setEditMoneyId] = useState<string | null>(null);
+  const [dupWarned, setDupWarned] = useState<string | null>(null);
+  const [pauseFrom, setPauseFrom] = useState(addDays(today, 1));
+  const [pauseTo, setPauseTo] = useState(addDays(today, 7));
   const [passphrase, setPassphrase] = useState("");
   const [search, setSearch] = useState("");
   const [lastBackup, setLastBackup] = useState<string | null>(() => {
@@ -291,12 +299,34 @@ export function OperatorScreen({
   const addPayment = (w: Wala) => {
     const amount = parseRsToPaisa(payAmount);
     if (!amount) return showToast(t(lang, "errorAmount"));
-    if (state.money.length >= OPERATOR_CAPS.money) return showToast(t(lang, "storageFull"));
+    if (!editMoneyId && state.money.length >= OPERATOR_CAPS.money) return showToast(t(lang, "storageFull"));
+    const existing = editMoneyId ? state.money.find((m) => m.id === editMoneyId) : undefined;
+    const dupKey = `${w.id}|${existing?.date ?? today}|${amount}|${payKind}|${existing?.appliesToMonth ?? month}`;
+    const duplicate = state.money.some(
+      (m) =>
+        m.id !== editMoneyId &&
+        m.walaId === w.id &&
+        m.date === (existing?.date ?? today) &&
+        m.amountPaisa === amount &&
+        m.kind === payKind &&
+        m.appliesToMonth === (existing?.appliesToMonth ?? month)
+    );
+    if (duplicate && dupWarned !== dupKey) {
+      setDupWarned(dupKey);
+      return showToast(t(lang, "duplicateMoney"));
+    }
     update((s) => ({
       ...s,
-      money: [...s.money, { id: uid("op-pay"), walaId: w.id, date: today, appliesToMonth: month, kind: payKind, amountPaisa: amount }]
+      money: existing
+        ? s.money.map((m) => (m.id === existing.id ? { ...m, kind: payKind, amountPaisa: amount, method: payMethod } : m))
+        : [
+            ...s.money,
+            { id: uid("op-pay"), walaId: w.id, date: today, appliesToMonth: month, kind: payKind, amountPaisa: amount, method: payMethod }
+          ]
     }));
     setPayAmount("");
+    setEditMoneyId(null);
+    setDupWarned(null);
     setPayFor(null);
     showToast(t(lang, "saved"));
   };
@@ -309,7 +339,7 @@ export function OperatorScreen({
     if (!bill) return;
     const block = operatorShareBlock(w, month, today, billingStartDayOf(state));
     if (block) return showToast(t(lang, block === "future" ? "shareFuture" : "shareBeforeStart"));
-    const text = billText(w, bill, lang, hide, today);
+    const text = billText(w, bill, lang, hide, today, state.money);
     if (w.whatsapp) {
       if (!window.open(whatsappUrl(text, w.whatsapp), "_blank", "noopener")) return showToast(t(lang, "copyFail"));
     } else {
@@ -436,7 +466,7 @@ export function OperatorScreen({
         ))}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-register/60 bg-paper p-3">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 mw-card p-4">
         <span className="text-sm font-semibold">
           {t(lang, "billingStart")}
           <span className="block text-xs font-normal text-ballpoint">{t(lang, "billingStartHint")}</span>
@@ -538,7 +568,7 @@ export function OperatorScreen({
       )}
 
       <div className="tabular mt-4 grid grid-cols-2 gap-2 text-sm">
-        <p className="rounded-md border border-register/60 p-3">
+        <p className="mw-card p-4">
           <span className="block text-xs text-ballpoint">
             {t(lang, "opCollect")} · {periodLabel(month, billingStartDayOf(state), lang)}
           </span>
@@ -546,7 +576,7 @@ export function OperatorScreen({
             {formatRs(totals.diyePaisa, hide)}
           </strong>
         </p>
-        <p className="rounded-md border border-margin/60 p-3">
+        <p className="mw-card p-4">
           <span className="block text-xs text-ballpoint">{t(lang, "opBaqiTotal")}</span>
           <strong dir="ltr" className="text-lg text-margin">
             {formatRs(totals.positiveBaqiPaisa, hide)}
@@ -555,13 +585,13 @@ export function OperatorScreen({
       </div>
 
       <div className="tabular mt-2 grid grid-cols-2 gap-2 text-sm">
-        <p className="rounded-md border border-register/60 p-3">
+        <p className="mw-card p-4">
           <span className="block text-xs text-ballpoint">{t(lang, "opCashToday")}</span>
           <strong dir="ltr" className="text-lg">
             {formatRs(cashToday, hide)}
           </strong>
         </p>
-        <p className="rounded-md border border-register/60 p-3">
+        <p className="mw-card p-4">
           <span className="block text-xs text-ballpoint">
             {t(lang, "opLoad")} · {dateLabel(date, lang)}
           </span>
@@ -604,6 +634,33 @@ export function OperatorScreen({
       </button>
 
       {houses.length > 0 && (
+        <div className="mt-3 rounded-md border border-ballpoint/60 p-3">
+          <h4 className="font-extrabold text-ballpoint">{t(lang, "gharBand")}</h4>
+          <p className="mt-1 text-sm">{t(lang, "gharBandHint")}</p>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="text-sm font-semibold">
+              {t(lang, "from")}
+              <input type="date" value={pauseFrom} min={today} onChange={(e) => setPauseFrom(e.target.value)} className={inputCls} />
+            </label>
+            <label className="text-sm font-semibold">
+              {t(lang, "to")}
+              <input type="date" value={pauseTo} min={pauseFrom} onChange={(e) => setPauseTo(e.target.value)} className={inputCls} />
+            </label>
+            <button
+              className={`${btn} bg-ballpoint text-paper`}
+              onClick={() => {
+                const r = bulkPlannedPause(state, pauseFrom, pauseTo, today);
+                if (!r.applied) return showToast(t(lang, "pauseRangeError"));
+                update(() => r.state);
+                showToast(`${t(lang, "gharBandDone")}: ${r.applied}${r.skipped ? ` · ${t(lang, "gharBandSkipped")}: ${r.skipped}` : ""}`);
+              }}
+            >
+              {t(lang, "apply")}
+            </button>
+          </div>
+        </div>
+      )}
+      {houses.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           <label className="min-w-0 flex-[1_1_12rem] text-sm font-semibold">
             <span className="sr-only">{t(lang, "opSearch")}</span>
@@ -639,7 +696,7 @@ export function OperatorScreen({
           const bill = totals.bills.get(w.id);
           const closed = (w.closedMonths ?? []).includes(month);
           return (
-            <li key={w.id} className="rounded-md border border-register/60 bg-paper p-3">
+            <li key={w.id} className="mw-card p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="min-w-0">
                   <strong dir="auto">
@@ -681,6 +738,89 @@ export function OperatorScreen({
                   {dateLabel(openPause(w)!.from, lang)}
                 </p>
               )}
+              {(w.pauses ?? []).filter((x) => x.from > today).length > 0 && (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-ballpoint">
+                  <span className="stamp text-ballpoint">{t(lang, "pausePlanned")}</span>
+                  {(w.pauses ?? [])
+                    .filter((x) => x.from > today)
+                    .map((x) => `${dateLabel(x.from, lang)} – ${x.to ? dateLabel(x.to, lang) : "…"}`)
+                    .join(" · ")}
+                  <button
+                    className="min-h-11 font-bold text-margin underline"
+                    onClick={() =>
+                      update((st) => ({ ...st, walay: st.walay.map((x) => (x.id === w.id ? cancelPauseFrom(x, addDays(today, 1)) : x)) }))
+                    }
+                  >
+                    {t(lang, "cancelPause")}
+                  </button>
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap items-end gap-2">
+                <label className="text-sm font-semibold">
+                  {t(lang, "plannedPause")} · {t(lang, "from")}
+                  <input type="date" value={pauseFrom} min={today} onChange={(e) => setPauseFrom(e.target.value)} className={inputCls} />
+                </label>
+                <label className="text-sm font-semibold">
+                  {t(lang, "to")}
+                  <input type="date" value={pauseTo} min={pauseFrom} onChange={(e) => setPauseTo(e.target.value)} className={inputCls} />
+                </label>
+                <button
+                  className={`${btn} border border-ballpoint text-ballpoint`}
+                  onClick={() => {
+                    const next = plannedPauseWala(w, pauseFrom, pauseTo, today, state.entries);
+                    if (next === w) return showToast(t(lang, "pauseRangeError"));
+                    update((st) => ({ ...st, walay: st.walay.map((x) => (x.id === w.id ? next : x)) }));
+                    showToast(t(lang, "saved"));
+                  }}
+                >
+                  {t(lang, "apply")}
+                </button>
+                {w.whatsapp && (
+                  <a href={`tel:+${w.whatsapp}`} className={`${btn} flex items-center gap-1 border border-register text-register`}>
+                    <Phone size={16} aria-hidden /> {t(lang, "callWala")}
+                  </a>
+                )}
+                {w.preset === "paani" && (
+                  <span className="flex flex-wrap items-center gap-2 text-sm">
+                    <strong>{t(lang, "bottlesAtHome")}</strong>
+                    <span className="flex items-center gap-1" dir="ltr">
+                      <button
+                        aria-label={`${w.name} ${t(lang, "bottlesAtHome")}: −`}
+                        className="min-h-11 min-w-11 rounded-md border border-ballpoint font-bold disabled:opacity-40"
+                        disabled={!(w.bottlesAtHome ?? 0)}
+                        onClick={() =>
+                          update((st) => ({
+                            ...st,
+                            walay: st.walay.map((x) =>
+                              x.id === w.id ? { ...x, bottlesAtHome: Math.max(0, (x.bottlesAtHome ?? 0) - 1) } : x
+                            )
+                          }))
+                        }
+                      >
+                        −
+                      </button>
+                      <span aria-live="polite" className="tabular min-w-10 text-center font-extrabold">
+                        {w.bottlesAtHome ?? 0}
+                      </span>
+                      <button
+                        aria-label={`${w.name} ${t(lang, "bottlesAtHome")}: +`}
+                        className="min-h-11 min-w-11 rounded-md border border-ballpoint font-bold"
+                        onClick={() =>
+                          update((st) => ({
+                            ...st,
+                            walay: st.walay.map((x) =>
+                              x.id === w.id ? { ...x, bottlesAtHome: Math.min(1000, (x.bottlesAtHome ?? 0) + 1) } : x
+                            )
+                          }))
+                        }
+                      >
+                        +
+                      </button>
+                    </span>
+                    <span className="text-faint">{t(lang, "bottleHint")}</span>
+                  </span>
+                )}
+              </div>
               {w.rateType === "fixed" ? (
                 <p className="mt-2 text-sm text-ballpoint">{t(lang, "opFixedNote")}</p>
               ) : isPausedOn(w, date) ? (
@@ -712,7 +852,7 @@ export function OperatorScreen({
                     className={`${btn} flex-[1_1_6rem] ${e?.status === "aaya" ? "bg-register text-paper" : "border border-register text-register"}`}
                     onClick={() => setEntry(w, "aaya")}
                   >
-                    {t(lang, "aaya")} ✓
+                    {t(lang, "aaya")}
                   </button>
                   <button
                     aria-pressed={e?.status === "nagha"}
@@ -872,8 +1012,19 @@ export function OperatorScreen({
                       <option value="bonus">{t(lang, "bonus")}</option>
                     </select>
                   </label>
+                  <label className="min-w-0 flex-[1_1_8rem] text-sm font-semibold">
+                    {t(lang, "paymentMethod")}
+                    <select className={inputCls} value={payMethod} onChange={(ev) => setPayMethod(ev.target.value as PaymentMethod)}>
+                      <option value="cash">{t(lang, "methodCash")}</option>
+                      <option value="jazzcash">{t(lang, "methodJazzcash")}</option>
+                      <option value="easypaisa">{t(lang, "methodEasypaisa")}</option>
+                      <option value="bank">{t(lang, "methodBank")}</option>
+                      <option value="raast">{t(lang, "methodRaast")}</option>
+                      <option value="other">{t(lang, "methodOther")}</option>
+                    </select>
+                  </label>
                   <button className={`${btn} bg-register text-paper`} onClick={() => addPayment(w)}>
-                    {t(lang, "save")}
+                    {editMoneyId ? t(lang, "editEntry") : t(lang, "save")}
                   </button>
                 </div>
               )}
@@ -883,15 +1034,34 @@ export function OperatorScreen({
                   .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
                   .map((m) => (
                     <p key={m.id} className="tabular mt-1 flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <span>
-                        {dateLabel(m.date, lang)} ·{" "}
-                        {t(
-                          lang,
-                          m.kind === "advance" ? "advance" : m.kind === "payment" ? "adaigi" : m.kind === "bonus" ? "bonus" : "kamDiye"
-                        )}{" "}
-                        · <span dir="ltr">{formatRs(m.amountPaisa, hide)}</span> ·{" "}
-                        {periodLabel(m.appliesToMonth, billingStartDayOf(state), lang)}
+                      <span className="min-w-0 flex-[1_1_12rem]">
+                        {moneyLine(m, lang, hide)} · {periodLabel(m.appliesToMonth, billingStartDayOf(state), lang)}
                       </span>
+                      <button
+                        className="min-h-11 rounded-md border border-register/60 px-2 font-bold text-register"
+                        onClick={() => {
+                          setEditMoneyId(m.id);
+                          setPayAmount(String(m.amountPaisa / 100));
+                          setPayKind(m.kind);
+                          setPayMethod(m.method ?? "cash");
+                          setDupWarned(null);
+                        }}
+                      >
+                        {t(lang, "editEntry")}
+                      </button>
+                      <button
+                        className="min-h-11 rounded-md border border-ballpoint/60 px-2 font-bold text-ballpoint"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(receiptText(w, m, lang, hide, billingStartDayOf(state)));
+                            showToast(t(lang, "copied"));
+                          } catch {
+                            showToast(t(lang, "copyFail"));
+                          }
+                        }}
+                      >
+                        {t(lang, "receipt")}
+                      </button>
                       <button
                         aria-label={`${t(lang, "deleteEntry")} — ${dateLabel(m.date, lang)}, ${formatRs(m.amountPaisa, hide)}`}
                         className="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-margin/60 text-margin"
@@ -1109,7 +1279,7 @@ function AddHouse({
   };
   return (
     <form
-      className="mt-2 rounded-md border border-register/60 p-3"
+      className="mt-2 mw-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -1204,7 +1374,7 @@ function EditHouse({
   };
   return (
     <form
-      className="mt-2 rounded-md border border-register/60 p-3"
+      className="mt-2 mw-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
         submit();

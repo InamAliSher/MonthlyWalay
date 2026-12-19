@@ -9,7 +9,9 @@ import {
   keysFromPairingCode,
   materialize,
   resolveConflictOp,
+  syncErrorKind,
   type HouseholdKeys,
+  type SyncErrorKind,
   type SyncConflict,
   type SyncStorage
 } from "./sync";
@@ -55,23 +57,29 @@ function loadConfig(): SyncConfig | null {
   }
 }
 
-const newDeviceId = (): string =>
-  `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+const newDeviceId = (): string => `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+export interface SyncResult {
+  ok: boolean;
+  errorKind: SyncErrorKind | null;
+  code?: string;
+}
 
 export interface SyncHook {
   enabled: boolean;
   busy: boolean;
   error: boolean;
+  errorKind: SyncErrorKind | null;
   pending: number;
   conflicts: SyncConflict[];
   lastSyncAt: string | null;
   pairingCode: string | null;
-  create: () => Promise<string | null>;
-  join: (code: string) => Promise<boolean>;
-  syncNow: () => Promise<boolean>;
-  resolve: (conflict: SyncConflict, chosenId: string) => Promise<boolean>;
+  create: () => Promise<SyncResult>;
+  join: (code: string) => Promise<SyncResult>;
+  syncNow: () => Promise<SyncResult>;
+  resolve: (conflict: SyncConflict, chosenId: string) => Promise<SyncResult>;
   disable: () => void;
-  deleteServer: () => Promise<boolean>;
+  deleteServer: () => Promise<SyncResult>;
 }
 
 /**
@@ -80,17 +88,12 @@ export interface SyncHook {
  * enqueues, pulls or applies. Operator hisaab is separate and is
  * deliberately not synced here.
  */
-export function useSync(opts: {
-  state: AppState;
-  mode: "demo" | "real";
-  today: string;
-  applyRemote: (next: AppState) => void;
-}): SyncHook {
+export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: string; applyRemote: (next: AppState) => void }): SyncHook {
   const { state, mode, today, applyRemote } = opts;
   const [config, setConfig] = useState<SyncConfig | null>(loadConfig);
   const [keys, setKeys] = useState<HouseholdKeys | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [errorKind, setErrorKind] = useState<SyncErrorKind | null>(null);
   const [pending, setPending] = useState(0);
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
   const clientRef = useRef<SyncClient | null>(null);
@@ -114,14 +117,11 @@ export function useSync(opts: {
     setConflicts(materialize(client.log()).conflicts);
   }, []);
 
-  const makeClient = useCallback(
-    (cfg: SyncConfig, k: HouseholdKeys): SyncClient => {
-      const client = new SyncClient(storage, { baseUrl: RELAY_BASE, keys: k }, false);
-      clientRef.current = client;
-      return client;
-    },
-    []
-  );
+  const makeClient = useCallback((cfg: SyncConfig, k: HouseholdKeys): SyncClient => {
+    const client = new SyncClient(storage, { baseUrl: RELAY_BASE, keys: k }, false);
+    clientRef.current = client;
+    return client;
+  }, []);
 
   // Derive keys for a saved pairing on load. Until the first sync
   // completes, state changes are not diffed (prev is unknown), so a
@@ -136,7 +136,7 @@ export function useSync(opts: {
         makeClient(config, k);
         refreshStatus();
       })
-      .catch(() => setError(true));
+      .catch((e) => setErrorKind(syncErrorKind(e)));
     return () => {
       live = false;
     };
@@ -157,10 +157,15 @@ export function useSync(opts: {
   );
 
   const runSync = useCallback(
-    async (client: SyncClient, cfg: SyncConfig): Promise<boolean> => {
-      if (modeRef.current !== "real") return false;
+    async (client: SyncClient, cfg: SyncConfig): Promise<SyncResult> => {
+      if (modeRef.current !== "real") return { ok: false, errorKind: "demo" };
+      if (!navigator.onLine) {
+        setErrorKind("offline");
+        refreshStatus();
+        return { ok: false, errorKind: "offline" };
+      }
       setBusy(true);
-      setError(false);
+      setErrorKind(null);
       try {
         await client.syncNow();
         const ok = applyFromLog(client);
@@ -168,11 +173,12 @@ export function useSync(opts: {
         storage.set(CONFIG_KEY, JSON.stringify(stamped));
         setConfig(stamped);
         refreshStatus();
-        return ok;
-      } catch {
-        setError(true);
+        return { ok, errorKind: ok ? null : "invalidData" };
+      } catch (e) {
+        const kind = syncErrorKind(e);
+        setErrorKind(kind);
         refreshStatus();
-        return false;
+        return { ok: false, errorKind: kind };
       } finally {
         setBusy(false);
       }
@@ -196,8 +202,8 @@ export function useSync(opts: {
         refreshStatus();
         if (navigator.onLine) void runSync(clientRef.current, config);
       }
-    } catch {
-      setError(true);
+    } catch (e) {
+      setErrorKind(syncErrorKind(e));
     }
   }, [state, mode, config, hlc, refreshStatus, runSync]);
 
@@ -213,10 +219,11 @@ export function useSync(opts: {
     return () => window.removeEventListener("online", onOnline);
   }, [config, keys, mode, makeClient, runSync]);
 
-  const create = useCallback(async (): Promise<string | null> => {
-    if (modeRef.current !== "real" || busy) return null;
+  const create = useCallback(async (): Promise<SyncResult> => {
+    if (modeRef.current !== "real") return { ok: false, errorKind: "demo" };
+    if (busy) return { ok: false, errorKind: "unknown" };
     setBusy(true);
-    setError(false);
+    setErrorKind(null);
     try {
       const k = await generateHouseholdKeys();
       const cfg: SyncConfig = { pairingCode: k.pairingCode, deviceId: newDeviceId() };
@@ -229,21 +236,24 @@ export function useSync(opts: {
       prevRef.current = stateRef.current;
       readyRef.current = true;
       refreshStatus();
-      await runSync(client, cfg);
-      return k.pairingCode;
-    } catch {
-      setError(true);
-      return null;
+      const r = await runSync(client, cfg);
+      return { ok: r.ok, errorKind: r.errorKind, code: k.pairingCode };
+    } catch (e) {
+      const kind = syncErrorKind(e);
+      setErrorKind(kind);
+      return { ok: false, errorKind: kind };
     } finally {
       setBusy(false);
     }
   }, [busy, hlc, makeClient, refreshStatus, runSync]);
 
   const join = useCallback(
-    async (code: string): Promise<boolean> => {
-      if (modeRef.current !== "real" || busy) return false;
+    async (code: string): Promise<SyncResult> => {
+      if (modeRef.current !== "real") return { ok: false, errorKind: "demo" };
+      if (busy) return { ok: false, errorKind: "unknown" };
+      if (!navigator.onLine) return { ok: false, errorKind: "offline" };
       setBusy(true);
-      setError(false);
+      setErrorKind(null);
       try {
         const k = await keysFromPairingCode(code.trim());
         const cfg: SyncConfig = { pairingCode: k.pairingCode, deviceId: newDeviceId() };
@@ -268,12 +278,13 @@ export function useSync(opts: {
         storage.set(CONFIG_KEY, JSON.stringify(cfg));
         setConfig(cfg);
         setKeys(k);
-        const ok = await runSync(client, cfg);
+        const r = await runSync(client, cfg);
         refreshStatus();
-        return ok;
-      } catch {
-        setError(true);
-        return false;
+        return r;
+      } catch (e) {
+        const kind = syncErrorKind(e);
+        setErrorKind(kind);
+        return { ok: false, errorKind: kind };
       } finally {
         setBusy(false);
       }
@@ -281,24 +292,27 @@ export function useSync(opts: {
     [busy, hlc, makeClient, refreshStatus, runSync, today]
   );
 
-  const syncNow = useCallback(async (): Promise<boolean> => {
-    if (!config || !keys || busy) return false;
+  const syncNow = useCallback(async (): Promise<SyncResult> => {
+    if (modeRef.current !== "real") return { ok: false, errorKind: "demo" };
+    if (!config || !keys || busy) return { ok: false, errorKind: "unknown" };
     const client = clientRef.current ?? makeClient(config, keys);
     return runSync(client, config);
   }, [config, keys, busy, makeClient, runSync]);
 
   const resolve = useCallback(
-    async (conflict: SyncConflict, chosenId: string): Promise<boolean> => {
-      if (!config || !clientRef.current) return false;
+    async (conflict: SyncConflict, chosenId: string): Promise<SyncResult> => {
+      if (modeRef.current !== "real") return { ok: false, errorKind: "demo" };
+      if (!config || !clientRef.current) return { ok: false, errorKind: "unknown" };
       const chosen = conflict.ops.find((o) => o.id === chosenId);
-      if (!chosen) return false;
+      if (!chosen) return { ok: false, errorKind: "unknown" };
       try {
         clientRef.current.enqueue([resolveConflictOp(conflict, chosen, config.deviceId, hlc())]);
         applyFromLog(clientRef.current);
         return runSync(clientRef.current, config);
-      } catch {
-        setError(true);
-        return false;
+      } catch (e) {
+        const kind = syncErrorKind(e);
+        setErrorKind(kind);
+        return { ok: false, errorKind: kind };
       }
     },
     [config, hlc, applyFromLog, runSync]
@@ -318,20 +332,21 @@ export function useSync(opts: {
     setKeys(null);
     setPending(0);
     setConflicts([]);
-    setError(false);
+    setErrorKind(null);
   }, []);
 
-  const deleteServer = useCallback(async (): Promise<boolean> => {
-    if (!config || !keys || busy) return false;
+  const deleteServer = useCallback(async (): Promise<SyncResult> => {
+    if (!config || !keys || busy) return { ok: false, errorKind: "unknown" };
     setBusy(true);
     try {
       const client = clientRef.current ?? makeClient(config, keys);
       await client.deleteServerCopy();
       disable();
-      return true;
-    } catch {
-      setError(true);
-      return false;
+      return { ok: true, errorKind: null };
+    } catch (e) {
+      const kind = syncErrorKind(e);
+      setErrorKind(kind);
+      return { ok: false, errorKind: kind };
     } finally {
       setBusy(false);
     }
@@ -340,7 +355,8 @@ export function useSync(opts: {
   return {
     enabled: config !== null,
     busy,
-    error,
+    error: errorKind !== null,
+    errorKind,
     pending,
     conflicts,
     lastSyncAt: config?.lastSyncAt ?? null,

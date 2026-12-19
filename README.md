@@ -77,12 +77,15 @@ sending stays in your hands.
   Blank days show as khali and are never billed quietly. Every bill
   reconciles: aaya + nagha + khali + pause + today pending = routine
   days (plus any off-routine day you recorded).
-- **Pause and resume.** Pause a wala for the days they will not come, or
-  the days you are away. Paused days are not nagha or khali, daily walay
-  charge nothing for them, and resuming does not rewrite confirmed days.
-  Fixed monthly walay reduce pro-rata for explicit pause days; a pause
-  covering the whole billing period charges nothing. Archive remains the
-  way to retire a wala.
+- **Pause, planned pause and ghar band.** Pause a wala now, or write
+  Eid/safar dates ahead (up to 92 days); planned days never touch days
+  already recorded, and a future pause can be cancelled. Ghar band
+  pauses every active wala for the same dates and names any wala it
+  skipped because those days already have a record. Paused days are not
+  nagha or khali, daily walay charge nothing for them, and resuming does
+  not rewrite confirmed days. Fixed monthly walay reduce pro-rata for
+  explicit pause days; a pause covering the whole billing period charges
+  nothing. Archive remains the way to retire a wala.
 - **Flexible month start.** Settings can start the hisaab month on any
   date from 1 to 28. Choose 10 and the period runs 10th to next month's
   9th, with pichla baqi, money allocation, band and share following that
@@ -92,7 +95,16 @@ sending stays in your hands.
 - **Money in integer paisa**, quantity in integer milliunits, civil
   dates. Advances and payments belong to the month you pick, whatever
   the cash date. Pichla baqi is computed, never typed. A negative baqi
-  shows as "zyada diye" credit, never hidden.
+  shows as "zyada diye" credit, never hidden. Each payment can name how
+  it was paid (cash, JazzCash, Easypaisa, bank, Raast) — display only,
+  it never changes a total — and the bill lists each payment with its
+  date and method, so "cash diya tha ya JazzCash" is settled by the
+  bill itself. A receipt line copies for one payment, money entries can
+  be edited in place, and saving an exact duplicate warns first. Day
+  entries can carry a short note (mehman, safar). Mahina exports CSV
+  and prints a summary; paani walay get an empty-bottle counter (count
+  only, no deposit rupees); walay search, reorder and one-tap call sit
+  on the Walay tab.
 - **Rate changes split the bill** from the date you pick. Earlier days
   keep the old rate.
 - **Fixed monthly walay** (cable, van, kaam wali) charge the full agreed
@@ -126,10 +138,13 @@ sending stays in your hands.
   string lives in one table; a missing Urdu string is treated as a bug.
 - No signup, no account, no analytics. With sync off there is no
   backend in play and the hisaab stays in your browser. Optional cloud
-  sync (household hisaab only, off by default) sends end-to-end
+  sync (personal household hisaab only, off by default) sends end-to-end
   encrypted changes through a same-origin relay that stores ciphertext
   only; the pairing code is the key, demo and operator hisaab never
-  sync, and JSON backup stays independent. Design and turn-on state:
+  sync — in demo, Settings says so plainly and offers the personal
+  hisaab instead of failing — and JSON backup stays independent.
+  Sync failures name their cause (offline, relay missing, pairing code
+  mismatch, server, unreadable copy), never a generic internet blame. Design and turn-on state:
   `docs/SYNC.md`. Demo and real data are kept apart.
 - Designed to work offline after the first load and install where the
   browser supports it. Real-phone and iOS proof is still pending, so
@@ -217,7 +232,7 @@ tested on its own:
 merge (cross-tab), share, seed, operator, pin, backupCrypto, dates
 and money; `src/i18n.ts` holds every string.
 
-112 tests (Vitest, with fast-check property tests on the money rules)
+146 tests (Vitest, with fast-check property tests on the money rules)
 run in `npm run check` and in CI on every push. One honest weakness:
 `src/App.tsx` is a single large file. That was a 72-hour choice to keep
 the screens in one place while the domain logic stayed separate and

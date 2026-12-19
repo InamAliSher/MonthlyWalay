@@ -1,7 +1,7 @@
 import { dateLabel, periodLabel, periodOf } from "./dates";
 import { formatQty, formatRs } from "./money";
 import type { Bill } from "./bill";
-import type { Lang, Wala } from "./types";
+import type { Lang, MoneyEntry, PaymentMethod, Wala } from "./types";
 import { PRESET_NAMES, t, unitLabelDisplay } from "../i18n";
 
 export const cleanName = (s: string) =>
@@ -42,7 +42,42 @@ export function negativeBaqiLabelKey(
   return bill.katautiPaisa > 0 && bill.pichlaBaqiPaisa + bill.kulPaisa - bill.diyePaisa >= 0 ? "adjustNext" : "zyadaDiye";
 }
 
-export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today?: string): string {
+export const METHOD_KEYS: Record<
+  PaymentMethod,
+  "methodCash" | "methodJazzcash" | "methodEasypaisa" | "methodBank" | "methodRaast" | "methodOther"
+> = {
+  cash: "methodCash",
+  jazzcash: "methodJazzcash",
+  easypaisa: "methodEasypaisa",
+  bank: "methodBank",
+  raast: "methodRaast",
+  other: "methodOther"
+};
+export const methodLabel = (lang: Lang, method?: PaymentMethod): string => (method ? t(lang, METHOD_KEYS[method]) : "");
+
+/** One payment as a receipt line: date, kind, amount, method, note.
+ *  Display only; the amount is the record's own, never recomputed. */
+export function moneyLine(m: MoneyEntry, lang: Lang, hide = false): string {
+  const kind = t(lang, m.kind === "advance" ? "advance" : m.kind === "payment" ? "adaigi" : m.kind === "bonus" ? "bonus" : "kamDiye");
+  const bits = [dateLabel(m.date, lang), kind, formatRs(m.amountPaisa, hide)];
+  if (m.method) bits.push(methodLabel(lang, m.method));
+  if (m.note && cleanName(m.note)) bits.push(cleanName(m.note));
+  return bits.join(" · ");
+}
+
+export function receiptText(wala: Wala, m: MoneyEntry, lang: Lang, hide = false, billingStartDay = 1): string {
+  const defaultNames = Object.values(PRESET_NAMES).map((x) => x[wala.preset]);
+  const shownName = defaultNames.includes(wala.name) ? PRESET_NAMES[lang][wala.preset] : cleanName(wala.name);
+  return [
+    `${t(lang, "assalam")}, ${shownName || PRESET_NAMES[lang][wala.preset]}`,
+    `${t(lang, "receiptTitle")}: ${moneyLine(m, lang, hide)}`,
+    `${t(lang, "period")}: ${periodLabel(m.appliesToMonth, billingStartDay, lang)}`,
+    t(lang, "shukriya"),
+    "Monthly Walay"
+  ].join("\n");
+}
+
+export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today?: string, money: MoneyEntry[] = []): string {
   const lines: string[] = [];
   const defaultNames = Object.values(PRESET_NAMES).map((m) => m[wala.preset]);
   const shownName = defaultNames.includes(wala.name) ? PRESET_NAMES[lang][wala.preset] : cleanName(wala.name);
@@ -76,6 +111,13 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
   if (bill.advancePaisa) lines.push(`${t(lang, "advance")}: ${formatRs(bill.advancePaisa, hide)}`);
   if (bill.paymentPaisa) lines.push(`${t(lang, "adaigi")}: ${formatRs(bill.paymentPaisa, hide)}`);
   if (bill.diyePaisa && bill.advancePaisa && bill.paymentPaisa) lines.push(`${t(lang, "diye")}: ${formatRs(bill.diyePaisa, hide)}`);
+  // Payment detail (date/method) so "cash diya tha ya JazzCash"
+  // is settled by the bill itself. Only money allocated to this
+  // period and already counted in diye/katauti above is listed.
+  for (const m of money
+    .filter((x) => x.walaId === wala.id && x.appliesToMonth === bill.month && (!today || x.date <= today))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)))
+    lines.push(`  ${moneyLine(m, lang, hide)}`);
   if (bill.katautiPaisa) lines.push(`${t(lang, "katauti")}: ${formatRs(bill.katautiPaisa, hide)}`);
   lines.push(
     bill.baqiPaisa < 0

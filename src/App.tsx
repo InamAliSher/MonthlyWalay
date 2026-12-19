@@ -9,6 +9,9 @@ import {
   HandHelping,
   Home,
   Lock,
+  Phone,
+  Printer,
+  Search,
   Pause,
   Play,
   MessageCircle,
@@ -31,6 +34,8 @@ import {
 import {
   archivedWala,
   baqiList,
+  bulkPlannedPause,
+  cancelPauseFrom,
   computeBill,
   computeBills,
   dayConfirmBlock,
@@ -39,6 +44,7 @@ import {
   isScheduled,
   openPause,
   pausedWala,
+  plannedPauseWala,
   rangeNaghaBlock,
   resumedWala,
   rateAt,
@@ -75,9 +81,19 @@ import {
   parseSignedRsToPaisa
 } from "./domain/money";
 import { buildSeed, emptyState, isStaleDemo, reseedIfStaleDemo, uid } from "./domain/seed";
-import { billText, negativeBaqiLabelKey, normalizeWhatsapp, whatsappUrl } from "./domain/share";
+import { billText, methodLabel, moneyLine, negativeBaqiLabelKey, normalizeWhatsapp, receiptText, whatsappUrl } from "./domain/share";
+import { monthCsv } from "./domain/operator";
 import { milao, milaoPartKey, milaoText } from "./domain/milao";
-import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
+import {
+  PRESETS,
+  type AppState,
+  type Lang,
+  type MoneyEntry,
+  type MoneyKind,
+  type PaymentMethod,
+  type Preset,
+  type Wala
+} from "./domain/types";
 import { mergeStates } from "./domain/merge";
 import { createPinRecord, makeRecoveryCode, parsePinRecord, validPin, verifyPin, verifyRecoveryCode, type PinRecord } from "./domain/pin";
 import { decryptBackupText, encryptBackupText, isEncryptedBackupText } from "./domain/backupCrypto";
@@ -97,7 +113,7 @@ type Sheet =
   | { kind: "addWala"; preset: Preset }
   | { kind: "editWala"; walaId: string }
   | { kind: "rate"; walaId: string }
-  | { kind: "money"; walaId: string; month?: string }
+  | { kind: "money"; walaId: string; month?: string; editId?: string }
   | { kind: "day"; walaId: string; date: string }
   | { kind: "share"; walaId: string; month: string }
   | null;
@@ -181,6 +197,21 @@ const ICONS: Record<Preset, typeof Milk> = {
   van: Bus,
   other: ShoppingBasket
 };
+
+/** Pale preset tints (taste-skill pastel-consumer move, brand hues):
+ *  identity colour on the avatar/chip only, never on money. */
+const PRESET_TINT: Record<Preset, string> = {
+  doodh: "background:#e3f0e8;color:#17573a",
+  paani: "background:#e0eef8;color:#1d4e79",
+  akhbar: "background:#f3ead9;color:#7a5510",
+  kaam: "background:#f6e3ec;color:#8a2a5a",
+  roti: "background:#f8ead9;color:#8a5510",
+  cable: "background:#e6e8f5;color:#343a7a",
+  van: "background:#e2f2ee;color:#0f5f52",
+  other: "background:#eceeed;color:#3d4a42"
+};
+const tintStyle = (preset: Preset): React.CSSProperties =>
+  Object.fromEntries(PRESET_TINT[preset].split(";").map((x) => x.split(":"))) as React.CSSProperties;
 
 function dayBlockMessage(lang: Lang, block: DayConfirmBlock): string {
   return t(
@@ -612,7 +643,7 @@ export default function App() {
   const entryMap = useMemo(() => new Map(state.entries.map((e) => [`${e.walaId}|${e.date}`, e])), [state.entries]);
   const entryFor = useCallback((walaId: string, date: string) => entryMap.get(`${walaId}|${date}`), [entryMap]);
 
-  const confirmDay = (wala: Wala, date: string, qtyMilli?: number) => {
+  const confirmDay = (wala: Wala, date: string, qtyMilli?: number, note?: string) => {
     if (qtyMilli !== undefined && (!Number.isSafeInteger(qtyMilli) || qtyMilli <= 0 || qtyMilli > 10_000_000)) {
       showToast(t(lang, "errorAmount"));
       return;
@@ -623,6 +654,7 @@ export default function App() {
       return;
     }
     const prevEntry = entryFor(wala.id, date);
+    const cleanNote = (note ?? prevEntry?.note)?.trim().slice(0, 200);
     update((s) => ({
       ...s,
       entries: [
@@ -633,14 +665,14 @@ export default function App() {
           status: "aaya" as const,
           qtyMilli: qtyMilli ?? wala.defaultQtyMilli,
           ratePaisa: prevEntry?.ratePaisa ?? rateAt(wala, date),
-          ...(prevEntry?.note ? { note: prevEntry.note } : {})
+          ...(cleanNote ? { note: cleanNote } : {})
         }
       ]
     }));
     markTicked([`${wala.id}|${date}`]);
     showToast(t(lang, "saved"));
   };
-  const markNagha = (wala: Wala, date: string) => {
+  const markNagha = (wala: Wala, date: string, note?: string) => {
     if (date > today) {
       showToast(t(lang, "futureBlocked"));
       return;
@@ -649,6 +681,7 @@ export default function App() {
       showToast(t(lang, "offSchedule"));
       return;
     }
+    const cleanNote = (note ?? entryFor(wala.id, date)?.note)?.trim().slice(0, 200);
     update((s) => ({
       ...s,
       entries: [
@@ -657,7 +690,7 @@ export default function App() {
           walaId: wala.id,
           date,
           status: "nagha" as const,
-          ...(entryFor(wala.id, date)?.note ? { note: entryFor(wala.id, date)!.note } : {})
+          ...(cleanNote ? { note: cleanNote } : {})
         }
       ]
     }));
@@ -714,8 +747,8 @@ export default function App() {
       >
         {t(lang, "skipToHisaab")}
       </a>
-      <div className="mx-auto max-w-[480px] px-4 md:max-w-[680px] pb-28 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <header className="margin-line ps-3 print:hidden">
+      <div className="mx-auto max-w-[560px] px-4 pb-28 pt-[max(0.75rem,env(safe-area-inset-top))] md:max-w-[760px] lg:max-w-[980px]">
+        <header className="mw-card p-4 print:hidden">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h1 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-[22px] leading-tight font-extrabold text-register">
@@ -882,7 +915,7 @@ export default function App() {
           )}
         </header>
 
-        <main id="main" ref={mainRef} tabIndex={-1} className="margin-line mt-3 ps-3">
+        <main id="main" ref={mainRef} tabIndex={-1} className="mt-4">
           {tab === "notfound" ? (
             <section className="ghost mt-6 rounded-md p-4">
               <h2 className="text-lg font-extrabold text-register">{t(lang, "pageNotFound")}</h2>
@@ -993,7 +1026,7 @@ export default function App() {
         aria-label={t(lang, "mainNav")}
         className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-register/60 bg-paper pb-[env(safe-area-inset-bottom)] "
       >
-        <div className="relative mx-auto grid max-w-[480px] grid-cols-[repeat(5,minmax(0,1fr))] md:max-w-[680px]">
+        <div className="relative mx-auto grid max-w-[560px] grid-cols-[repeat(5,minmax(0,1fr))] md:max-w-[760px] lg:max-w-[980px]">
           {(
             [
               ["aaj", t(lang, "aaj"), Home],
@@ -1115,6 +1148,8 @@ export default function App() {
                 return w ? displayName(w, lang) : "";
               })()}
               initialMonth={sheet.month}
+              existing={sheet.editId ? state.money.find((m) => m.id === sheet.editId) : undefined}
+              allMoney={state.money}
               billingStartDay={billingStartDayOf(state)}
               today={today}
               onClose={() => setSheet(null)}
@@ -1388,7 +1423,7 @@ function Onboarding({ step, lang, onNext, onDone }: { step: number; lang: Lang; 
     if (step > 0) titleRef.current?.focus();
   }, [step]);
   return (
-    <section className="rounded-md border border-register/60 bg-paper p-5">
+    <section className="mw-card p-5">
       <p className="text-xs font-bold text-margin">{Math.min(step + 1, 3)} / 3</p>
       <h2 ref={titleRef} tabIndex={-1} className="mt-2 text-xl font-extrabold text-register">
         {title}
@@ -1425,8 +1460,8 @@ function AajScreen(props: {
   setViewDate: (d: string) => void;
   walay: Wala[];
   entryFor: (id: string, date: string) => AppState["entries"][number] | undefined;
-  confirmDay: (w: Wala, date: string, qty?: number) => void;
-  markNagha: (w: Wala, date: string) => void;
+  confirmDay: (w: Wala, date: string, qty?: number, note?: string) => void;
+  markNagha: (w: Wala, date: string, note?: string) => void;
   confirmRoutine: (date: string) => void;
   justTicked: ReadonlySet<string>;
   hide: boolean;
@@ -1459,6 +1494,19 @@ function AajScreen(props: {
           <ChevronRight className="flip-rtl" aria-hidden />
         </button>
       </div>
+      {rows.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2" role="status">
+          <span className="mw-chip" style={tintStyle("doodh")}>
+            {t(lang, "aaya")}: {rows.filter((w) => props.entryFor(w.id, viewDate)?.status === "aaya").length}
+          </span>
+          <span className="mw-chip" style={{ background: "#f9e6e1", color: "#b23a2a" }}>
+            {t(lang, "nagha")}: {rows.filter((w) => props.entryFor(w.id, viewDate)?.status === "nagha").length}
+          </span>
+          <span className="mw-chip" style={tintStyle("paani")}>
+            {t(lang, "khali")}: {pending.length}
+          </span>
+        </div>
+      )}
       {pending.length > 0 && viewDate <= props.today && (
         <button
           onClick={() => props.confirmRoutine(viewDate)}
@@ -1490,13 +1538,10 @@ function AajScreen(props: {
           const qty = entry?.qtyMilli ?? wala.defaultQtyMilli;
           const rate = entry?.ratePaisa ?? rateAt(wala, viewDate);
           return (
-            <li
-              key={wala.id}
-              className={`rounded-md p-3 ${entry?.status === "aaya" ? "border border-register/50 bg-paper" : entry?.status === "nagha" ? "border border-margin/50 bg-paper" : "ghost"}`}
-            >
+            <li key={wala.id} className="mw-card p-4">
               <div className="flex min-h-[72px] items-center gap-3">
-                <span className="flex w-9 shrink-0 items-center justify-center text-register">
-                  <Icon size={24} aria-hidden />
+                <span className="mw-avatar" style={tintStyle(wala.preset)}>
+                  <Icon size={26} aria-hidden />
                 </span>
                 <button className="min-w-0 flex-1 text-start" onClick={() => props.onOpen(wala.id)}>
                   <span className="block break-words font-semibold" dir="auto">
@@ -1615,6 +1660,28 @@ function WalayScreen({
 }) {
   const active = state.walay.filter((w) => !w.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder);
   const archived = state.walay.filter((w) => w.archivedAt);
+  const [search, setSearch] = useState("");
+  const [bandFrom, setBandFrom] = useState(addDays(todayLocal(), 1));
+  const [bandTo, setBandTo] = useState(addDays(todayLocal(), 7));
+  const query = search.trim().toLowerCase();
+  const visible = query
+    ? active.filter((w) => `${w.name} ${displayName(w, lang)} ${PRESET_NAMES[lang][w.preset]}`.toLowerCase().includes(query))
+    : active;
+  const move = (id: string, dir: -1 | 1) =>
+    update((st) => {
+      const ordered = st.walay.filter((w) => !w.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder);
+      const i = ordered.findIndex((w) => w.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= ordered.length) return st;
+      const a = ordered[i]!;
+      const b = ordered[j]!;
+      return {
+        ...st,
+        walay: st.walay.map((w) =>
+          w.id === a.id ? { ...w, sortOrder: b.sortOrder } : w.id === b.id ? { ...w, sortOrder: a.sortOrder } : w
+        )
+      };
+    });
   return (
     <section>
       <h2 className="text-lg font-extrabold text-register">{t(lang, "walay")}</h2>
@@ -1625,13 +1692,66 @@ function WalayScreen({
             key={p.id}
             disabled={state.walay.length >= 100}
             onClick={() => openSheet({ kind: "addWala", preset: p.id })}
-            className="flex min-h-12 items-center gap-1 rounded-md border border-register bg-paper px-3 font-semibold disabled:opacity-40"
+            style={tintStyle(p.id)}
+            className="flex min-h-12 items-center gap-1 rounded-full px-4 font-bold disabled:opacity-40"
           >
             <Plus size={16} aria-hidden />
             {PRESET_NAMES[lang][p.id]}
           </button>
         ))}
       </div>
+      {active.length > 1 && (
+        <label className="mt-4 flex items-center gap-2 mw-card px-3">
+          <Search size={18} aria-hidden />
+          <span className="sr-only">{t(lang, "searchWalay")}</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t(lang, "searchWalay")}
+            className="min-h-12 w-full bg-transparent outline-none"
+          />
+        </label>
+      )}
+      {active.length > 0 && (
+        <div className="mt-4 mw-card p-3">
+          <h3 className="font-extrabold text-ballpoint">{t(lang, "gharBand")}</h3>
+          <p className="mt-1 text-sm">{t(lang, "gharBandHint")}</p>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="text-sm font-semibold">
+              {t(lang, "from")}
+              <input
+                type="date"
+                value={bandFrom}
+                min={todayLocal()}
+                onChange={(e) => setBandFrom(e.target.value)}
+                className={`${inputCls} mt-1`}
+              />
+            </label>
+            <label className="text-sm font-semibold">
+              {t(lang, "to")}
+              <input type="date" value={bandTo} min={bandFrom} onChange={(e) => setBandTo(e.target.value)} className={`${inputCls} mt-1`} />
+            </label>
+            <button
+              className="min-h-12 rounded-md bg-ballpoint px-4 font-bold text-paper"
+              onClick={() => {
+                const result = bulkPlannedPause(state, bandFrom, bandTo, todayLocal());
+                if (!result.applied) {
+                  showToast(t(lang, "pauseRangeError"));
+                  return;
+                }
+                update(() => result.state);
+                showToast(
+                  `${result.applied} ${t(lang, "gharBandDone")}${result.skipped ? ` · ${result.skipped} ${t(lang, "gharBandSkipped")}` : ""}`
+                );
+              }}
+            >
+              {t(lang, "apply")}
+            </button>
+          </div>
+        </div>
+      )}
+      {query && visible.length === 0 && <p className="mt-4 text-sm font-semibold">{t(lang, "noMatch")}</p>}
       {active.length === 0 && (
         <div className="ghost mt-6 rounded-md p-4">
           <p>{t(lang, "emptyWalay")}</p>
@@ -1644,13 +1764,13 @@ function WalayScreen({
         </div>
       )}
       <ul className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
-        {active.map((wala) => {
+        {visible.map((wala) => {
           const Icon = ICONS[wala.preset];
           return (
-            <li key={wala.id} className="rounded-md border border-register/60 bg-paper p-3">
+            <li key={wala.id} className="mw-card p-4">
               <button onClick={() => onOpen(wala.id)} className="flex min-h-[72px] w-full items-center gap-3 text-start">
-                <span className="flex w-9 shrink-0 items-center justify-center text-register">
-                  <Icon size={24} aria-hidden />
+                <span className="mw-avatar" style={tintStyle(wala.preset)}>
+                  <Icon size={26} aria-hidden />
                 </span>
                 <span className="flex-1">
                   <span className="block font-bold" dir="auto">
@@ -1664,6 +1784,35 @@ function WalayScreen({
                 </span>
                 <ChevronRight className="flip-rtl" aria-hidden />
               </button>
+              {!query && active.length > 1 && (
+                <p className="mt-1 flex gap-1">
+                  <button
+                    aria-label={`${displayName(wala, lang)}: ${t(lang, "opMoveUp")}`}
+                    className="min-h-12 min-w-12 rounded-md border border-register/50 font-bold disabled:opacity-40"
+                    disabled={active[0]?.id === wala.id}
+                    onClick={() => move(wala.id, -1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    aria-label={`${displayName(wala, lang)}: ${t(lang, "opMoveDown")}`}
+                    className="min-h-12 min-w-12 rounded-md border border-register/50 font-bold disabled:opacity-40"
+                    disabled={active[active.length - 1]?.id === wala.id}
+                    onClick={() => move(wala.id, 1)}
+                  >
+                    ↓
+                  </button>
+                  {wala.whatsapp && (
+                    <a
+                      href={`tel:+${wala.whatsapp}`}
+                      aria-label={`${displayName(wala, lang)}: ${t(lang, "callWala")}`}
+                      className="flex min-h-12 items-center gap-1 rounded-md border border-register/50 px-3 font-bold text-register"
+                    >
+                      <Phone size={16} aria-hidden /> {t(lang, "callWala")}
+                    </a>
+                  )}
+                </p>
+              )}
               {openPause(wala) && (
                 <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="stamp text-ballpoint">
@@ -1753,6 +1902,8 @@ function WalaDetail({
   );
   const [rangeFrom, setRangeFrom] = useState(today);
   const [rangeTo, setRangeTo] = useState(today);
+  const [pauseFrom, setPauseFrom] = useState(addDays(today, 1));
+  const [pauseTo, setPauseTo] = useState(addDays(today, 7));
   // Calendar roving tabindex: one tab stop for the whole grid,
   // arrow keys move by day/week (RTL-aware), Home/End by week.
   const [focusDate, setFocusDate] = useState(today);
@@ -1845,6 +1996,112 @@ function WalaDetail({
           {dateLabel(openPause(wala)!.from, lang)}. {t(lang, "pauseNote")} {wala.rateType === "fixed" ? t(lang, "pauseFixedNote") : ""}
         </p>
       )}
+      {(wala.pauses ?? []).filter((x) => x.from > today).length > 0 && (
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-ballpoint">
+          <span className="stamp text-ballpoint">{t(lang, "pausePlanned")}</span>
+          {(wala.pauses ?? [])
+            .filter((x) => x.from > today)
+            .map((x) => `${dateLabel(x.from, lang)} – ${x.to ? dateLabel(x.to, lang) : "…"}`)
+            .join(" · ")}
+          <button
+            className="min-h-12 font-bold text-margin underline"
+            onClick={() => {
+              update((st) => ({ ...st, walay: st.walay.map((w) => (w.id === walaId ? cancelPauseFrom(w, addDays(today, 1)) : w)) }));
+              showToast(t(lang, "saved"));
+            }}
+          >
+            {t(lang, "cancelPause")}
+          </button>
+        </p>
+      )}
+      {!wala.archivedAt && (
+        <div className="mt-3 mw-card p-3">
+          <h3 className="font-extrabold text-ballpoint">{t(lang, "plannedPause")}</h3>
+          <p className="mt-1 text-sm">{t(lang, "plannedPauseHint")}</p>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="text-sm font-semibold">
+              {t(lang, "from")}
+              <input
+                type="date"
+                value={pauseFrom}
+                min={today}
+                onChange={(e) => setPauseFrom(e.target.value)}
+                className={`${inputCls} mt-1`}
+              />
+            </label>
+            <label className="text-sm font-semibold">
+              {t(lang, "to")}
+              <input
+                type="date"
+                value={pauseTo}
+                min={pauseFrom}
+                onChange={(e) => setPauseTo(e.target.value)}
+                className={`${inputCls} mt-1`}
+              />
+            </label>
+            <button
+              className="min-h-12 rounded-md bg-ballpoint px-4 font-bold text-paper"
+              onClick={() => {
+                const next = plannedPauseWala(wala, pauseFrom, pauseTo, today, state.entries);
+                if (next === wala) {
+                  showToast(t(lang, "pauseRangeError"));
+                  return;
+                }
+                update((st) => ({ ...st, walay: st.walay.map((w) => (w.id === walaId ? next : w)) }));
+                showToast(t(lang, "saved"));
+              }}
+            >
+              {t(lang, "apply")}
+            </button>
+            {wala.whatsapp && (
+              <a
+                href={`tel:+${wala.whatsapp}`}
+                className="flex min-h-12 items-center gap-1 rounded-md border border-register px-3 font-bold text-register"
+              >
+                <Phone size={16} aria-hidden /> {t(lang, "callWala")}
+              </a>
+            )}
+          </div>
+          {wala.preset === "paani" && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="font-bold">{t(lang, "bottlesAtHome")}</span>
+              <span className="flex items-center gap-1" dir="ltr">
+                <button
+                  aria-label={`${t(lang, "bottlesAtHome")}: −`}
+                  className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
+                  disabled={!(wala.bottlesAtHome ?? 0)}
+                  onClick={() =>
+                    update((st) => ({
+                      ...st,
+                      walay: st.walay.map((w) => (w.id === walaId ? { ...w, bottlesAtHome: Math.max(0, (w.bottlesAtHome ?? 0) - 1) } : w))
+                    }))
+                  }
+                >
+                  −
+                </button>
+                <span aria-live="polite" className="tabular min-w-10 text-center text-lg font-extrabold">
+                  {wala.bottlesAtHome ?? 0}
+                </span>
+                <button
+                  aria-label={`${t(lang, "bottlesAtHome")}: +`}
+                  className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold"
+                  onClick={() =>
+                    update((st) => ({
+                      ...st,
+                      walay: st.walay.map((w) =>
+                        w.id === walaId ? { ...w, bottlesAtHome: Math.min(1000, (w.bottlesAtHome ?? 0) + 1) } : w
+                      )
+                    }))
+                  }
+                >
+                  +
+                </button>
+              </span>
+              <span className="text-sm text-faint">{t(lang, "bottleHint")}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mt-5 flex items-center justify-between">
         <button
@@ -1933,18 +2190,30 @@ function WalaDetail({
                   onClick={() => openSheet({ kind: "day", walaId, date })}
                   aria-label={`${displayName(wala, lang)}: ${dateLabel(date, lang)}${date === today ? `, ${t(lang, "aaj")}` : ""} ${paused ? t(lang, "paused") : e ? t(lang, e.status) : khali ? t(lang, "khali") : date > today ? t(lang, "futureBlocked") : scheduled ? t(lang, "scheduled") : t(lang, "offSchedule")}`}
                   className={`flex min-h-12 flex-col items-center justify-center rounded-md border text-sm font-semibold ${date === today ? "ring-2 ring-margin ring-offset-1 ring-offset-paper" : ""} ${
-                    e?.status === "aaya"
-                      ? "border-register bg-paper font-extrabold text-register"
-                      : e?.status === "nagha"
-                        ? "border-margin bg-paper text-margin"
-                        : khali
-                          ? "border-dashed border-ballpoint text-ballpoint"
-                          : "border-ink/45 bg-paper text-faint"
+                    paused
+                      ? "border-transparent bg-[#e0eef8] text-[#1d4e79]"
+                      : e?.status === "aaya"
+                        ? "border-transparent bg-[#e3f0e8] font-extrabold text-[#17573a]"
+                        : e?.status === "nagha"
+                          ? "border-transparent bg-[#f9e6e1] text-[#b23a2a]"
+                          : khali
+                            ? "border-dashed border-ballpoint bg-surface text-ballpoint"
+                            : "border-rule bg-surface text-faint"
                   }`}
                 >
                   {Number(date.slice(8, 10))}
-                  <span className="text-xs leading-none">
-                    {paused ? "‖" : e?.status === "aaya" ? "✓" : e?.status === "nagha" ? "✕" : khali ? "·" : ""}
+                  <span className="flex h-3 items-center justify-center" aria-hidden>
+                    {paused ? (
+                      <Pause size={11} />
+                    ) : e?.status === "aaya" ? (
+                      <Check size={12} />
+                    ) : e?.status === "nagha" ? (
+                      <X size={12} />
+                    ) : khali ? (
+                      "·"
+                    ) : (
+                      ""
+                    )}
                   </span>
                 </button>
               );
@@ -2031,23 +2300,41 @@ function WalaDetail({
               .filter((m) => m.walaId === walaId)
               .sort((a, b) => b.date.localeCompare(a.date))
               .map((m) => (
-                <li key={m.id} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="tabular">
-                    {dateLabel(m.date, lang)} ·{" "}
-                    {t(lang, m.kind === "advance" ? "advance" : m.kind === "payment" ? "adaigi" : m.kind === "bonus" ? "bonus" : "kamDiye")}{" "}
-                    · <span dir="ltr">{formatRs(m.amountPaisa, state.hideAmounts)}</span> · {periodLabel(m.appliesToMonth, startDay, lang)}
-                    {m.note ? ` · ${m.note}` : ""}
+                <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="tabular min-w-0 flex-[1_1_12rem]">
+                    {moneyLine(m, lang, state.hideAmounts)} · {periodLabel(m.appliesToMonth, startDay, lang)}
                   </span>
-                  <button
-                    aria-label={`${t(lang, "deleteEntry")}: ${dateLabel(m.date, lang)}, ${formatRs(m.amountPaisa, state.hideAmounts)}`}
-                    className="flex min-h-12 min-w-12 items-center justify-center text-margin"
-                    onClick={() => {
-                      update((s) => ({ ...s, money: s.money.filter((x) => x.id !== m.id) }));
-                      showToast(t(lang, "deletedEntryToast"));
-                    }}
-                  >
-                    <Trash2 size={16} aria-hidden />
-                  </button>
+                  <span className="flex flex-wrap gap-1">
+                    <button
+                      className="min-h-12 rounded-md border border-register/60 px-2 font-bold text-register"
+                      onClick={() => openSheet({ kind: "money", walaId, editId: m.id })}
+                    >
+                      {t(lang, "editEntry")}
+                    </button>
+                    <button
+                      className="min-h-12 rounded-md border border-ballpoint/60 px-2 font-bold text-ballpoint"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(receiptText(wala, m, lang, state.hideAmounts, startDay));
+                          showToast(t(lang, "copied"));
+                        } catch {
+                          showToast(t(lang, "copyFail"));
+                        }
+                      }}
+                    >
+                      {t(lang, "receipt")}
+                    </button>
+                    <button
+                      aria-label={`${t(lang, "deleteEntry")}: ${dateLabel(m.date, lang)}, ${formatRs(m.amountPaisa, state.hideAmounts)}`}
+                      className="flex min-h-12 min-w-12 items-center justify-center text-margin"
+                      onClick={() => {
+                        update((s) => ({ ...s, money: s.money.filter((x) => x.id !== m.id) }));
+                        showToast(t(lang, "deletedEntryToast"));
+                      }}
+                    >
+                      <Trash2 size={16} aria-hidden />
+                    </button>
+                  </span>
                 </li>
               ))}
           </ul>
@@ -2318,6 +2605,49 @@ function MahinaScreen({
               {totals.khali} {t(lang, totals.khali === 1 ? "blankWarnOne" : "blankWarn")}
             </p>
           )}
+          {(totals.khali > 0 || totals.baqi > 0) && (
+            <p role="status" className="mt-3 rounded-md border-2 border-margin/60 p-3 text-sm font-bold text-margin">
+              {[
+                totals.khali > 0 ? `${t(lang, "dueKhali")}: ${totals.khali}` : "",
+                totals.baqi > 0 ? `${t(lang, "dueBaqi")}: ${formatRs(totals.baqi, state.hideAmounts)}` : ""
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2 print:hidden">
+            <button
+              className="min-h-12 flex-[1_1_10rem] rounded-md border border-register px-3 font-bold text-register"
+              onClick={() => {
+                const url = URL.createObjectURL(
+                  new Blob(
+                    [
+                      monthCsv(
+                        state,
+                        viewMonth,
+                        today,
+                        [...state.walay].sort((a, b) => a.sortOrder - b.sortOrder)
+                      )
+                    ],
+                    { type: "text/csv" }
+                  )
+                );
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `monthly-walay-${viewMonth}.csv`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}
+            >
+              {t(lang, "csvExport")}
+            </button>
+            <button
+              className="flex min-h-12 flex-[1_1_10rem] items-center justify-center gap-2 rounded-md border border-ballpoint px-3 font-bold text-ballpoint"
+              onClick={() => window.print()}
+            >
+              <Printer size={16} aria-hidden /> {t(lang, "printBill")}
+            </button>
+          </div>
         </>
       )}
       {bills.length > 0 &&
@@ -2388,7 +2718,7 @@ function MahinaScreen({
         {bills.map(
           ({ wala, bill }) =>
             bill && (
-              <li key={wala.id} className="flex h-full flex-col rounded-md border border-register/60 bg-paper p-3">
+              <li key={wala.id} className="flex h-full flex-col mw-card p-3">
                 <div className="flex min-h-8 flex-wrap items-start justify-between gap-2">
                   <span className="font-bold" dir="auto">
                     {displayName(wala, lang)}
@@ -2547,7 +2877,7 @@ function PinSettings({
   };
   const input = "mt-1 min-h-12 w-full rounded-md border border-register/70 bg-paper px-3";
   return (
-    <section aria-label={t(lang, "pinTitle")} className="space-y-3 rounded-md border border-register/60 bg-paper p-4">
+    <section aria-label={t(lang, "pinTitle")} className="space-y-3 mw-card p-4">
       <h3 className="flex items-center gap-2 font-extrabold text-register">
         <Lock size={18} aria-hidden /> {t(lang, "pinTitle")}
       </h3>
@@ -2812,8 +3142,7 @@ function SettingsScreen({
       setImporting(false);
     }
   };
-  const row =
-    "flex min-h-14 w-full flex-wrap items-center justify-between gap-3 rounded-md border border-register/60 bg-paper p-4 text-start font-semibold";
+  const row = "flex min-h-14 w-full flex-wrap items-center justify-between gap-3 mw-card p-4 text-start font-semibold";
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-extrabold text-register">{t(lang, "settings")}</h2>
@@ -2919,6 +3248,7 @@ function SettingsScreen({
           sync={sync}
           showToast={showToast}
           confirm={(message, run, danger) => setPendingConfirm({ message, run, ...(danger ? { danger } : {}) })}
+          startPersonal={() => switchMode("real")}
         />
       </Suspense>
       {mode === "demo" ? (
@@ -2946,7 +3276,7 @@ function SettingsScreen({
           {t(lang, "reloadDemo")}
         </button>
       )}
-      <section aria-label={t(lang, "recoveryTitle")} className="space-y-3 rounded-md border border-register/60 bg-paper p-4">
+      <section aria-label={t(lang, "recoveryTitle")} className="space-y-3 mw-card p-4">
         <h3 className="font-extrabold text-register">{t(lang, "recoveryTitle")}</h3>
         <p className="text-sm">{t(lang, "recoveryHint")}</p>
         <p className="text-sm">
@@ -3620,6 +3950,8 @@ function MoneyForm({
   walaId,
   walaName,
   initialMonth,
+  existing,
+  allMoney,
   billingStartDay,
   today,
   onClose,
@@ -3630,17 +3962,21 @@ function MoneyForm({
   walaId: string;
   walaName: string;
   initialMonth?: string | undefined;
+  existing?: MoneyEntry | undefined;
+  allMoney: MoneyEntry[];
   billingStartDay: number;
   today: string;
   onClose: () => void;
   update: (fn: (s: AppState) => AppState, undoable?: boolean) => void;
   showToast: (m: string) => void;
 }) {
-  const [kind, setKind] = useState<MoneyKind>("payment");
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(today);
-  const [month, setMonth] = useState(initialMonth ?? periodOf(today, billingStartDay));
-  const [note, setNote] = useState("");
+  const [kind, setKind] = useState<MoneyKind>(existing?.kind ?? "payment");
+  const [amount, setAmount] = useState(existing ? String(existing.amountPaisa / 100) : "");
+  const [date, setDate] = useState(existing?.date ?? today);
+  const [month, setMonth] = useState(existing?.appliesToMonth ?? initialMonth ?? periodOf(today, billingStartDay));
+  const [method, setMethod] = useState<PaymentMethod>(existing?.method ?? "cash");
+  const [note, setNote] = useState(existing?.note ?? "");
+  const [dupWarned, setDupWarned] = useState(false);
   const [error, setError] = useState<FormError>(null);
   const kinds: [MoneyKind, string][] = [
     ["advance", t(lang, "advance")],
@@ -3669,19 +4005,43 @@ function MoneyForm({
           setError(fieldError("mf", "date", t(lang, "futureBlocked")));
           return;
         }
+        // Duplicate guard: same wala/date/amount/kind/month as an
+        // existing record is kept possible (two real payments can
+        // match) but never silent. Second Save confirms.
+        const duplicate = allMoney.some(
+          (m) =>
+            m.id !== existing?.id &&
+            m.walaId === walaId &&
+            m.date === date &&
+            m.amountPaisa === amountPaisa &&
+            m.kind === kind &&
+            m.appliesToMonth === month
+        );
+        if (duplicate && !dupWarned) {
+          setDupWarned(true);
+          setError({ field: "amount", msg: t(lang, "duplicateMoney") });
+          return;
+        }
+        const record: MoneyEntry = {
+          id: existing?.id ?? uid("m"),
+          walaId,
+          date,
+          appliesToMonth: month,
+          kind,
+          amountPaisa,
+          method,
+          ...(note.trim() ? { note: note.trim() } : {})
+        };
         update((s) => ({
           ...s,
-          money: [
-            ...s.money,
-            { id: uid("m"), walaId, date, appliesToMonth: month, kind, amountPaisa, ...(note.trim() ? { note: note.trim() } : {}) }
-          ]
+          money: existing ? s.money.map((m) => (m.id === existing.id ? record : m)) : [...s.money, record]
         }));
         showToast(t(lang, "saved"));
         onClose();
       }}
     >
       <h2 className="text-lg font-extrabold text-register">
-        {t(lang, "paisay")} · <span dir="auto">{walaName}</span>
+        {existing ? t(lang, "editEntry") : t(lang, "paisay")} · <span dir="auto">{walaName}</span>
       </h2>
       <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" onKeyDown={radioKeys} aria-label={t(lang, "paisay")}>
         {kinds.map(([id, label]) => (
@@ -3742,6 +4102,16 @@ function MoneyForm({
         </span>
       </label>
       <label className={`${labelCls} mt-3`}>
+        {t(lang, "paymentMethod")}
+        <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)} className={inputCls}>
+          {(["cash", "jazzcash", "easypaisa", "bank", "raast", "other"] as PaymentMethod[]).map((m) => (
+            <option key={m} value={m}>
+              {methodLabel(lang, m)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={`${labelCls} mt-3`}>
         {t(lang, "note")}
         <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={inputCls} />
       </label>
@@ -3768,13 +4138,14 @@ function DayForm({
   date: string;
   today: string;
   onClose: () => void;
-  confirmDay: (w: Wala, date: string, qty?: number) => void;
-  markNagha: (w: Wala, date: string) => void;
+  confirmDay: (w: Wala, date: string, qty?: number, note?: string) => void;
+  markNagha: (w: Wala, date: string, note?: string) => void;
   update: (fn: (s: AppState) => AppState, undoable?: boolean) => void;
 }) {
   const wala = state.walay.find((w) => w.id === walaId);
   const entry = state.entries.find((e) => e.walaId === walaId && e.date === date);
   const [qty, setQty] = useState(String((entry?.qtyMilli ?? wala?.defaultQtyMilli ?? 1000) / 1000));
+  const [dayNote, setDayNote] = useState(entry?.note ?? "");
   const [error, setError] = useState<FormError>(null);
   if (!wala) return null;
   const block = dayConfirmBlock(wala, date, today);
@@ -3813,13 +4184,17 @@ function DayForm({
             setError(fieldError("df", "qty", t(lang, "errorQty")));
             return;
           }
-          confirmDay(wala, date, qtyMilli ?? wala.defaultQtyMilli);
+          confirmDay(wala, date, qtyMilli ?? wala.defaultQtyMilli, dayNote);
           onClose();
         }}
       >
         {CAME_VERB[lang][wala.preset]}
       </button>
       {wala.rateType === "fixed" && !block && <p className="mt-2 text-sm font-semibold text-faint">{t(lang, "fixedFullMonthNote")}</p>}
+      <label className={`${labelCls} mt-3`}>
+        {t(lang, "dayNote")}
+        <input value={dayNote} maxLength={200} onChange={(e) => setDayNote(e.target.value)} className={inputCls} />
+      </label>
       <FormErrorText error={error} prefix="df" />
       {blockWhy && (
         <p id="day-block-why" className="mt-1 text-sm font-semibold text-margin">
@@ -3832,7 +4207,7 @@ function DayForm({
         title={blockWhy ?? undefined}
         className="mt-3 min-h-12 w-full rounded-md border-2 border-margin font-extrabold text-margin disabled:opacity-40"
         onClick={() => {
-          markNagha(wala, date);
+          markNagha(wala, date, dayNote);
           onClose();
         }}
       >
@@ -3919,7 +4294,7 @@ function ShareSheet({
       : month < periodOf(wala.startDate, bill.billingStartDay)
         ? t(lang, "shareBeforeStart")
         : null;
-  const text = billText(wala, bill, lang, state.hideAmounts, today);
+  const text = billText(wala, bill, lang, state.hideAmounts, today, state.money);
   const sharePng = async () => {
     if (!pngBlob) {
       showToast(t(lang, "cardPreparing"));
