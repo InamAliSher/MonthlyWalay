@@ -16,6 +16,25 @@ how the farq milana works, privacy and FAQ.
 
 ![Monthly Walay demo: Aaj ka hisaab, routine walay aur Demo label](https://monthly-walay.pages.dev/og.png)
 
+## Download the app
+
+- **Android:** [monthly-walay-1.0.0.apk](https://monthly-walay.pages.dev/downloads/monthly-walay-1.0.0.apk)
+  (920 KB, Android 7+). It is the same Monthly Walay as the website, in
+  app form: same hisaab on that phone, and it updates itself when the
+  website updates. It is not on the Play Store yet, so Android asks once
+  for permission to install from your browser. Only download it from
+  [the Monthly Walay page](https://monthly-walay.pages.dev/about#download).
+  SHA-256: `db5d5b5a7320cdc53c45c0b695948bdad5a83fd35ffc3b2b990a8cb2d4ef17d1`
+- **iPhone:** open the [app](https://monthly-walay.pages.dev) in Safari,
+  tap Share, then Add to Home Screen.
+- **Any browser:** the [live demo](https://monthly-walay.pages.dev) is
+  the full app. Nothing to install, no account.
+
+Honest status: the APK is signed and its certificate matches the
+website's assetlinks, so it should open full-screen with no URL bar.
+Real-phone install proof is still pending; until it lands, that sentence
+says "should", not "proven".
+
 ## Try it
 
 1. Open the [live demo](https://monthly-walay.pages.dev). You are on
