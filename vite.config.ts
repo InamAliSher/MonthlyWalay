@@ -72,7 +72,8 @@ export default defineConfig({
         navigateFallback: "index.html",
         navigateFallbackDenylist: [
           /^\/robots\.txt$/,
-          /^\/about(\.html)?$/,
+          /^\/about(\.html|\/)?$/,
+          /^\/404(\.html|\/)?$/,
           /^\/sitemap\.xml$/,
           /^\/assets\//,
           /^\/icons\//,
@@ -87,7 +88,7 @@ export default defineConfig({
         // Nastaliq latin subsets are not precached: Urdu text uses the
         // arabic subset, Latin glyphs fall back to Public Sans offline.
         // This keeps the precache under the 700 KiB budget.
-        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "**/noto-nastaliq-urdu-latin-*", "og.png", "fonts/**"],
+        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "**/noto-nastaliq-urdu-latin-*", "og.png", "fonts/**", "icons/**"],
         maximumFileSizeToCacheInBytes: 900000
       }
     })

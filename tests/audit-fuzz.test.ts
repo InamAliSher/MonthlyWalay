@@ -273,6 +273,8 @@ describe("share/import audit regressions", () => {
       .split("\n")
       .find((l) => l.startsWith("Aaya"))!;
     const nums = line.match(/\d+/g)!.map(Number);
-    expect(nums[0]! + nums[1]! + nums[2]!).toBe(nums[3]);
+    expect(nums[3]).toBe(bill.scheduledDays);
+    // Today is still pending, so recorded days are one short of scheduled.
+    expect(nums[0]! + nums[1]! + nums[2]!).toBe(nums[3]! - 1);
   });
 });

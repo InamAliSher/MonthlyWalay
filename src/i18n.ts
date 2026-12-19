@@ -206,13 +206,15 @@ const STR = {
     seedhiBaat: "Seedhi baat",
     storyFarq:
       "Wala ki copy par kul likha aata hai, wajah nahi. Monthly Walay roz ki tabdeeli se mahina banata hai, aur farq ho to us ki wajah dhoondne mein madad karta hai.",
-    featuresLine: "Routine pakka karna, nagha, rate tabdeeli, advance, bonus, katauti, pichla baqi, WhatsApp hisaab aur backup — sab ek jagah.",
+    featuresLine:
+      "Routine pakka karna, nagha, rate tabdeeli, advance, bonus, katauti, pichla baqi, WhatsApp hisaab aur backup — sab ek jagah.",
     demoSeparate: "Demo ka hisaab asli hisaab mein copy nahi hota.",
     sharePrivacy:
       "Hisaab is browser mein rehta hai. WhatsApp par bhejna ya backup kisi ko dena aap ke haath mein hai — backup mein naam, number aur raqam hoti hai.",
     backupWarn:
       "Phone badlein, browser ka data saaf ho, ya phone kho jaye to hisaab sirf backup se wapas aayega. Waqt par backup download kar lein.",
-    faqKhali: "Khali din hisaab mein shamil hoga? Nahi. Roz walon ka sirf pakka kiya hua din shamil hota hai; nagha aur khali din nahi. Mahinay walon ki poori tay shuda raqam lagti hai, kam karna ho to katauti likhein.",
+    faqKhali:
+      "Khali din hisaab mein shamil hoga? Nahi. Roz walon ka sirf pakka kiya hua din shamil hota hai; nagha aur khali din nahi. Mahinay walon ki poori tay shuda raqam lagti hai, kam karna ho to katauti likhein.",
     faqFarq: "Wala ka kul farq hai? Hisaab bhejne wali screen par wala ki copy ka kul likhein, app farq ki mumkin wajah bata dega.",
     aboutLine: "Yeh Ledger Express ki Banao Express entry hai. Koi company, account system ya support desk nahi hai.",
     aiLine: "App ke andar AI nahi chalta; hisaab tay shuda usoolon se banta hai. App AI ki madad se banaya gaya hai.",
