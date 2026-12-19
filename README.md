@@ -191,8 +191,9 @@ squash, no backdating.
 - Live: https://monthly-walay.pages.dev
 - YouTube: https://www.youtube.com/@MonthlyWalay
 
-Urdu wording has not had a completed real-phone proofread, so it is
-not claimed final. Demo video follows the Sunday freeze.
+Urdu script is included, but the wording has not had a completed
+real-phone proofread, so it is not claimed final.
+Demo video follows the Sunday freeze.
 
 ## Licence, security, contributing
 
