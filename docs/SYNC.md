@@ -1,13 +1,14 @@
 # Cloud sync (optional, off by default)
 
-Status 19 Dec 2026: built and tested on branch `sync-optional`, **not
-deployed and not wired into the live app**. Sunday submission stays the
+Status 19 Dec 2026: built and tested on branches `sync-optional` /
+`sync-turnon`, **not deployed**. Sunday submission stays the
 local-first PWA. Two gates before anyone can turn this on:
 
-1. A dedicated Cloudflare token with Workers + D1 edit (the Pages-only
-   token cannot create either), then `worker/wrangler.toml` deploy.
-2. Settings UI wiring after the UI fix leg merges, with the privacy
-   copy below in all three languages and Inam's Urdu proofread.
+1. A dedicated Cloudflare token with D1 + Pages edit (the Pages-only
+   token cannot create a D1 database), then the Pages Function deploy
+   in "Relay deploy" below. Awaiting that token.
+2. Settings UI wiring, with the privacy copy below in all three
+   languages and Inam's Urdu proofread.
 
 ## How it works
 
@@ -15,8 +16,9 @@ local-first PWA. Two gates before anyone can turn this on:
   with no account, exactly as today. Sync is opt-in per household.
 - Every change becomes an append-only operation (wala, day, money,
   money-void tombstone) in a local log + offline outbox
-  (`src/sync/sync.ts`). When online, ops push to a Cloudflare Worker +
-  D1 relay (`worker/sync-worker.ts`) and other devices pull by cursor.
+  (`src/sync/sync.ts`). When online, ops push to a Cloudflare Pages
+  Function + D1 relay (`worker/relay.ts`, same-origin `/api/sync`)
+  and other devices pull by cursor.
 - Ops are end-to-end encrypted on device (AES-GCM, key derived from a
   32-byte pairing code shown once as QR/code). The relay stores
   ciphertext only, plus SHA-256 of a separately derived auth token.
@@ -52,6 +54,84 @@ never syncs."
 
 Urdu: to be written and proofread with the rest of the Urdu strings;
 do not ship machine Urdu for a privacy promise.
+
+## Relay deploy (turn-on, awaiting D1 token)
+
+The relay is a Pages Function (`functions/api/sync/[[path]].ts`)
+sharing one handler (`worker/relay.ts`) with the standalone Worker
+variant (`worker/sync-worker.ts`). Same-origin `/api/sync/v1/...`
+means no CORS and no extra hostname. Root `wrangler.toml` carries
+the D1 binding (`DB` → `monthly-walay-sync`); its `database_id` is a
+placeholder until the database exists. A plain `vite build` ignores
+that file, so the static build cannot break on it.
+
+**Direct Upload cannot turn this on.** The pages-upload helper ships
+the static `dist/` only: it cannot include `functions/` or a D1
+binding. Turn-on (and every deploy after it, until the helper is
+upgraded) must be `wrangler pages deploy`. A later static-only Direct
+Upload would replace the deployment and the relay would 404; the
+client must treat that as "sync unavailable" and keep local hisaab
+working, never as data loss.
+
+Exact turn-on, once a dedicated token exists (account permissions:
+D1 Edit + Pages Edit; add Workers Scripts Edit only for the
+standalone variant). Token comes from the vault into the shell env,
+never into the repo. Confirm the account and project first — a
+deploy to the wrong project is the known failure mode here.
+
+```bash
+export CLOUDFLARE_API_TOKEN=...        # dedicated D1+Pages token, from vault
+npx wrangler whoami                    # confirm the intended account
+npx wrangler pages project list        # confirm monthly-walay is in it
+npx wrangler d1 create monthly-walay-sync
+# copy the printed database_id into wrangler.toml (replace REPLACE_AFTER_D1_CREATE)
+npx wrangler d1 execute monthly-walay-sync --remote --file worker/schema.sql
+npm run build
+npx wrangler pages deploy dist --project-name monthly-walay
+```
+
+Wrangler is not a project dependency; `npx` fetches it (free). Local
+check before the real deploy, after `database_id` is filled in:
+`npx wrangler d1 execute monthly-walay-sync --local --file worker/schema.sql`,
+then `npm run build && npx wrangler pages dev dist`.
+
+Smoke test against production with a throwaway household, then
+delete it. Expect 201, `cache-control: no-store`, the dummy op back
+with `hasMore: false`, then a clean delete:
+
+```bash
+HH=$(openssl rand -base64 16 | tr '+/' '-_' | tr -d '=')
+TOK=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
+API=https://monthly-walay.pages.dev/api/sync/v1
+curl -si -X POST $API/households -H 'content-type: application/json' \
+  -d "{\"householdId\":\"$HH\",\"authToken\":\"$TOK\"}"
+curl -s -X POST $API/ops -H "authorization: Bearer $TOK" -H 'content-type: application/json' \
+  -d "{\"householdId\":\"$HH\",\"ops\":[{\"id\":\"smoke:1:0:1:abcd\",\"ciphertext\":\"$(printf 'x%.0s' {1..64})\"}]}"
+curl -s "$API/ops?householdId=$HH&after=0" -H "authorization: Bearer $TOK"
+curl -s -X DELETE $API/household -H "authorization: Bearer $TOK" -H 'content-type: application/json' \
+  -d "{\"householdId\":\"$HH\"}"
+```
+
+API contract: `POST /v1/households` idempotent create (201 new, 200
+same token, 409 different token); `POST /v1/ops` Bearer, max 100 ops,
+insert-or-ignore; `GET /v1/ops?householdId=&after=` Bearer, page max
+500, returns `{ ops, cursor, hasMore }`; `DELETE /v1/household`
+Bearer, deletes ops + household (a repeat delete is 401: already
+gone). Ids/ciphertext are charset- and length-validated; token
+hashes are compared in constant time; every response is `no-store`.
+
+Rollback: Pages dashboard → monthly-walay → Deployments → roll back
+to the previous deployment (relay off, static site back). D1 data is
+untouched by a rollback; households delete their own data through
+the API, and `wrangler d1 delete monthly-walay-sync` happens only on
+an explicit decision.
+
+Relay proof so far: `tests/relay.test.ts` (13 tests) against a fake
+D1 backed by real SQLite running the shipped `worker/schema.sql` —
+auth isolation, idempotent push, pagination/`hasMore` at the 500
+cap, delete, validation, both entry points. Not yet proven: a real
+D1 database and Pages deploy (token gate above). Do not claim the
+relay live until the smoke test passes on production.
 
 ## Cost
 

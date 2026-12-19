@@ -18,3 +18,8 @@ android/.gradle/
 
 # Signed release APK served from the website download section
 !public/downloads/*.apk
+
+# Wrangler local state / secrets: never commit
+.wrangler/
+.dev.vars
+.dev.vars.*
