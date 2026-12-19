@@ -42,3 +42,4 @@ Every production deploy of Monthly Walay to Cloudflare Pages (project `monthly-w
 | 19 Dec 2026          | `1c61d07`              | `634c801a`                         | Website download: Android APK on /about hero + download section, nav, FAQ, README download, tests 81/81 |
 | 19 Dec 2026 | `ca40bcb` | `c0063467` | Operator system live: route houses, daily route, payments, baqi, band, share, demo seed, tests 86/86 |
 | 19 Dec 2026 | `cb5b186` | `a135c38f` | Completeness fixes: rate cap, merge address, operator a11y, stable font path, cache headers, i18n parity test, tests 87/87 |
+| 19 Dec 2026 | `46bb107` | `b5b96aee` | Dark mode Din/Raat/Phone jaisa, tests 87/87, precache 685.62 KiB |
