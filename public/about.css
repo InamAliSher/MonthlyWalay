@@ -35,8 +35,8 @@ body {
 }
 .urdu {
   font-family: "Noto Nastaliq Urdu Variable", "Noto Nastaliq Urdu", serif;
-  line-height: 2.6;
-  padding-block: 0.18em 0.12em;
+  line-height: 2.15;
+  padding-block: 0.1em 0;
   overflow: visible;
 }
 .top,
@@ -69,10 +69,15 @@ footer {
   display: block;
   font-size: 1.25rem;
   font-weight: 400;
-  margin-top: 0.1em;
+  margin-top: -0.22em;
+  margin-bottom: -0.18em;
 }
 footer .urdu {
   display: inline-block;
+  font-size: 0.95em;
+  line-height: 1.8;
+  padding-block: 0;
+  transform: translateY(-0.1em);
 }
 main {
   padding-bottom: 2rem;
@@ -143,7 +148,9 @@ a:focus-visible {
   background: var(--paper);
   padding: 1rem 1.25rem;
   margin-top: 1.5rem;
+  width: 100%;
   max-width: 26rem;
+  overflow: visible;
 }
 .parchi-head {
   font-weight: 800;
@@ -158,8 +165,22 @@ a:focus-visible {
   border-bottom: 1px solid rgb(30 70 52 / 30%);
   padding-block: 0.4rem;
 }
+.row span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
 .row strong {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-inline-start: auto;
+}
+@media (max-width: 30rem) {
+  .parchi {
+    padding: 1rem;
+  }
+  .row {
+    gap: 0.25rem 0.5rem;
+  }
 }
 .farq strong {
   color: var(--margin);

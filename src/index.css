@@ -88,8 +88,14 @@ button:active {
 button:disabled {
   opacity: 0.55;
 }
-[role="radiogroup"] button:focus-visible {
+[role="radiogroup"] button:focus-visible,
+nav button:focus-visible {
   outline-offset: -3px;
+}
+/* Programmatic focus targets (screen headings/main) should not paint
+   a keyboard outline after a tap-driven tab change. */
+[tabindex="-1"]:focus {
+  outline: none;
 }
 main h2 {
   font-size: 1.125rem;
@@ -149,9 +155,10 @@ dialog {
    tagline below. Wordmark gets its own tall, padded line box. */
 .urdu-word {
   display: block;
-  line-height: 2.6;
-  padding-block: 0.18em 0.12em;
-  margin-top: 0.1em;
+  line-height: 2.15;
+  padding-block: 0.12em 0.02em;
+  margin-top: -0.28em;
+  margin-bottom: -0.22em;
   overflow: visible;
 }
 [lang="ur"] h1,
@@ -270,6 +277,9 @@ button {
   gap: 0.25rem;
 }
 .lang-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: visible;
   padding-inline: max(0.75rem, 0.45em);
   text-align: center;
@@ -300,10 +310,51 @@ footer {
 }
 .lang-switch .urdu {
   display: inline-block;
-  font-size: 1.25rem;
-  line-height: 2.2;
-  padding-block: 0.22em 0.08em;
+  font-size: 1.15rem;
+  line-height: 1.9;
+  padding-block: 0;
+  /* Nastaliq ink sits low in its line box; lift it onto the same
+     optical baseline as Roman/English. */
+  transform: translateY(-0.32em);
   overflow: visible;
+}
+/* Settings hide-amounts switch: a real switch, not an empty checkbox. */
+.amount-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 3.5rem;
+  height: 2rem;
+  margin: 0;
+  border: 2px solid var(--color-register);
+  border-radius: 999px;
+  background: var(--color-paper);
+  cursor: pointer;
+}
+.amount-switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 0.18rem;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: var(--color-register);
+  transform: translateY(-50%);
+  transition:
+    transform 0.15s ease-out,
+    background 0.15s ease-out;
+}
+.amount-switch:checked {
+  background: var(--color-register);
+}
+.amount-switch:checked::after {
+  background: var(--color-paper);
+  transform: translate(1.55rem, -50%);
+}
+[dir="rtl"] .amount-switch:checked::after {
+  transform: translate(-1.55rem, -50%);
 }
 .seal {
   min-height: 48px;

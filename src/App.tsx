@@ -432,6 +432,9 @@ export default function App() {
       firstScreenRef.current = false;
       return;
     }
+    // A tab change is a new screen: start at the top instead of
+    // retaining the previous screen's scroll position.
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
     // Screen swap unmounts the invoking control; land focus on the
     // new screen instead of dropping it to <body>.
     const target = mainRef.current?.querySelector<HTMLElement>("h2, h3") ?? mainRef.current;
@@ -1254,9 +1257,9 @@ function AajScreen(props: {
                   </span>
                 </button>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-2 grid grid-cols-2 items-stretch gap-2">
                 {wala.rateType === "perUnit" && (
-                  <span className="flex flex-wrap items-center gap-1" dir="ltr">
+                  <span className="col-span-2 flex flex-wrap items-center gap-1" dir="ltr">
                     <button
                       aria-label={`${displayName(wala, lang)} — ${t(lang, "qtyLess")}`}
                       className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
@@ -1283,7 +1286,7 @@ function AajScreen(props: {
                   aria-label={`${displayName(wala, lang)} — ${CAME_VERB[lang][wala.preset]}`}
                   title={block ? dayBlockMessage(lang, block) : undefined}
                   onClick={() => props.confirmDay(wala, viewDate, qty)}
-                  className="min-h-12 min-w-0 flex-[1_1_6.5rem] rounded-md bg-register px-3 py-2 text-sm leading-snug font-bold break-words text-paper disabled:opacity-40"
+                  className="h-full min-h-12 w-full min-w-0 rounded-md bg-register px-3 py-2 text-sm leading-snug font-bold break-words text-paper disabled:opacity-40"
                 >
                   {CAME_VERB[lang][wala.preset]}
                 </button>
@@ -1292,7 +1295,7 @@ function AajScreen(props: {
                   aria-label={`${displayName(wala, lang)} — ${t(lang, "nagha")}`}
                   title={viewDate > props.today ? t(lang, "futureBlocked") : !scheduled ? t(lang, "offSchedule") : undefined}
                   onClick={() => props.markNagha(wala, viewDate)}
-                  className="min-h-12 flex-[1_1_5rem] rounded-md border-2 border-margin px-3 py-2 leading-snug font-bold break-words text-margin disabled:opacity-40"
+                  className="h-full min-h-12 w-full min-w-0 rounded-md border-2 border-margin px-3 py-2 text-sm leading-snug font-bold break-words text-margin disabled:opacity-40"
                 >
                   {t(lang, "nagha")}
                 </button>
@@ -2041,8 +2044,8 @@ function MahinaScreen({
         {bills.map(
           ({ wala, bill }) =>
             bill && (
-              <li key={wala.id} className="rounded-md border border-register/60 bg-paper p-3">
-                <div className="flex items-center justify-between gap-2">
+              <li key={wala.id} className="flex h-full flex-col rounded-md border border-register/60 bg-paper p-3">
+                <div className="flex min-h-8 flex-wrap items-start justify-between gap-2">
                   <span className="font-bold" dir="auto">
                     {displayName(wala, lang)}
                   </span>
@@ -2050,19 +2053,31 @@ function MahinaScreen({
                   {wala.sentMonths.includes(viewMonth) && <span className="stamp text-register">{t(lang, "sent")}</span>}
                   {(wala.closedMonths ?? []).includes(viewMonth) && <span className="stamp text-margin">{t(lang, "mahinaBandShuda")}</span>}
                 </div>
-                <p className="tabular mt-1 text-sm" dir="ltr">
-                  {t(lang, "kul")} {formatRs(bill.kulPaisa, state.hideAmounts)} · {t(lang, "diye")}{" "}
-                  {formatRs(bill.diyePaisa, state.hideAmounts)} ·{" "}
-                  <strong className={`text-base font-extrabold ${bill.baqiPaisa < 0 ? "text-register" : "text-margin"}`}>
-                    {t(lang, "baqi")} {formatRs(bill.baqiPaisa, state.hideAmounts)}
-                  </strong>
-                </p>
-                {bill.khaliDays > 0 && (
-                  <p className="text-xs text-ballpoint">
-                    {bill.khaliDays} {t(lang, "khali")}
-                  </p>
-                )}
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="tabular mt-1 grid grid-cols-3 gap-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="block text-xs text-ballpoint">{t(lang, "kul")}</span>
+                    <span className="block font-semibold whitespace-nowrap" dir="ltr">
+                      {formatRs(bill.kulPaisa, state.hideAmounts)}
+                    </span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-xs text-ballpoint">{t(lang, "diye")}</span>
+                    <span className="block font-semibold whitespace-nowrap" dir="ltr">
+                      {formatRs(bill.diyePaisa, state.hideAmounts)}
+                    </span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-xs text-ballpoint">{t(lang, "baqi")}</span>
+                    <strong
+                      className={`block text-base font-extrabold whitespace-nowrap ${bill.baqiPaisa < 0 ? "text-register" : "text-margin"}`}
+                      dir="ltr"
+                    >
+                      {formatRs(bill.baqiPaisa, state.hideAmounts)}
+                    </strong>
+                  </span>
+                </div>
+                <p className="min-h-5 text-xs text-ballpoint">{bill.khaliDays > 0 ? `${bill.khaliDays} ${t(lang, "khali")}` : "\u00a0"}</p>
+                <div className="mt-auto flex flex-wrap gap-2 pt-2">
                   <button
                     aria-label={`${displayName(wala, lang)} — ${t(lang, "bhejein")}`}
                     className="flex min-h-12 min-w-0 flex-[2_1_7rem] items-center justify-center gap-1 rounded-md bg-register px-3 py-2 leading-snug font-bold break-words text-paper"
@@ -2248,7 +2263,7 @@ function SettingsScreen({
           type="checkbox"
           role="switch"
           checked={state.hideAmounts}
-          className="h-10 w-10 shrink-0 accent-register"
+          className="amount-switch shrink-0"
           onChange={(e) => update((s) => ({ ...s, hideAmounts: e.target.checked }), false)}
         />
       </label>
