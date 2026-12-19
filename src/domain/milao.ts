@@ -1,14 +1,16 @@
 import { computeBill, isScheduled, rateAt, type Bill } from "./bill";
-import { eachDate, monthEnd, monthStart } from "./dates";
+import { addDays, eachDate, monthEnd, monthStart } from "./dates";
+import { cleanName } from "./share";
 import { entryAmountPaisa, formatRs } from "./money";
 import type { AppState, Lang, Wala } from "./types";
-import { t, type StrKey } from "../i18n";
+import { PRESET_NAMES, t, type StrKey } from "../i18n";
 
 export type MilaoPartKind = "nagha" | "khali" | "advance" | "payment" | "katauti" | "pichla" | "oldRate" | "newRate" | "bonus";
 export interface MilaoPart {
   kind: MilaoPartKind;
   amountPaisa: number; // signed contribution to (claimed - app baqi)
   days?: number;
+  credit?: boolean; // pichla was a credit (zyada diye), not a debt
 }
 export interface MilaoResult {
   claimedPaisa: number;
@@ -73,10 +75,35 @@ function candidatesFor(state: AppState, wala: Wala, bill: Bill, month: string, t
       if (atNew) out.push({ kind: "newRate", amountPaisa: atNew });
     }
   }
+  if (wala.rateType === "fixed" && bill.fixedPaisa > 0) {
+    // Rate tay mid-month: app charges the rate at month start all
+    // month; the wala may charge the whole month at the rate before
+    // or after. Nagha: app charges full fixed; the wala may deduct
+    // nagha days pro-rata, so their kul is lower by that share.
+    const start = monthStart(month);
+    if (wala.startDate < start) {
+      const before = rateAt(wala, addDays(start, -1));
+      if (before !== bill.fixedPaisa) out.push({ kind: "oldRate", amountPaisa: before - bill.fixedPaisa });
+    }
+    const inMonth = wala.rateHistory.filter((r) => r.from > start && r.from <= monthEnd(month));
+    const lastInMonth = inMonth[inMonth.length - 1];
+    if (lastInMonth && lastInMonth.ratePaisa !== bill.fixedPaisa)
+      out.push({ kind: "newRate", amountPaisa: lastInMonth.ratePaisa - bill.fixedPaisa });
+    if (bill.naghaDays > 0 && bill.scheduledDays > 0)
+      out.push({
+        kind: "nagha",
+        amountPaisa: -Math.round((bill.fixedPaisa * bill.naghaDays) / bill.scheduledDays),
+        days: bill.naghaDays
+      });
+  }
   if (bill.advancePaisa) out.push({ kind: "advance", amountPaisa: bill.advancePaisa });
   if (bill.paymentPaisa) out.push({ kind: "payment", amountPaisa: bill.paymentPaisa });
   if (bill.katautiPaisa) out.push({ kind: "katauti", amountPaisa: bill.katautiPaisa });
-  if (bill.pichlaBaqiPaisa) out.push({ kind: "pichla", amountPaisa: bill.pichlaBaqiPaisa });
+  // Pichla debt double-added raises their kul by pichla; pichla
+  // credit forgotten also raises it, by the credit amount. Either
+  // way the contribution is +|pichla|, never the signed value.
+  if (bill.pichlaBaqiPaisa)
+    out.push({ kind: "pichla", amountPaisa: Math.abs(bill.pichlaBaqiPaisa), ...(bill.pichlaBaqiPaisa < 0 ? { credit: true } : {}) });
   if (bill.bonusPaisa) out.push({ kind: "bonus", amountPaisa: -bill.bonusPaisa });
   return out;
 }
@@ -93,10 +120,17 @@ const PART_KEY: Record<MilaoPartKind, StrKey> = {
   bonus: "milaoBonus"
 };
 
+/** Existing label for a part; payment reuses adaigi, pichla credit reuses zyadaDiye. */
+export function milaoPartKey(part: MilaoPart): StrKey {
+  return part.kind === "pichla" && part.credit ? "zyadaDiye" : PART_KEY[part.kind];
+}
+
 /** Polite WhatsApp farq message: never accusatory, working shown. */
 export function milaoText(wala: Wala, month: string, result: MilaoResult, lang: Lang, hide = false): string {
+  const defaultNames = Object.values(PRESET_NAMES).map((m) => m[wala.preset]);
+  const shownName = defaultNames.includes(wala.name) ? PRESET_NAMES[lang][wala.preset] : cleanName(wala.name);
   const lines = [
-    `${t(lang, "assalam")}, ${wala.name}: ${t(lang, "milaoIntro")}`,
+    `${t(lang, "assalam")}, ${shownName || PRESET_NAMES[lang][wala.preset]}: ${t(lang, "milaoIntro")}`,
     `${t(lang, "milaoWalaKul")}: ${formatRs(result.claimedPaisa, hide)}`,
     `${t(lang, "milaoAppBaqi")}: ${formatRs(result.appBaqiPaisa, hide)}`,
     `${t(lang, "milaoFarq")}: ${formatRs(Math.abs(result.farqPaisa), hide)}`
@@ -106,14 +140,14 @@ export function milaoText(wala: Wala, month: string, result: MilaoResult, lang: 
     lines.push(t(lang, "milaoWajah"));
     for (const p of result.parts)
       lines.push(
-        `· ${t(lang, PART_KEY[p.kind])}${p.days ? ` (${p.days} ${t(lang, "days")})` : ""}: ${formatRs(Math.abs(p.amountPaisa), hide)}`
+        `· ${t(lang, milaoPartKey(p))}${p.days ? ` (${p.days} ${t(lang, "days")})` : ""}: ${formatRs(Math.abs(p.amountPaisa), hide)}`
       );
     lines.push(t(lang, "milaoCheck"));
   } else {
     lines.push(t(lang, "milaoSamajhNahi"));
     for (const p of result.candidates)
       lines.push(
-        `· ${t(lang, PART_KEY[p.kind])}${p.days ? ` (${p.days} ${t(lang, "days")})` : ""}: ${formatRs(Math.abs(p.amountPaisa), hide)}`
+        `· ${t(lang, milaoPartKey(p))}${p.days ? ` (${p.days} ${t(lang, "days")})` : ""}: ${formatRs(Math.abs(p.amountPaisa), hide)}`
       );
     lines.push(t(lang, "milaoCheck"));
   }

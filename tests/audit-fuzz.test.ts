@@ -138,7 +138,7 @@ describe("import future guard", () => {
   const today = "2026-12-18";
   const clone = () => JSON.parse(JSON.stringify(buildSeed(today))) as AppState;
 
-  it("accepts a same-day backup, including future advance and archive schedule point", () => {
+  it("accepts a same-day backup with archive schedule point, rejects future advance cash", () => {
     const state = clone();
     state.money.push({
       id: "adv-future",
@@ -154,6 +154,8 @@ describe("import future guard", () => {
       { from: kaam.startDate, days: kaam.schedule },
       { from: "2026-12-19", days: [] }
     ];
+    expect(validateState(state, today).ok).toBe(false); // future advance cash date
+    state.money = state.money.filter((m) => m.id !== "adv-future");
     expect(validateState(state, today).ok).toBe(true);
   });
   it("rejects future entry, future rate, future non-advance money, future start", () => {
