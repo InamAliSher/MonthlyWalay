@@ -30,7 +30,7 @@ only the limits that affect daily use; the rest lives here.
   or new rate, bonus left out.
 - If no exact subset explains the farq, the leftover is named as
   unexplained. The app never forces a story onto the numbers.
-- The farq WhatsApp text is a preview. Nothing sends itself.
+- The farq WhatsApp text is prepared in the share sheet; the WhatsApp button opens WhatsApp with it ready. Nothing sends itself.
 
 ## Mahina band
 

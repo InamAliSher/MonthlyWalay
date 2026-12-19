@@ -13,6 +13,7 @@ import {
   Newspaper,
   NotebookPen,
   Plus,
+  Route,
   Settings as SettingsIcon,
   Share2,
   ShoppingBasket,
@@ -850,7 +851,7 @@ export default function App() {
               ["aaj", t(lang, "aaj"), Home],
               ["walay", t(lang, "walay"), ShoppingBasket],
               ["mahina", t(lang, "mahina"), NotebookPen],
-              ["operator", t(lang, "operator"), Home],
+              ["operator", t(lang, "operator"), Route],
               ["settings", t(lang, "settings"), SettingsIcon]
             ] as [Tab, string, typeof Home][]
           ).map(([id, label, Icon]) => (
@@ -3135,7 +3136,7 @@ function ShareSheet({
       showToast(t(lang, "cardPreparing"));
       return;
     }
-    const file = new File([pngBlob], `monthly-walay-${month}.png`, { type: "image/png" });
+    const file = new File([pngBlob], `monthly-walay-${wala.id}-${month}.png`, { type: "image/png" });
     if (navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file], text });

@@ -86,6 +86,8 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
     if (archivedAt) merged.archivedAt = archivedAt;
     const whatsapp = field("whatsapp");
     if (whatsapp) merged.whatsapp = whatsapp;
+    const address = field("address");
+    if (address) merged.address = address;
     if (closedMonths.length) merged.closedMonths = closedMonths;
     return merged;
   });

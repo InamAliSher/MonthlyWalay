@@ -28,7 +28,7 @@ body {
    it, so منتھلی والے fell back to a system serif and clipped. */
 @font-face {
   font-family: "Noto Nastaliq Urdu Variable";
-  src: url("/assets/noto-nastaliq-urdu-arabic-wght-normal-DQb3xaK6.woff2") format("woff2-variations");
+  src: url("/fonts/noto-nastaliq-urdu-arabic.woff2") format("woff2-variations");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
