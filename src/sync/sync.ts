@@ -11,8 +11,9 @@
 // - Deletes are tombstone ops. Demo data never syncs. JSON backup
 //   stays independent of the server.
 import type { AppState, DayEntry, MoneyEntry, Wala } from "../domain/types";
+import { validateState } from "../domain/validate";
 
-export type SyncOpKind = "genesis" | "wala" | "day" | "money" | "moneyVoid";
+export type SyncOpKind = "genesis" | "wala" | "day" | "money" | "moneyVoid" | "settings";
 
 export interface SyncOp {
   id: string;
@@ -41,6 +42,7 @@ export interface Materialized {
   entries: DayEntry[];
   money: MoneyEntry[];
   householdName?: string;
+  billingStartDay?: number;
   conflicts: SyncConflict[];
   /** True while any conflict is unresolved: bill must be labelled provisional. */
   provisional: boolean;
@@ -109,20 +111,27 @@ export function materialize(ops: SyncOp[]): Materialized {
   const entries = new Map<string, DayEntry>();
   const money = new Map<string, MoneyEntry>();
   let householdName: string | undefined;
+  let billingStartDay: number | undefined;
 
   const genesis = winners.get("genesis");
   if (genesis) {
-    const g = genesis.payload as { walay: Wala[]; entries: DayEntry[]; money: MoneyEntry[]; householdName?: string };
+    const g = genesis.payload as { walay: Wala[]; entries: DayEntry[]; money: MoneyEntry[]; householdName?: string; billingStartDay?: number };
     for (const w of g.walay) walay.set(w.id, w);
     for (const e of g.entries) entries.set(`${e.walaId}|${e.date}`, e);
     for (const m of g.money) money.set(m.id, m);
     householdName = g.householdName;
+    billingStartDay = g.billingStartDay;
   }
   // Apply record winners in clock order so voids land after adds.
   for (const op of [...winners.values()].sort(cmpOp)) {
-    if (op.kind === "wala") {
-      const w = op.payload as Wala;
-      walay.set(w.id, w);
+    if (op.kind === "settings") {
+      const v = op.payload as { householdName?: string; billingStartDay?: number };
+      householdName = v.householdName;
+      billingStartDay = v.billingStartDay;
+    } else if (op.kind === "wala") {
+      const w = op.payload as Wala | null;
+      if (w) walay.set(w.id, w);
+      else walay.delete(op.key.slice(5));
     } else if (op.kind === "day") {
       const e = op.payload as DayEntry | null;
       const id = op.key.slice(4);
@@ -140,6 +149,7 @@ export function materialize(ops: SyncOp[]): Materialized {
     entries: [...entries.values()],
     money: [...money.values()],
     ...(householdName ? { householdName } : {}),
+    ...(billingStartDay && billingStartDay > 1 ? { billingStartDay } : {}),
     conflicts,
     provisional: conflicts.length > 0
   };
@@ -178,7 +188,8 @@ export function genesisOp(state: AppState, deviceId: string, hlc: [number, numbe
     walay: state.walay,
     entries: state.entries,
     money: state.money,
-    ...(state.householdName ? { householdName: state.householdName } : {})
+    ...(state.householdName ? { householdName: state.householdName } : {}),
+    ...(state.billingStartDay ? { billingStartDay: state.billingStartDay } : {})
   });
 }
 
@@ -189,33 +200,103 @@ export function diffToOps(
   next: AppState,
   deviceId: string,
   hlc: [number, number],
-  parents: string[]
+  parents: string[] | ((key: string) => string[])
 ): SyncOp[] {
+  const parentsFor = (key: string): string[] => (typeof parents === "function" ? parents(key) : parents);
   if (prev.demoMode || next.demoMode) throw new Error("Demo hisaab never syncs");
   const ops: SyncOp[] = [];
   const tick = (): [number, number] => [hlc[0], hlc[1] + ops.length];
   const prevWalay = new Map(prev.walay.map((w) => [w.id, JSON.stringify(w)]));
   for (const w of next.walay) {
-    if (prevWalay.get(w.id) !== JSON.stringify(w)) ops.push(makeOp(deviceId, tick(), parents, "wala", `wala:${w.id}`, w));
+    if (prevWalay.get(w.id) !== JSON.stringify(w)) ops.push(makeOp(deviceId, tick(), parentsFor(`wala:${w.id}`), "wala", `wala:${w.id}`, w));
   }
   const dayId = (e: DayEntry) => `${e.walaId}|${e.date}`;
   const prevDays = new Map(prev.entries.map((e) => [dayId(e), JSON.stringify(e)]));
   const nextDays = new Map(next.entries.map((e) => [dayId(e), e]));
   for (const [id, e] of nextDays) {
-    if (prevDays.get(id) !== JSON.stringify(e)) ops.push(makeOp(deviceId, tick(), parents, "day", `day:${id}`, e));
+    if (prevDays.get(id) !== JSON.stringify(e)) ops.push(makeOp(deviceId, tick(), parentsFor(`day:${id}`), "day", `day:${id}`, e));
   }
   for (const id of prevDays.keys()) {
-    if (!nextDays.has(id)) ops.push(makeOp(deviceId, tick(), parents, "day", `day:${id}`, null));
+    if (!nextDays.has(id)) ops.push(makeOp(deviceId, tick(), parentsFor(`day:${id}`), "day", `day:${id}`, null));
   }
   const prevMoney = new Map(prev.money.map((m) => [m.id, JSON.stringify(m)]));
   const nextMoney = new Map(next.money.map((m) => [m.id, m]));
   for (const [id, m] of nextMoney) {
-    if (prevMoney.get(id) !== JSON.stringify(m)) ops.push(makeOp(deviceId, tick(), parents, "money", `money:${id}`, m));
+    if (prevMoney.get(id) !== JSON.stringify(m)) ops.push(makeOp(deviceId, tick(), parentsFor(`money:${id}`), "money", `money:${id}`, m));
   }
   for (const id of prevMoney.keys()) {
-    if (!nextMoney.has(id)) ops.push(makeOp(deviceId, tick(), parents, "moneyVoid", `money:${id}`, { id }));
+    if (!nextMoney.has(id)) ops.push(makeOp(deviceId, tick(), parentsFor(`money:${id}`), "moneyVoid", `money:${id}`, { id }));
+  }
+  const nextWalaIds = new Set(next.walay.map((w) => w.id));
+  for (const id of prevWalay.keys()) {
+    if (!nextWalaIds.has(id)) ops.push(makeOp(deviceId, tick(), parentsFor(`wala:${id}`), "wala", `wala:${id}`, null));
+  }
+  if (prev.householdName !== next.householdName || prev.billingStartDay !== next.billingStartDay) {
+    ops.push(
+      makeOp(deviceId, tick(), parentsFor("settings"), "settings", "settings", {
+        ...(next.householdName ? { householdName: next.householdName } : {}),
+        ...(next.billingStartDay ? { billingStartDay: next.billingStartDay } : {})
+      })
+    );
   }
   return ops;
+}
+
+/** First opt-in: record-by-record ops, never one giant genesis blob
+ *  (a big hisaab would exceed the relay per-op ciphertext cap and
+ *  could not push at all). Genesis stays readable for old logs. */
+export function initialOps(state: AppState, deviceId: string, hlc: [number, number]): SyncOp[] {
+  if (state.demoMode) throw new Error("Demo hisaab never syncs");
+  const { householdName: _hn, billingStartDay: _bsd, ...rest } = state;
+  const empty: AppState = { ...rest, walay: [], entries: [], money: [] };
+  return diffToOps(empty, state, deviceId, hlc, []);
+}
+
+/** Household picks one preserved version. The resolution op descends
+ *  from every conflict head, so all devices converge on the choice
+ *  and the losing version stays in the log, never deleted. */
+export function resolveConflictOp(
+  conflict: SyncConflict,
+  chosen: SyncOp,
+  deviceId: string,
+  hlc: [number, number]
+): SyncOp {
+  if (!conflict.ops.some((o) => o.id === chosen.id)) throw new Error("Chosen version is not in this conflict");
+  return makeOp(deviceId, hlc, conflict.ops.map((o) => o.id), chosen.kind, chosen.key, chosen.payload);
+}
+
+/** Apply materialized records onto local state, keeping per-device
+ *  fields. Remote records are validated as a whole state first: a
+ *  corrupt or hostile op set can never overwrite local hisaab. */
+export function applyMaterialized(current: AppState, m: Materialized, today?: string): AppState {
+  if (current.demoMode) throw new Error("Demo hisaab never syncs");
+  const { householdName: _hn, billingStartDay: _bsd, ...rest } = current;
+  const candidate: AppState = {
+    ...rest,
+    walay: m.walay,
+    entries: m.entries,
+    money: m.money,
+    ...(m.householdName ? { householdName: m.householdName } : {}),
+    ...(m.billingStartDay && m.billingStartDay > 1 ? { billingStartDay: m.billingStartDay } : {})
+  };
+  const v = validateState(JSON.parse(JSON.stringify(candidate)) as unknown, today);
+  if (!v.ok) throw new Error("Sync data sahi nahi, local hisaab mehfooz hai");
+  return { ...v.state, lang: current.lang, hideAmounts: current.hideAmounts, onboarded: current.onboarded, demoMode: false };
+}
+
+const OP_KINDS = new Set(["genesis", "wala", "day", "money", "moneyVoid", "settings"]);
+export function isSyncOp(v: unknown): v is SyncOp {
+  if (typeof v !== "object" || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return (
+    typeof o.id === "string" && o.id.length > 0 && o.id.length <= 200 &&
+    typeof o.deviceId === "string" && o.deviceId.length > 0 && o.deviceId.length <= 100 &&
+    Array.isArray(o.hlc) && o.hlc.length === 2 && o.hlc.every((n) => Number.isFinite(n)) &&
+    Array.isArray(o.parents) && o.parents.length <= 1000 && o.parents.every((x) => typeof x === "string") &&
+    typeof o.kind === "string" && OP_KINDS.has(o.kind) &&
+    typeof o.key === "string" && o.key.length > 0 && o.key.length <= 200 &&
+    "payload" in o
+  );
 }
 
 // ---- End-to-end encryption (WebCrypto, no dependency) ----
@@ -338,34 +419,77 @@ export class SyncClient {
     this.storage.set(this.outboxKey, JSON.stringify(mergeOps(this.pending(), ops)));
   }
 
+  /** Forget local sync state (pairing/log/outbox/cursor live in the
+   *  hook's config key). Local hisaab itself is never touched. */
+  clearLocal(): void {
+    this.storage.set(this.logKey, "[]");
+    this.storage.set(this.outboxKey, "[]");
+    this.storage.set(this.cursorKey, "0");
+  }
+
+  async deleteServerCopy(fetchFn: FetchFn = fetch): Promise<void> {
+    if (this.demoMode) throw new Error("Demo hisaab never syncs");
+    if (!this.config) throw new Error("Sync band hai");
+    const { baseUrl, keys } = this.config;
+    const res = await fetchFn(`${baseUrl}/v1/household`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${keys.authToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ householdId: keys.householdId })
+    });
+    if (!res.ok) throw new Error(`Sync delete fail: ${res.status}`);
+    this.clearLocal();
+  }
+
   async syncNow(fetchFn: FetchFn = fetch): Promise<{ pushed: number; pulled: number; conflicts: SyncConflict[] }> {
     if (this.demoMode) throw new Error("Demo hisaab never syncs");
     if (!this.config) throw new Error("Sync band hai");
     const { baseUrl, keys } = this.config;
     const headers = { authorization: `Bearer ${keys.authToken}`, "content-type": "application/json" };
 
+    // First push must register the household (idempotent). Without
+    // this the relay correctly refuses ops for an unknown household.
+    const reg = await fetchFn(`${baseUrl}/v1/households`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ householdId: keys.householdId, authToken: keys.authToken })
+    });
+    if (!reg.ok) throw new Error(`Sync register fail: ${reg.status}`);
+
+    // Push in relay-sized chunks; only confirmed chunks leave the
+    // outbox, so a mid-push failure retries exactly what remains.
     let pushed = 0;
-    const pending = this.pending();
-    if (pending.length) {
-      const wire = await Promise.all(pending.map((op) => encryptOp(op, keys)));
+    for (;;) {
+      const pending = this.pending();
+      if (!pending.length) break;
+      const chunk = pending.slice(0, 100);
+      const wire = await Promise.all(chunk.map((op) => encryptOp(op, keys)));
       const res = await fetchFn(`${baseUrl}/v1/ops`, {
         method: "POST",
         headers,
         body: JSON.stringify({ householdId: keys.householdId, ops: wire })
       });
       if (!res.ok) throw new Error(`Sync push fail: ${res.status}`);
-      pushed = pending.length;
-      this.storage.set(this.outboxKey, "[]");
+      pushed += chunk.length;
+      const done = new Set(chunk.map((o) => o.id));
+      this.storage.set(this.outboxKey, JSON.stringify(this.pending().filter((o) => !done.has(o.id))));
     }
 
-    const cursor = Number(this.storage.get(this.cursorKey) ?? "0");
-    const res = await fetchFn(`${baseUrl}/v1/ops?householdId=${keys.householdId}&after=${cursor}`, { headers });
-    if (!res.ok) throw new Error(`Sync pull fail: ${res.status}`);
-    const body = (await res.json()) as { ops: WireOp[]; cursor: number };
-    const remote = await Promise.all(body.ops.map((w) => decryptOp(w, keys)));
-    const merged = mergeOps(this.log(), remote);
-    this.storage.set(this.logKey, JSON.stringify(merged));
-    this.storage.set(this.cursorKey, String(body.cursor));
-    return { pushed, pulled: remote.length, conflicts: findConflicts(merged) };
+    // Pull every page. Cursor advances only after the merged log is
+    // persisted, so a crash mid-pull re-pulls instead of skipping.
+    let pulled = 0;
+    for (;;) {
+      const cursor = Number(this.storage.get(this.cursorKey) ?? "0");
+      const res = await fetchFn(`${baseUrl}/v1/ops?householdId=${encodeURIComponent(keys.householdId)}&after=${cursor}`, { headers });
+      if (!res.ok) throw new Error(`Sync pull fail: ${res.status}`);
+      const body = (await res.json()) as { ops: WireOp[]; cursor: number; hasMore?: boolean };
+      const remote = await Promise.all(body.ops.map((w) => decryptOp(w, keys)));
+      for (const op of remote) if (!isSyncOp(op)) throw new Error("Sync op sahi nahi, local hisaab mehfooz hai");
+      const merged = mergeOps(this.log(), remote);
+      this.storage.set(this.logKey, JSON.stringify(merged));
+      this.storage.set(this.cursorKey, String(body.cursor));
+      pulled += remote.length;
+      if (!body.hasMore || body.ops.length === 0) break;
+    }
+    return { pushed, pulled, conflicts: findConflicts(this.log()) };
   }
 }

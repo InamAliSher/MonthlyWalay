@@ -82,6 +82,7 @@ export default defineConfig({
           /^\/manifest\.webmanifest$/,
           /^\/\.well-known\//,
           /^\/downloads\//,
+          /^\/api\//,
           /^\/sw\.js$/,
           /^\/workbox-/,
           /^\/404\.html$/

@@ -7,8 +7,12 @@ local-first PWA. Two gates before anyone can turn this on:
 1. A dedicated Cloudflare token with D1 + Pages edit (the Pages-only
    token cannot create a D1 database), then the Pages Function deploy
    in "Relay deploy" below. Awaiting that token.
-2. Settings UI wiring, with the privacy copy below in all three
-   languages and Inam's Urdu proofread.
+2. Inam's Urdu proofread of the new sync strings, then a two-device
+   real-phone proof (offline edits, reconnect, conflict resolve,
+   pairing-code recovery). Settings UI is wired on this branch:
+   create/join by pairing code, sync now, pending count, last sync,
+   conflict list with keep-this-one resolution, provisional banner,
+   disable, and delete-server-copy.
 
 ## How it works
 
@@ -52,8 +56,8 @@ cannot read your hisaab. If you lose the pairing code, the server
 copy cannot be opened, so keep your backup file too. Demo hisaab
 never syncs."
 
-Urdu: to be written and proofread with the rest of the Urdu strings;
-do not ship machine Urdu for a privacy promise.
+Urdu: written in `src/i18n.ts` (`syncHint`), awaiting Inam's
+proofread before turn-on; do not claim it final until then.
 
 ## Relay deploy (turn-on, awaiting D1 token)
 

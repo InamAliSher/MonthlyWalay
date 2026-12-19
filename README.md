@@ -115,8 +115,8 @@ sending stays in your hands.
   own backup export/import. Houses search by name or address, the day's
   load and cash collected today sit at the top, and the month exports
   as CSV for the register. Same money engine as the household side.
-  Cloud sync is built on a branch but is not live; the operator backup is
-  the copy that moves between phones today.
+  Cloud sync covers the household hisaab only (see below); the operator
+  backup is the copy that moves between phones today.
   Operator pricing (about Rs 300/month) is an unvalidated hypothesis.
   This build is free, with no payment built in.
 
@@ -124,8 +124,13 @@ sending stays in your hands.
 
 - Roman Urdu first, Urdu script with RTL second, English third. Every
   string lives in one table; a missing Urdu string is treated as a bug.
-- No signup, no account, no backend, no analytics. The hisaab stays in
-  your browser. Demo and real data are kept apart.
+- No signup, no account, no analytics. With sync off there is no
+  backend in play and the hisaab stays in your browser. Optional cloud
+  sync (household hisaab only, off by default) sends end-to-end
+  encrypted changes through a same-origin relay that stores ciphertext
+  only; the pairing code is the key, demo and operator hisaab never
+  sync, and JSON backup stays independent. Design and turn-on state:
+  `docs/SYNC.md`. Demo and real data are kept apart.
 - Designed to work offline after the first load and install where the
   browser supports it. Real-phone and iOS proof is still pending, so
   that sentence says "designed to", not "proven".
@@ -142,9 +147,8 @@ sending stays in your hands.
   password-protected backup (AES-GCM; forget the password and it will not
   open). Household and operator backups are separate. On a new phone or
   after clearing data, open the app and import the backup in Settings or
-  the Operator tab. Cloud sync is not live yet; when it is, the pairing
-  code will be the key on another phone. Until then, the backup is the
-  way back.
+  the Operator tab. With sync on, the pairing code is the key on
+  another phone; lose it and the backup is the only way back.
 - JSON backup export and import. A plain backup contains names, WhatsApp
   numbers and amounts, so keep it like the paper copy, PIN or no PIN.
   Import validates everything before replacing anything.
@@ -157,8 +161,9 @@ sending stays in your hands.
   and the recovery code, and the way back is clearing site data and
   importing a backup.
 - Clearing browser data deletes the copy in that browser, PIN included.
-  Cloud sync is not live yet and there is no recovery desk, so the
-  exported or shared backup is the only copy that survives.
+  There is no recovery desk: lose the pairing code and the server copy
+  cannot be opened, so the exported or shared backup is the copy that
+  survives.
 - The month start is one date for the whole household hisaab, and one for
   the operator route, not a different cycle per wala. Rates are whatever
   you agreed with your wala; the app never claims a market rate.
