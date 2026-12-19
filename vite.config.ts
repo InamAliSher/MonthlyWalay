@@ -83,7 +83,10 @@ export default defineConfig({
           /^\/404\.html$/
         ],
         globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],
-        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "og.png"],
+        // Nastaliq latin subsets are not precached: Urdu text uses the
+        // arabic subset, Latin glyphs fall back to Public Sans offline.
+        // This keeps the precache under the 700 KiB budget.
+        globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "**/noto-nastaliq-urdu-latin-*", "og.png"],
         maximumFileSizeToCacheInBytes: 900000
       }
     })

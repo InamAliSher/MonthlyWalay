@@ -592,21 +592,21 @@ export default function App() {
       >
         {t(lang, "skipToHisaab")}
       </a>
-      <div className="mx-auto max-w-[480px] px-4 md:max-w-[760px] pb-28 pt-[max(1rem,env(safe-area-inset-top))]">
+      <div className="mx-auto max-w-[480px] px-4 md:max-w-[760px] pb-28 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <header className="margin-line ps-3 print:hidden">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h1 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-2xl font-extrabold text-register">
+              <h1 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-[22px] leading-tight font-extrabold text-register">
                 Monthly Walay{" "}
-                <span className="urdu text-2xl font-normal" lang="ur">
+                <span className="urdu text-xl font-normal" lang="ur">
                   منٹھلی والے
                 </span>
               </h1>
-              <p className="text-sm text-ballpoint">{t(lang, "tagline")}</p>
+              <p className="text-[13px] text-ballpoint">{t(lang, "tagline")}</p>
             </div>
-            {mode === "demo" && <span className="stamp text-margin">{t(lang, "demo")}</span>}
+            {mode === "demo" && <span className="stamp text-sm text-margin">{t(lang, "demo")}</span>}
           </div>
-          <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="mt-2 flex items-center justify-between gap-2">
             <div
               role="radiogroup"
               onKeyDown={radioKeys}
@@ -620,7 +620,7 @@ export default function App() {
                   aria-checked={lang === l}
                   tabIndex={lang === l ? 0 : -1}
                   onClick={() => update((s) => ({ ...s, lang: l }), false)}
-                  className={`min-h-12 px-3 text-sm font-semibold ${lang === l ? "bg-register text-paper" : "text-register"}`}
+                  className={`min-h-11 px-3 text-sm font-semibold ${lang === l ? "bg-register text-paper" : "text-register"}`}
                 >
                   {l === "ur" ? "اردو" : l === "roman" ? "Roman" : "English"}
                 </button>
@@ -633,15 +633,15 @@ export default function App() {
             )}
           </div>
           {mode === "demo" && (
-            <div className="mt-3 rounded-xl border border-margin/50 bg-transparent p-3 text-sm">
+            <div className="mt-2 rounded-xl border border-margin/40 bg-transparent px-3 py-2 text-sm">
               {t(lang, "demoBanner")}{" "}
               <button
-                className="inline-flex min-h-12 items-center px-2 font-bold text-register underline"
+                className="inline-flex min-h-11 items-center px-1 font-bold text-register underline"
                 onClick={() => switchMode("real")}
               >
                 {t(lang, "startOwn")}
               </button>
-              <p className="mt-1 text-xs text-faint">
+              <p className="text-xs leading-snug text-faint">
                 {t(lang, "trustLine")} {t(lang, "demoSeparate")}
               </p>
               {isStaleDemo(state, today) && (
@@ -724,7 +724,7 @@ export default function App() {
           )}
         </header>
 
-        <main id="main" ref={mainRef} tabIndex={-1} className="margin-line mt-4 ps-3">
+        <main id="main" ref={mainRef} tabIndex={-1} className="margin-line mt-3 ps-3">
           {tab === "notfound" ? (
             <section className="ghost mt-6 rounded-md p-4">
               <h2 className="text-lg font-extrabold text-register">{t(lang, "pageNotFound")}</h2>
@@ -1048,12 +1048,10 @@ function SheetShell({
       else document.querySelector<HTMLElement>("h1")?.focus();
     };
     // focusInitial is stable enough for mount; label effect below refocuses
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     const dlg = ref.current;
     if (dlg?.open && !dlg.contains(document.activeElement)) focusInitial(dlg);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [label]);
   return (
     <dialog
@@ -2143,7 +2141,6 @@ function SettingsScreen({
       const raw = JSON.parse((await file.text()).replace(/^\uFEFF/, "")) as unknown;
       const v = validateState(raw, today);
       if (!v.ok) {
-        console.warn("import rejected:", v.error);
         showToast(t(lang, "importError"));
         return;
       }
