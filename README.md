@@ -11,7 +11,7 @@ send on WhatsApp.
 
 **[Try the live demo](https://monthly-walay.pages.dev)** — it opens on a
 labelled fictional hisaab. No signup, no account, nothing to install.
-[About Monthly Walay](https://monthly-walay.pages.dev/about.html) — منتھلی والے,
+[About Monthly Walay](https://monthly-walay.pages.dev/about) — منتھلی والے,
 how the farq milana works, privacy and FAQ.
 
 ![Monthly Walay demo: Aaj ka hisaab aur Mahina baqi](https://monthly-walay.pages.dev/og.png)

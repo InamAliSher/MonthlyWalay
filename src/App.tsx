@@ -2347,7 +2347,7 @@ function SettingsScreen({
           {t(lang, "aboutLine")} {t(lang, "aiLine")}
         </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1 font-bold">
-          <a className="inline-flex min-h-12 items-center text-ballpoint underline" href="about.html">
+          <a className="inline-flex min-h-12 items-center text-ballpoint underline" href="about">
             {t(lang, "websiteLink")}
           </a>
           <a
