@@ -45,6 +45,15 @@ export function parseRateToPaisa(input: string): number | null {
   return parseRs(input, true, 100_000_000);
 }
 
+/** Signed amount for opening baqi: "-500" = advance already given. */
+export function parseSignedRsToPaisa(input: string): number | null {
+  const clean = normalizeDigits(input).trim();
+  if (!clean) return 0;
+  const neg = clean.startsWith("-");
+  const v = parseRs(neg ? clean.slice(1) : clean, true);
+  return v === null ? null : neg ? -v : v;
+}
+
 export function parseQtyMilli(input: string): number | null {
   const clean = normalizeDigits(input).trim();
   if (!/^\d+(\.\d{1,3})?$/.test(clean)) return null;

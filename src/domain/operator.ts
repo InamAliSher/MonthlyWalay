@@ -172,6 +172,7 @@ export interface HouseEdit {
   address?: string;
   whatsapp?: string;
   defaultQtyMilli: number;
+  openingBaqiPaisa?: number;
 }
 
 /** Minimal house edit; null when a field breaks a validator cap. */
@@ -179,16 +180,22 @@ export function editHouse(state: AppState, id: string, edit: HouseEdit): AppStat
   const name = edit.name.trim().slice(0, OPERATOR_CAPS.name);
   if (!name || !Number.isSafeInteger(edit.defaultQtyMilli) || edit.defaultQtyMilli <= 0 || edit.defaultQtyMilli > OPERATOR_CAPS.qtyMilli)
     return null;
+  if (
+    edit.openingBaqiPaisa !== undefined &&
+    (!Number.isSafeInteger(edit.openingBaqiPaisa) || Math.abs(edit.openingBaqiPaisa) > OPERATOR_CAPS.ratePaisa)
+  )
+    return null;
   if (!state.walay.some((w) => w.id === id)) return null;
   return {
     ...state,
     walay: state.walay.map((w) => {
       if (w.id !== id) return w;
-      const { address: _a, whatsapp: _w, ...rest } = w;
+      const { address: _a, whatsapp: _w, openingBaqiPaisa: _o, ...rest } = w;
       return {
         ...rest,
         name,
         defaultQtyMilli: edit.defaultQtyMilli,
+        ...(edit.openingBaqiPaisa ? { openingBaqiPaisa: edit.openingBaqiPaisa } : {}),
         ...(edit.address?.trim() ? { address: edit.address.trim().slice(0, OPERATOR_CAPS.address) } : {}),
         ...(edit.whatsapp ? { whatsapp: edit.whatsapp } : {})
       };
@@ -299,4 +306,60 @@ export function confirmRoute(state: AppState, date: string): AppState {
     }));
   const room = Math.max(0, OPERATOR_CAPS.entries - state.entries.length);
   return add.length && room > 0 ? { ...state, entries: [...state.entries, ...add.slice(0, room)] } : state;
+}
+
+/** Quantity to carry on a route date, summed by unit. Confirmed
+ * aaya qty where marked, routine qty otherwise; nagha and paused
+ * houses carry nothing. An andaza for loading, never a charge. */
+export function routeLoad(state: AppState, date: string): { unitLabel: string; qtyMilli: number }[] {
+  const byUnit = new Map<string, number>();
+  for (const w of routeHouses(state)) {
+    if (w.rateType !== "perUnit" || !isScheduled(w, date) || date < w.startDate) continue;
+    const e = state.entries.find((x) => x.walaId === w.id && x.date === date);
+    if (e?.status === "nagha") continue;
+    if (!e && (w.pauses ?? []).some((p) => date >= p.from && (!p.to || date <= p.to))) continue;
+    const qty = e?.qtyMilli ?? w.defaultQtyMilli;
+    byUnit.set(w.unitLabel, (byUnit.get(w.unitLabel) ?? 0) + qty);
+  }
+  return [...byUnit.entries()].map(([unitLabel, qtyMilli]) => ({ unitLabel, qtyMilli }));
+}
+
+/** Cash actually received on a date (payment + advance by cash
+ * date), as opposed to month-allocated diye. */
+export function cashCollectedOn(state: AppState, date: string): number {
+  return state.money
+    .filter((m) => m.date === date && (m.kind === "payment" || m.kind === "advance"))
+    .reduce((s, m) => s + m.amountPaisa, 0);
+}
+
+const csvCell = (v: string | number): string => {
+  const s = String(v);
+  // Neutralise spreadsheet formula injection from typed names.
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
+/** Route register for one month, rupees with paisa decimals. */
+export function operatorCsv(state: AppState, month: string, today: string): string {
+  const bills = computeBills(state, month, today);
+  const rs = (p: number) => (p / 100).toFixed(2);
+  const rows = routeHouses(state).map((w) => {
+    const b = bills.get(w.id)!;
+    return [
+      w.name,
+      w.address ?? "",
+      rs(b.kulPaisa),
+      rs(b.diyePaisa),
+      rs(b.katautiPaisa),
+      rs(b.pichlaBaqiPaisa),
+      rs(b.baqiPaisa),
+      b.aayaDays,
+      b.naghaDays,
+      b.khaliDays,
+      b.pausedDays
+    ]
+      .map(csvCell)
+      .join(",");
+  });
+  return ["name,address,kul,diye,katauti,pichla_baqi,baqi,aaya,nagha,khali,pause", ...rows].join("\n") + "\n";
 }

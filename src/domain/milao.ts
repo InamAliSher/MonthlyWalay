@@ -50,7 +50,7 @@ export function milao(state: AppState, walaId: string, month: string, today: str
       exact: true,
       billingStartDay: bill.billingStartDay
     };
-  // subset-sum over at most 8 candidates; prefer fewest parts
+  // subset-sum over at most 10 candidates; prefer fewest parts
   let best: MilaoPart[] | null = null;
   let exactCount = 0;
   for (let mask = 1; mask < 1 << candidates.length; mask++) {
@@ -121,12 +121,12 @@ function candidatesFor(state: AppState, wala: Wala, bill: Bill, month: string, t
     const start = bill.periodStart;
     if (wala.startDate < start) {
       const before = rateAt(wala, addDays(start, -1));
-      if (before !== bill.fixedPaisa) out.push({ kind: "oldRate", amountPaisa: before - bill.fixedPaisa });
+      if (before !== bill.fixedFullPaisa) out.push({ kind: "oldRate", amountPaisa: before - bill.fixedFullPaisa });
     }
     const inMonth = wala.rateHistory.filter((r) => r.from > start && r.from <= bill.periodEnd);
     const lastInMonth = inMonth[inMonth.length - 1];
-    if (lastInMonth && lastInMonth.ratePaisa !== bill.fixedPaisa)
-      out.push({ kind: "newRate", amountPaisa: lastInMonth.ratePaisa - bill.fixedPaisa });
+    if (lastInMonth && lastInMonth.ratePaisa !== bill.fixedFullPaisa)
+      out.push({ kind: "newRate", amountPaisa: lastInMonth.ratePaisa - bill.fixedFullPaisa });
     if (bill.fixedFullPaisa > bill.fixedPaisa)
       out.push({ kind: "pause", amountPaisa: bill.fixedFullPaisa - bill.fixedPaisa, days: bill.fixedPausedDays });
     // Denominator is the FULL period's routine days: the fixed

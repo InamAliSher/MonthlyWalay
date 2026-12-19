@@ -29,7 +29,8 @@ only the limits that affect daily use; the rest lives here.
 - Rate changes apply from the date you pick. Earlier days keep the old
   rate, and the bill shows the split.
 - Pause marks days as paused, separate from nagha and khali. The bill
-  reconciles as aaya + nagha + khali + pause = scheduled days, and daily
+  reconciles as aaya + nagha + khali + pause + today pending = routine
+  days (plus off-routine recorded days), and daily
   walay charge nothing for paused days. Resume starts charging again
   from the resume day and never rewrites confirmed days. Archive remains
   the way to retire a wala; pause is for a break with a return.

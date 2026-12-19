@@ -78,6 +78,9 @@ const baseHistory = (wala: Wala) =>
 export function archivedWala(wala: Wala, today: string): Wala {
   return {
     ...wala,
+    // Archiving ends any open pause at the archive date, so a
+    // restore months later does not resume a stale pause.
+    ...(wala.pauses?.length ? { pauses: normalizePauses(wala.pauses.map((p) => (p.to ? p : { ...p, to: today }))) } : {}),
     archivedAt: today,
     scheduleHistory: dedupeSchedule([...baseHistory(wala), { from: addDays(today, 1), days: [] }])
   };
@@ -433,11 +436,14 @@ function billFor(state: AppState, wala: Wala, month: string, today: string, inde
   const totalsFor = (m: string, light = false) =>
     monthTotals(wala, m, today, entriesByMonth.get(m) ?? [], moneyByMonth.get(m) ?? [], gapRanges, startDay, light);
   const cur = totalsFor(month);
-  // pichla baqi: cumulative earlier months, computed never typed.
+  // pichla baqi: opening baqi plus cumulative earlier months.
   // Guard caps the walk at 600 months (50 years) so a corrupt or
   // ancient startDate can never hang the bill; real walay start
   // within the event era, far inside the cap.
-  let pichla = 0;
+  // Opening baqi (paper-copy arrears at start) counts once, from
+  // the start period onward; months before the wala started never
+  // carry it.
+  let pichla = month >= periodOf(wala.startDate, startDay) ? (wala.openingBaqiPaisa ?? 0) : 0;
   // Fixed walay charge every active month, so their walk starts at
   // startDate. Per-unit months with no entries and no money
   // contribute zero, so their walk starts at the first recorded

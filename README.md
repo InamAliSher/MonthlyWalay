@@ -75,7 +75,8 @@ sending stays in your hands.
 
 - **Routine rows.** Assumed days never charge until you confirm them.
   Blank days show as khali and are never billed quietly. Every bill
-  reconciles: aaya + nagha + khali + pause = scheduled days.
+  reconciles: aaya + nagha + khali + pause + today pending = routine
+  days (plus any off-routine day you recorded).
 - **Pause and resume.** Pause a wala for the days they will not come, or
   the days you are away. Paused days are not nagha or khali, daily walay
   charge nothing for them, and resuming does not rewrite confirmed days.
@@ -98,6 +99,11 @@ sending stays in your hands.
   month, including a mid-period start or archive, and the app says so on
   screen. Katauti is the adjustment there. Explicit pause days are the
   exception: they reduce the fixed charge pro-rata.
+- **Purana baqi (opening balance).** Switching from the paper copy
+  mid-relationship, arrears already owed (or an advance already given,
+  entered negative) can be written when the wala or house is added or
+  edited. It counts once, as pichla baqi from the start period, and
+  shows on the bill like any pichla.
 - **Mahina band** stamps a month closed and reopens it. It is a stamp,
   not a lock: a sudhar entry after band still moves the next month's
   pichla, with a note. No snapshot is kept.
@@ -106,7 +112,9 @@ sending stays in your hands.
   confirm/nagha with quantity steppers, payments/advance/katauti/bonus,
   per-house kul/diye/baqi, month band per house or all, WhatsApp/copy
   bill per house, pause/resume, archive/restore, demo route seed and its
-  own backup export/import. Same money engine as the household side.
+  own backup export/import. Houses search by name or address, the day's
+  load and cash collected today sit at the top, and the month exports
+  as CSV for the register. Same money engine as the household side.
   Cloud sync is built on a branch but is not live; the operator backup is
   the copy that moves between phones today.
   Operator pricing (about Rs 300/month) is an unvalidated hypothesis.
@@ -201,9 +209,10 @@ React, TypeScript, Vite and Tailwind CSS, as an installable PWA
 tested on its own:
 
 `src/domain/` holds bill, milao (farq search), validate (import),
-merge (cross-tab), share and seed; `src/i18n.ts` holds every string.
+merge (cross-tab), share, seed, operator, pin, backupCrypto, dates
+and money; `src/i18n.ts` holds every string.
 
-96 tests (Vitest, with fast-check property tests on the money rules)
+112 tests (Vitest, with fast-check property tests on the money rules)
 run in `npm run check` and in CI on every push. One honest weakness:
 `src/App.tsx` is a single large file. That was a 72-hour choice to keep
 the screens in one place while the domain logic stayed separate and

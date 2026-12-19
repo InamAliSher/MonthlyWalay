@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeBill, dayConfirmBlock, isPausedOn, pausedWala, resumedWala } from "../src/domain/bill";
+import { archivedWala, computeBill, dayConfirmBlock, isPausedOn, pausedWala, resumedWala, restoredWala } from "../src/domain/bill";
 import { periodEnd, periodLabel, periodOf, periodStart } from "../src/domain/dates";
 import { emptyState } from "../src/domain/seed";
 import { validateState } from "../src/domain/validate";
@@ -173,6 +173,41 @@ describe("farq and khali differentiation proof", () => {
     expect(residual.exact).toBe(false);
     expect(residual.residualPaisa).toBe(3700);
   });
+
+  it("fixed pause farq names pause, not a phantom old rate", () => {
+    const fixed = wala({
+      preset: "kaam",
+      name: "Kaam wali",
+      rateType: "fixed",
+      unitLabel: "mahina",
+      schedule: [0, 1, 2, 3, 4, 5, 6],
+      rateHistory: [{ from: "2026-11-01", ratePaisa: 3100000 }],
+      pauses: [{ from: "2026-12-01", to: "2026-12-10" }]
+    });
+    const s = state({ walay: [fixed] });
+    const bill = computeBill(s, "w1", "2026-12", "2026-12-31")!;
+    const result = milao(s, "w1", "2026-12", "2026-12-31", bill.baqiPaisa + 1000000)!;
+    expect(result.exact).toBe(true);
+    expect(result.parts).toEqual([{ kind: "pause", amountPaisa: 1000000, days: 10 }]);
+    expect(result.candidates.map((c) => c.kind)).not.toContain("oldRate");
+  });
+
+  it("archive closes an open pause so restore does not revive it", () => {
+    const paused = pausedWala(wala(), "2026-12-05");
+    const archived = archivedWala(paused, "2026-12-10");
+    expect(archived.pauses).toEqual([{ from: "2026-12-05", to: "2026-12-10" }]);
+    const restored = restoredWala(archived, "2027-03-01");
+    expect(isPausedOn(restored, "2027-03-01")).toBe(false);
+  });
+
+  it("backup kind marker survives validation; old backups stay unmarked", () => {
+    const marked = validateState({ ...state(), backupKind: "operator" }, "2026-12-20");
+    expect(marked.ok && marked.backupKind).toBe("operator");
+    const old = validateState(state(), "2026-12-20");
+    expect(old.ok && old.backupKind).toBeUndefined();
+    const junk = validateState({ ...state(), backupKind: "banana" }, "2026-12-20");
+    expect(junk.ok && junk.backupKind).toBeUndefined();
+  });
 });
 
 describe("PIN lock and protected backup recovery", () => {
@@ -196,5 +231,64 @@ describe("PIN lock and protected backup recovery", () => {
     expect(await decryptBackupText(encrypted, "correct horse")).toBe(plain);
     await expect(decryptBackupText(encrypted, "wrong horse")).rejects.toThrow();
     expect(isEncryptedBackupText(plain)).toBe(false);
+  });
+});
+
+describe("operator demo reseed", () => {
+  it("pristine stale operator demo reseeds, edited does not", async () => {
+    const { buildOperatorSeed } = await import("../src/domain/operator");
+    const { reseedIfStaleDemo } = await import("../src/domain/seed");
+    const stale = buildOperatorSeed("2026-12-20");
+    expect(reseedIfStaleDemo(stale, "2027-03-15", buildOperatorSeed).seedStamp).toBe("2027-03-15");
+    const edited = { ...stale, money: stale.money.slice(1) };
+    expect(reseedIfStaleDemo(edited, "2027-03-15", buildOperatorSeed)).toBe(edited);
+  });
+});
+
+describe("opening baqi (purana baqi)", () => {
+  it("counts once from start period, negative is advance credit, caps on import", () => {
+    const s = state({
+      walay: [wala({ openingBaqiPaisa: 80000, startDate: "2026-12-01" })],
+      entries: [aaya("2026-12-01")]
+    });
+    const dec = computeBill(s, "w1", "2026-12", "2026-12-31")!;
+    expect(dec.pichlaBaqiPaisa).toBe(80000);
+    expect(dec.baqiPaisa).toBe(80000 + 44000);
+    const jan = computeBill(s, "w1", "2027-01", "2027-01-31")!;
+    expect(jan.pichlaBaqiPaisa).toBe(80000 + 44000); // once, carried
+    const before = computeBill(s, "w1", "2026-11", "2026-12-31")!;
+    expect(before.pichlaBaqiPaisa).toBe(0);
+    const credit = state({ walay: [wala({ openingBaqiPaisa: -50000, startDate: "2026-12-01" })] });
+    expect(computeBill(credit, "w1", "2026-12", "2026-12-31")!.baqiPaisa).toBe(-50000);
+    const roundtrip = validateState(JSON.parse(JSON.stringify(s)), "2026-12-31");
+    expect(roundtrip.ok && roundtrip.state.walay[0]?.openingBaqiPaisa).toBe(80000);
+    expect(validateState(state({ walay: [wala({ openingBaqiPaisa: 100_000_001 })] }), "2026-12-31").ok).toBe(false);
+  });
+});
+
+describe("operator load, cash today, CSV", () => {
+  it("load sums routine minus nagha/paused; cash is by cash date; CSV escapes formulas", async () => {
+    const { routeLoad, cashCollectedOn, operatorCsv } = await import("../src/domain/operator");
+    const s = state({
+      walay: [
+        wala({ id: "a", name: "=cmd", defaultQtyMilli: 2000 }),
+        wala({ id: "b", name: "B", defaultQtyMilli: 1000 }),
+        wala({ id: "c", name: "C", defaultQtyMilli: 3000, pauses: [{ from: "2026-12-01" }] })
+      ],
+      entries: [
+        { walaId: "b", date: "2026-12-19", status: "nagha" },
+        { walaId: "a", date: "2026-12-19", status: "aaya", qtyMilli: 2500, ratePaisa: 22000 }
+      ],
+      money: [
+        { id: "m1", walaId: "a", date: "2026-12-19", appliesToMonth: "2026-11", kind: "payment", amountPaisa: 50000 },
+        { id: "m2", walaId: "a", date: "2026-12-18", appliesToMonth: "2026-12", kind: "advance", amountPaisa: 70000 },
+        { id: "m3", walaId: "a", date: "2026-12-19", appliesToMonth: "2026-12", kind: "deduction", amountPaisa: 9000 }
+      ]
+    });
+    expect(routeLoad(s, "2026-12-19")).toEqual([{ unitLabel: "litre", qtyMilli: 2500 }]);
+    expect(cashCollectedOn(s, "2026-12-19")).toBe(50000);
+    const csv = operatorCsv(s, "2026-12", "2026-12-19");
+    expect(csv).toContain("'=cmd");
+    expect(csv.split("\n")[0]).toContain("pichla_baqi");
   });
 });

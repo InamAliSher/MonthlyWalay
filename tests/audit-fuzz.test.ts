@@ -273,8 +273,9 @@ describe("share/import audit regressions", () => {
       .split("\n")
       .find((l) => l.startsWith("Aaya"))!;
     const nums = line.match(/\d+/g)!.map(Number);
-    expect(nums[3]).toBe(bill.scheduledDays);
-    // Today is still pending, so recorded days are one short of scheduled.
-    expect(nums[0]! + nums[1]! + nums[2]!).toBe(nums[3]! - 1);
+    // Line now names today-pending too, so the parts add up to the
+    // routine-day denominator exactly.
+    expect(nums[nums.length - 1]).toBe(bill.scheduledDays + bill.offScheduleDays);
+    expect(nums.slice(0, -1).reduce((s, n) => s + n, 0)).toBe(nums[nums.length - 1]);
   });
 });

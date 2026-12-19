@@ -13,21 +13,24 @@ import {
 } from "./domain/bill";
 import { addDays, addMonths, billingStartDayOf, dateLabel, nowIso, periodLabel, periodOf } from "./domain/dates";
 import { mergeStates } from "./domain/merge";
-import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
+import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa, parseSignedRsToPaisa } from "./domain/money";
 import {
   buildOperatorSeed,
+  cashCollectedOn,
   changeHouseRate,
   confirmRoute,
   deleteMoney,
   editHouse,
   markSent,
   moveHouse,
+  operatorCsv,
   OPERATOR_CAPS,
   operatorShareBlock,
   operatorTotals,
-  routeHouses
+  routeHouses,
+  routeLoad
 } from "./domain/operator";
-import { emptyState, uid } from "./domain/seed";
+import { emptyState, reseedIfStaleDemo, uid } from "./domain/seed";
 import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
 import { salvageState, validateState } from "./domain/validate";
@@ -75,7 +78,12 @@ function load(mode: OpMode, today: string, lang: Lang): LoadResult {
   if (raw) {
     try {
       const v = validateState(JSON.parse(raw));
-      if (v.ok) return { state: { ...v.state, lang }, base: { ...v.state, lang }, corruptRaw: null, corrupt: null };
+      if (v.ok) {
+        // Same stale-demo guard as the household side: a pristine
+        // demo route reseeds, an edited one is never destroyed.
+        const loaded = mode === "demo" ? reseedIfStaleDemo(v.state, today, buildOperatorSeed) : v.state;
+        return { state: { ...loaded, lang }, base: { ...v.state, lang }, corruptRaw: null, corrupt: null };
+      }
     } catch {
       /* corrupt below */
     }
@@ -134,6 +142,7 @@ export function OperatorScreen({
   const [payAmount, setPayAmount] = useState("");
   const [payKind, setPayKind] = useState<MoneyKind>("payment");
   const [passphrase, setPassphrase] = useState("");
+  const [search, setSearch] = useState("");
   const [lastBackup, setLastBackup] = useState<string | null>(() => {
     try {
       return (JSON.parse(localStorage.getItem(LAST_BACKUP_KEY) ?? "{}") as { operator?: string }).operator ?? null;
@@ -252,6 +261,10 @@ export function OperatorScreen({
   };
 
   const houses = routeHouses(state);
+  const query = search.trim().toLowerCase();
+  const visibleHouses = query ? houses.filter((w) => `${w.name} ${w.address ?? ""}`.toLowerCase().includes(query)) : houses;
+  const loadRows = routeLoad(state, date);
+  const cashToday = cashCollectedOn(state, today);
   const archived = state.walay.filter((w) => w.archivedAt);
   const totals = useMemo(() => operatorTotals(state, month, today), [state, month, today]);
   const entryFor = (id: string) => state.entries.find((e) => e.walaId === id && e.date === date);
@@ -320,9 +333,12 @@ export function OperatorScreen({
     markBackup();
   };
   const downloadBackup = () =>
-    downloadBackupText(`monthly-walay-operator-${mode}-backup.json`, JSON.stringify({ ...state, exportedAt: nowIso() }));
+    downloadBackupText(
+      `monthly-walay-operator-${mode}-backup.json`,
+      JSON.stringify({ ...state, backupKind: "operator", exportedAt: nowIso() })
+    );
   const shareBackup = async () => {
-    const text = JSON.stringify({ ...state, exportedAt: nowIso() });
+    const text = JSON.stringify({ ...state, backupKind: "operator", exportedAt: nowIso() });
     const file = new File([text], `monthly-walay-operator-${mode}-backup.json`, { type: "application/json" });
     if (navigator.canShare?.({ files: [file] })) {
       try {
@@ -341,7 +357,7 @@ export function OperatorScreen({
     try {
       downloadBackupText(
         `monthly-walay-operator-${mode}-protected-backup.json`,
-        await encryptBackupText(JSON.stringify({ ...state, exportedAt: nowIso() }), passphrase)
+        await encryptBackupText(JSON.stringify({ ...state, backupKind: "operator", exportedAt: nowIso() }), passphrase)
       );
       showToast(t(lang, "exportDone"));
     } catch {
@@ -362,6 +378,7 @@ export function OperatorScreen({
       }
       const v = validateState(JSON.parse(plainText.replace(/^\uFEFF/, "")), today);
       if (!v.ok || v.state.demoMode !== (mode === "demo")) return showToast(t(lang, "importError"));
+      if (v.backupKind && v.backupKind !== "operator") return showToast(t(lang, "importKindMismatch"));
       const names = v.state.walay
         .slice(0, 8)
         .map((w) => w.name)
@@ -370,6 +387,7 @@ export function OperatorScreen({
         summary:
           `${t(lang, "importConfirm")}\n${v.state.walay.length} / ${v.state.entries.length} / ${v.state.money.length} ${t(lang, "importSummary")}` +
           (names ? `\n${names}${v.state.walay.length > 8 ? "…" : ""}` : "") +
+          (v.backupKind ? "" : `\n${t(lang, "importKindUnknown")}`) +
           `\n${t(lang, "importPreserveNote")}`,
         next: { ...v.state, lang, hideAmounts: hide }
       });
@@ -383,7 +401,7 @@ export function OperatorScreen({
     setPendingImport(null);
     // Preserve the current route first, then REPLACE: replaceRef
     // stops persist merging the old stored route back in.
-    const preserved = JSON.stringify({ ...stateRef.current, exportedAt: nowIso() });
+    const preserved = JSON.stringify({ ...stateRef.current, backupKind: "operator", exportedAt: nowIso() });
     try {
       localStorage.setItem(`mw-operator-${mode}-preimport`, preserved);
     } catch {
@@ -536,6 +554,23 @@ export function OperatorScreen({
         </p>
       </div>
 
+      <div className="tabular mt-2 grid grid-cols-2 gap-2 text-sm">
+        <p className="rounded-md border border-register/60 p-3">
+          <span className="block text-xs text-ballpoint">{t(lang, "opCashToday")}</span>
+          <strong dir="ltr" className="text-lg">
+            {formatRs(cashToday, hide)}
+          </strong>
+        </p>
+        <p className="rounded-md border border-register/60 p-3">
+          <span className="block text-xs text-ballpoint">
+            {t(lang, "opLoad")} · {dateLabel(date, lang)}
+          </span>
+          <strong dir="ltr" className="text-lg">
+            {loadRows.length ? loadRows.map((l) => `${formatQty(l.qtyMilli)} ${unitLabelDisplay(l.unitLabel, lang)}`).join(" · ") : "—"}
+          </strong>
+        </p>
+      </div>
+
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
         <button
           aria-label={t(lang, "prevDay")}
@@ -568,9 +603,38 @@ export function OperatorScreen({
         <Check className="me-1 inline" size={16} aria-hidden /> {t(lang, "opSabConfirm")}
       </button>
 
+      {houses.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <label className="min-w-0 flex-[1_1_12rem] text-sm font-semibold">
+            <span className="sr-only">{t(lang, "opSearch")}</span>
+            <input
+              className={inputCls}
+              type="search"
+              value={search}
+              placeholder={t(lang, "opSearch")}
+              onChange={(ev) => setSearch(ev.target.value)}
+            />
+          </label>
+          <button
+            className={`${btn} border border-register text-register`}
+            onClick={() => {
+              const url = URL.createObjectURL(new Blob([operatorCsv(state, month, today)], { type: "text/csv" }));
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `monthly-walay-operator-${month}.csv`;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}
+          >
+            {t(lang, "opCsv")}
+          </button>
+        </div>
+      )}
       {houses.length === 0 && <p className="ghost mt-4 rounded-md p-4">{t(lang, "opEmpty")}</p>}
+      {houses.length > 0 && visibleHouses.length === 0 && <p className="ghost mt-4 rounded-md p-4">{t(lang, "opNoMatch")}</p>}
       <ol className="mt-3 space-y-3">
-        {houses.map((w, i) => {
+        {visibleHouses.map((w) => {
+          const i = houses.indexOf(w);
           const e = entryFor(w.id);
           const bill = totals.bills.get(w.id);
           const closed = (w.closedMonths ?? []).includes(month);
@@ -1015,12 +1079,15 @@ function AddHouse({
   const [rate, setRate] = useState("220");
   const [qty, setQty] = useState("2");
   const [whatsapp, setWhatsapp] = useState("");
+  const [opening, setOpening] = useState("");
   const def = PRESETS.find((p) => p.id === preset)!;
   const submit = () => {
     const ratePaisa = parseRateToPaisa(rate);
     const qtyMilli = def.rateType === "fixed" ? 1000 : parseQtyMilli(qty);
     const wa = whatsapp.trim() ? normalizeWhatsapp(whatsapp) : undefined;
-    if (!name.trim() || ratePaisa === null || !qtyMilli || (whatsapp.trim() && !wa)) return showToast(t(lang, "errorAmount"));
+    const openingBaqiPaisa = parseSignedRsToPaisa(opening);
+    if (!name.trim() || ratePaisa === null || !qtyMilli || openingBaqiPaisa === null || (whatsapp.trim() && !wa))
+      return showToast(t(lang, "errorAmount"));
     onAdd({
       id: uid("op-ghar"),
       preset,
@@ -1036,7 +1103,8 @@ function AddHouse({
       startDate: today,
       sentMonths: [],
       sortOrder,
-      ...(wa ? { whatsapp: wa } : {})
+      ...(wa ? { whatsapp: wa } : {}),
+      ...(openingBaqiPaisa ? { openingBaqiPaisa } : {})
     });
   };
   return (
@@ -1081,6 +1149,18 @@ function AddHouse({
         {t(lang, "whatsappNumber")}
         <input className={inputCls} inputMode="tel" maxLength={20} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
       </label>
+      <label className="mt-2 block text-sm font-semibold">
+        {t(lang, "openingBaqi")}
+        <input
+          className={inputCls}
+          inputMode="decimal"
+          maxLength={12}
+          value={opening}
+          onChange={(e) => setOpening(e.target.value)}
+          placeholder="0"
+        />
+      </label>
+      <p className="mt-1 text-xs text-faint">{t(lang, "openingBaqiHint")}</p>
       <button className={`${btn} mt-3 w-full bg-register text-paper`} type="submit">
         {t(lang, "save")}
       </button>
@@ -1099,7 +1179,7 @@ function EditHouse({
   today: string;
   wala: Wala;
   onSave: (
-    edit: { name: string; address?: string; whatsapp?: string; defaultQtyMilli: number },
+    edit: { name: string; address?: string; whatsapp?: string; defaultQtyMilli: number; openingBaqiPaisa?: number },
     ratePaisa: number | null,
     rateFrom: string
   ) => void;
@@ -1111,14 +1191,16 @@ function EditHouse({
   const [whatsapp, setWhatsapp] = useState(wala.whatsapp ?? "");
   const [rate, setRate] = useState(String(rateAt(wala, today) / 100));
   const [rateFrom, setRateFrom] = useState(today);
+  const [opening, setOpening] = useState(wala.openingBaqiPaisa ? String(wala.openingBaqiPaisa / 100) : "");
   const submit = () => {
     const qtyMilli = wala.rateType === "fixed" ? wala.defaultQtyMilli : parseQtyMilli(qty);
     const ratePaisa = parseRateToPaisa(rate);
     const wa = whatsapp.trim() ? normalizeWhatsapp(whatsapp) : undefined;
     if (!name.trim()) return showToast(t(lang, "errorName"));
-    if (!qtyMilli || ratePaisa === null) return showToast(t(lang, "errorAmount"));
+    const openingBaqiPaisa = parseSignedRsToPaisa(opening);
+    if (!qtyMilli || ratePaisa === null || openingBaqiPaisa === null) return showToast(t(lang, "errorAmount"));
     if (whatsapp.trim() && !wa) return showToast(t(lang, "errorWhatsapp"));
-    onSave({ name, address, ...(wa ? { whatsapp: wa } : {}), defaultQtyMilli: qtyMilli }, ratePaisa, rateFrom);
+    onSave({ name, address, ...(wa ? { whatsapp: wa } : {}), defaultQtyMilli: qtyMilli, openingBaqiPaisa }, ratePaisa, rateFrom);
   };
   return (
     <form
@@ -1165,6 +1247,18 @@ function EditHouse({
         {t(lang, "whatsappNumber")}
         <input className={inputCls} inputMode="tel" maxLength={20} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
       </label>
+      <label className="mt-2 block text-sm font-semibold">
+        {t(lang, "openingBaqi")}
+        <input
+          className={inputCls}
+          inputMode="decimal"
+          maxLength={12}
+          value={opening}
+          onChange={(e) => setOpening(e.target.value)}
+          placeholder="0"
+        />
+      </label>
+      <p className="mt-1 text-xs text-faint">{t(lang, "openingBaqiHint")}</p>
       <button className={`${btn} mt-3 w-full bg-register text-paper`} type="submit">
         {t(lang, "save")}
       </button>

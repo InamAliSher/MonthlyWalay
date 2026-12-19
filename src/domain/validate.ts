@@ -44,7 +44,10 @@ const isInt = (v: unknown): v is number => typeof v === "number" && Number.isSaf
 // cash today with appliesToMonth next month; a future cash date
 // would silently appear in the bill when the date arrives. The
 // archive schedule point (tomorrow, days=[]) stays allowed.
-export function validateState(raw: unknown, today?: string): { ok: true; state: AppState } | { ok: false; error: string } {
+export function validateState(
+  raw: unknown,
+  today?: string
+): { ok: true; state: AppState; backupKind?: "household" | "operator" } | { ok: false; error: string } {
   if (!isObj(raw)) return { ok: false, error: "File sahi nahi hai." };
   if (raw.version !== 1) return { ok: false, error: "Version match nahi karta." };
   if (!["roman", "ur", "en"].includes(String(raw.lang))) return { ok: false, error: "Language sahi nahi." };
@@ -142,6 +145,8 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
     if (w.unitLabel !== undefined && (typeof w.unitLabel !== "string" || !w.unitLabel.trim() || w.unitLabel.length > 24))
       return { ok: false, error: "Wala record sahi nahi." };
     if (w.sortOrder !== undefined && (!isInt(w.sortOrder) || w.sortOrder < -1000 || w.sortOrder > 1_000_000))
+      return { ok: false, error: "Wala record sahi nahi." };
+    if (w.openingBaqiPaisa !== undefined && (!isInt(w.openingBaqiPaisa) || Math.abs(w.openingBaqiPaisa) > 100_000_000))
       return { ok: false, error: "Wala record sahi nahi." };
     if (w.address !== undefined && (typeof w.address !== "string" || w.address.length > 120))
       return { ok: false, error: "Wala record sahi nahi." };
@@ -254,6 +259,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
       ...((w.pauses ?? []).length ? { pauses: normalizePauses(w.pauses) } : {}),
       ...(w.whatsapp ? { whatsapp: normalizeWa(w.whatsapp)! } : {}),
       ...(w.address && cleanText(w.address) ? { address: cleanText(w.address) } : {}),
+      ...(w.openingBaqiPaisa ? { openingBaqiPaisa: w.openingBaqiPaisa } : {}),
       sortOrder: Math.min(Math.max(w.sortOrder ?? 99, -1000), 1000)
     })),
     entries: r.entries.map((e) => ({
@@ -282,7 +288,11 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
   // cap, so an imported state whose rebuilt form is already near
   // the cap is rejected here instead of becoming un-reimportable.
   if (today && JSON.stringify(state).length > 11_000_000) return { ok: false, error: "Data had se bara hai." };
-  return { ok: true, state };
+  const backupKind =
+    (raw as Record<string, unknown>).backupKind === "household" || (raw as Record<string, unknown>).backupKind === "operator"
+      ? ((raw as Record<string, unknown>).backupKind as "household" | "operator")
+      : undefined;
+  return { ok: true, state, ...(backupKind ? { backupKind } : {}) };
 }
 
 export interface SalvageResult {
