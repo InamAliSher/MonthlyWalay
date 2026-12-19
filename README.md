@@ -190,11 +190,10 @@ squash, no backdating.
 
 - Live: https://monthly-walay.pages.dev
 - YouTube: https://www.youtube.com/@MonthlyWalay
-- Day 1 build vlog (Short): https://youtube.com/shorts/F7oU4Gp0eiM
-- Day 2 build vlog (Short): https://youtube.com/shorts/G34ZqpRUE04
 
-Urdu wording has not had a completed real-phone proofread, so it is
-not claimed final. Demo video follows the Sunday freeze.
+Urdu script is included, but the wording has not had a completed
+real-phone proofread, so it is not claimed final.
+Demo video follows the Sunday freeze.
 
 ## Licence, security, contributing
 
