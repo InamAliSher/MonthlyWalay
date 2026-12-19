@@ -28,6 +28,7 @@ export interface Wala {
   closedMonths?: string[];
   sortOrder: number;
   whatsapp?: string;
+  address?: string; // operator route house address
 }
 export interface DayEntry {
   walaId: string;

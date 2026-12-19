@@ -82,9 +82,14 @@ your hands.
 - **Mahina band** stamps a month closed and reopens it. It is a stamp,
   not a lock: a sudhar entry after band still moves the next month's
   pichla, with a note. No snapshot is kept.
-- **Operator nazara** lists baqi walay first, largest at the top, with a
-  copyable list. That glance is shipped; a full operator system is not,
-  and operator pricing (about Rs 300/month) is an unvalidated hypothesis.
+- **Operator system** (Operator tab, separate data from the household
+  hisaab): route houses with addresses and route order, daily route
+  confirm/nagha with quantity steppers, payments/advance/katauti/bonus,
+  per-house kul/diye/baqi, month band per house or all, WhatsApp/copy
+  bill per house, archive/restore, demo route seed and its own backup
+  export/import. Same money engine as the household side. Records carry
+  stable ids and are sync-ready; cloud sync itself is not live yet.
+  Operator pricing (about Rs 300/month) is an unvalidated hypothesis.
   This build is free, with no payment built in.
 
 ## Zubaan, privacy, offline
@@ -154,7 +159,7 @@ tested on its own:
 `src/domain/` holds bill, milao (farq search), validate (import),
 merge (cross-tab), share and seed; `src/i18n.ts` holds every string.
 
-81 tests (Vitest, with fast-check property tests on the money rules)
+86 tests (Vitest, with fast-check property tests on the money rules)
 run in `npm run check` and in CI on every push. One honest weakness:
 `src/App.tsx` is a single large file. That was a 72-hour choice to keep
 the screens in one place while the domain logic stayed separate and

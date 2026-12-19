@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bus,
   Cable,
@@ -61,11 +61,12 @@ import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wa
 import { mergeStates } from "./domain/merge";
 import { salvageState, validateState } from "./domain/validate";
 import { CAME_VERB, PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
+const OperatorScreen = lazy(() => import("./operator").then((m) => ({ default: m.OperatorScreen })));
 
 const DEMO_KEY = "mw-demo-v1";
 const REAL_KEY = "mw-real-v1";
 const PREF_KEY = "mw-prefs-v1";
-type Tab = "aaj" | "walay" | "mahina" | "settings" | "notfound";
+type Tab = "aaj" | "walay" | "mahina" | "operator" | "settings" | "notfound";
 type Sheet =
   | { kind: "addWala"; preset: Preset }
   | { kind: "editWala"; walaId: string }
@@ -317,6 +318,7 @@ export default function App() {
         setTab("walay");
         setSelectedWala(null);
       } else if (first === "mahina") setTab("mahina");
+      else if (first === "operator") setTab("operator");
       else if (first === "settings") setTab("settings");
       else if (first === "" || first === "aaj") setTab("aaj");
       else setTab("notfound");
@@ -798,6 +800,10 @@ export default function App() {
               update={update}
               showToast={showToast}
             />
+          ) : tab === "operator" ? (
+            <Suspense fallback={<p className="mt-4 text-sm">{t(lang, "opTitle")}…</p>}>
+              <OperatorScreen lang={lang} today={today} hide={state.hideAmounts} showToast={showToast} />
+            </Suspense>
           ) : tab === "mahina" ? (
             <MahinaScreen
               lang={lang}
@@ -838,12 +844,13 @@ export default function App() {
         aria-label={t(lang, "mainNav")}
         className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-register/60 bg-paper pb-[env(safe-area-inset-bottom)] "
       >
-        <div className="relative mx-auto grid max-w-[480px] grid-cols-[repeat(4,minmax(0,1fr))] md:max-w-[680px]">
+        <div className="relative mx-auto grid max-w-[480px] grid-cols-[repeat(5,minmax(0,1fr))] md:max-w-[680px]">
           {(
             [
               ["aaj", t(lang, "aaj"), Home],
               ["walay", t(lang, "walay"), ShoppingBasket],
               ["mahina", t(lang, "mahina"), NotebookPen],
+              ["operator", t(lang, "operator"), Home],
               ["settings", t(lang, "settings"), SettingsIcon]
             ] as [Tab, string, typeof Home][]
           ).map(([id, label, Icon]) => (
