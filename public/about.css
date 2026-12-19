@@ -1,7 +1,7 @@
 :root {
-  --paper: #f6f3ea;
+  --paper: #f3f5f1;
   --ink: #1f2a24;
-  --register: #1e4634;
+  --register: #17573a;
   --ballpoint: #24507a;
   --margin: #a93a2a;
   --faint: #55615a;
@@ -259,7 +259,7 @@ footer a {
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --paper: #131b16;
+    --paper: #101713;
     --ink: #ede8d8;
     --register: #8fc7a8;
     --ballpoint: #93bade;
@@ -274,7 +274,7 @@ footer a {
     color-scheme: light;
     --paper: #ffffff;
     --ink: #1f2a24;
-    --register: #1e4634;
+    --register: #17573a;
     --ballpoint: #24507a;
     --margin: #a93a2a;
     --faint: #55615a;
@@ -287,3 +287,5 @@ footer a {
     display: none;
   }
 }
+
+.skip{position:absolute;left:-9999px}.skip:focus{left:1rem;top:1rem;position:fixed;background:#fff;padding:.7rem 1rem;z-index:9}

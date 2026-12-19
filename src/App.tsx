@@ -95,7 +95,7 @@ import {
   type Wala
 } from "./domain/types";
 import { mergeStates } from "./domain/merge";
-import { createPinRecord, makeRecoveryCode, parsePinRecord, validPin, verifyPin, verifyRecoveryCode, type PinRecord } from "./domain/pin";
+import { createPinRecord, makeRecoveryCode, parsePinRecord, pinRecordState, validPin, verifyPin, verifyRecoveryCode, type PinRecord } from "./domain/pin";
 import { decryptBackupText, encryptBackupText, isEncryptedBackupText } from "./domain/backupCrypto";
 import { salvageState, validateState } from "./domain/validate";
 import { CAME_VERB, PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
@@ -528,8 +528,14 @@ export default function App() {
   const update = useCallback((fn: (s: AppState) => AppState, undoable = true) => {
     if (undoable) armUndoExpiry();
     setState((prev) => {
+      const next = fn(prev);
+      // Never write a state the next load would call corrupt.
+      if (next.walay.length > 100 || next.entries.length > 50_000 || next.money.length > 20_000) {
+        setStorageError(true);
+        return prev;
+      }
       if (undoable) setUndoStack((u) => [...u.slice(-19), prev]);
-      return { ...fn(prev), updatedAt: nowIso() };
+      return { ...next, updatedAt: nowIso() };
     });
   }, []);
   const undo = () => {
@@ -724,6 +730,16 @@ export default function App() {
 
   const showOnboarding = mode === "real" && !state.onboarded && state.walay.length === 0;
 
+  const pinCorrupt = (() => { try { return pinRecordState(localStorage.getItem(PIN_KEY)) === "corrupt"; } catch { return false; } })();
+  if (pinCorrupt && !pinRecord)
+    return (
+      <div className="safha min-h-dvh p-6">
+        <h1 className="text-xl font-extrabold text-register">Monthly Walay</h1>
+        <p role="alert" className="mt-4 rounded-md border-2 border-margin p-4 font-bold text-margin">
+          PIN record kharab hai, hisaab suraksha ke liye band hai. Backup se wapas laane ke liye browser ka site data clear karke backup import karein.
+        </p>
+      </div>
+    );
   if (locked && pinRecord)
     return (
       <PinLockScreen
@@ -748,16 +764,16 @@ export default function App() {
         {t(lang, "skipToHisaab")}
       </a>
       <div className="mx-auto max-w-[560px] px-4 pb-28 pt-[max(0.75rem,env(safe-area-inset-top))] md:max-w-[760px] lg:max-w-[980px]">
-        <header className="mw-card p-4 print:hidden">
+        <header className="mw-card px-4 py-3 print:hidden">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h1 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-[22px] leading-tight font-extrabold text-register">
+              <h1 ref={headingRef} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0 text-[22px] leading-tight font-extrabold text-register">
                 Monthly Walay
                 <span className="urdu urdu-word text-xl font-normal" lang="ur">
                   منتھلی والے
                 </span>
               </h1>
-              <p className="text-[13px] text-ballpoint">{t(lang, "tagline")}</p>
+              <p className="mt-0.5 text-[13px] leading-snug text-ballpoint">{t(lang, "tagline")}</p>
             </div>
             {mode === "demo" && <span className="stamp text-sm text-margin">{t(lang, "demo")}</span>}
           </div>
@@ -766,7 +782,7 @@ export default function App() {
               role="radiogroup"
               onKeyDown={radioKeys}
               aria-label={t(lang, "language")}
-              className="lang-switch flex min-w-0 flex-1 flex-nowrap overflow-visible rounded-md border border-register bg-paper p-1"
+              className="lang-switch flex w-auto min-w-0 flex-none flex-nowrap overflow-visible rounded-md border border-register bg-paper p-1"
             >
               {(["ur", "roman", "en"] as Lang[]).map((l) => (
                 <button
@@ -775,7 +791,7 @@ export default function App() {
                   aria-checked={lang === l}
                   tabIndex={lang === l ? 0 : -1}
                   onClick={() => update((s) => ({ ...s, lang: l }), false)}
-                  className={`min-h-11 min-w-0 flex-1 rounded-[4px] px-1 text-sm font-semibold whitespace-nowrap sm:px-3 ${lang === l ? "bg-register text-paper" : "text-register"}`}
+                  className={`min-h-11 min-w-0 flex-none rounded-[4px] px-2.5 text-sm font-semibold whitespace-nowrap sm:px-3.5 ${lang === l ? "bg-register text-paper" : "text-register"}`}
                 >
                   <span className={l === "ur" ? "urdu px-1 sm:px-2" : "px-0.5 sm:px-1"} lang={l === "ur" ? "ur" : undefined}>
                     {l === "ur" ? "اردو" : l === "roman" ? "Roman" : "English"}
@@ -899,7 +915,7 @@ export default function App() {
           )}
           {installPrompt && mode === "real" && state.walay.length > 0 && (
             <button
-              className="mt-3 min-h-12 w-full rounded-md border-2 border-register font-extrabold text-register"
+              className="mt-2 inline-flex min-h-11 w-auto items-center rounded-full border border-register px-4 text-sm font-bold text-register"
               onClick={async () => {
                 const promptEvent = installPrompt as Event & { prompt: () => Promise<void> };
                 try {
@@ -2605,12 +2621,9 @@ function MahinaScreen({
               {totals.khali} {t(lang, totals.khali === 1 ? "blankWarnOne" : "blankWarn")}
             </p>
           )}
-          {(totals.khali > 0 || totals.baqi > 0) && (
+          {totals.baqi > 0 && (
             <p role="status" className="mt-3 rounded-md border-2 border-margin/60 p-3 text-sm font-bold text-margin">
-              {[
-                totals.khali > 0 ? `${t(lang, "dueKhali")}: ${totals.khali}` : "",
-                totals.baqi > 0 ? `${t(lang, "dueBaqi")}: ${formatRs(totals.baqi, state.hideAmounts)}` : ""
-              ]
+              {[`${t(lang, "dueBaqi")}: ${formatRs(totals.baqi, state.hideAmounts)}`]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
@@ -4282,7 +4295,7 @@ function ShareSheet({
         const { domToBlob } = await import("modern-screenshot");
         const blob = await domToBlob(cardRef.current, {
           scale: 2,
-          backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--color-paper").trim() || "#F6F3EA"
+          backgroundColor: getComputedStyle(document.documentElement).getPropertyValue("--color-paper").trim() || "#F3F5F1"
         });
         if (alive && blob) setPngBlob(blob);
         else if (alive) setPngFailed(true);

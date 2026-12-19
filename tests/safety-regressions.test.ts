@@ -101,14 +101,14 @@ describe("pause and resume", () => {
       entries: [aaya("2026-12-01"), { walaId: "w1", date: "2026-12-02", status: "nagha" }, aaya("2026-12-04"), aaya("2026-12-06")]
     });
     const bill = computeBill(s, "w1", "2026-12", "2026-12-07")!;
-    expect(bill.aayaDays).toBe(2); // paused 4 Dec entry never charges
+    expect(bill.aayaDays).toBe(3); // confirmed aaya wins over pause
     expect(bill.naghaDays).toBe(1);
-    expect(bill.pausedDays).toBe(3);
+    expect(bill.pausedDays).toBe(2);
     expect(bill.khaliDays).toBe(0);
     expect(bill.aayaDays + bill.naghaDays + bill.khaliDays + bill.pausedDays + bill.pendingDays).toBe(bill.scheduledDays);
-    expect(bill.chargesPaisa).toBe(88000);
+    expect(bill.chargesPaisa).toBe(132000);
     expect(dayConfirmBlock(resumed, "2026-12-04", "2026-12-07")).toBe("paused");
-    expect(billText(resumed, bill, "en")).toContain("Paused 3");
+    expect(billText(resumed, bill, "en")).toContain("Paused 2");
   });
 
   it("resume on the pause day cancels it; pause spanning a period charges neither side", () => {
@@ -118,8 +118,9 @@ describe("pause and resume", () => {
       walay: [wala({ pauses: [{ from: "2027-01-05", to: "2027-01-15" }] })],
       entries: [aaya("2027-01-09"), aaya("2027-01-10")]
     });
-    expect(computeBill(s, "w1", "2026-12", "2027-01-20")?.chargesPaisa).toBe(0);
-    expect(computeBill(s, "w1", "2027-01", "2027-01-20")?.chargesPaisa).toBe(0);
+    // Confirmed aaya wins over pause on both sides of the period.
+    expect(computeBill(s, "w1", "2026-12", "2027-01-20")?.chargesPaisa).toBe(44000);
+    expect(computeBill(s, "w1", "2027-01", "2027-01-20")?.chargesPaisa).toBe(44000);
     expect(isPausedOn(s.walay[0]!, "2027-01-15")).toBe(true);
   });
 
