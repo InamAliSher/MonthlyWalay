@@ -61,21 +61,33 @@ Month end is where the argument starts: the wala's copy shows one
 amount, your hisaab shows another. Write the full amount the wala is
 asking for, not just this month's kul: pichla baqi included, advance
 or adaigi already deducted. That is the number compared with your
-baqi, and the app looks for the wajah. Did they count the nagha or khali days? Forget to deduct an
+baqi, and the app looks for the wajah. Did they count the nagha, khali or paused days? Forget to deduct an
 advance, adaigi or katauti? Count pichla baqi twice, or forget a pichla
 credit? Charge the whole month at the old rate, or the new one? Leave
 the bonus out?
 
-Only exact explanations are claimed. If part of the farq matches nothing,
-that leftover is named as unexplained instead of forcing a story onto
-it. A polite farq message is prepared in the share sheet for WhatsApp;
+Only exact explanations are claimed. If two explanations match equally,
+the app names neither. If part of the farq matches nothing, that
+leftover is named as unexplained instead of forcing a story onto it. A polite farq message is prepared in the share sheet for WhatsApp;
 sending stays in your hands.
 
 ## How the hisaab works
 
 - **Routine rows.** Assumed days never charge until you confirm them.
   Blank days show as khali and are never billed quietly. Every bill
-  reconciles: aaya + nagha + khali = scheduled days.
+  reconciles: aaya + nagha + khali + pause = scheduled days.
+- **Pause and resume.** Pause a wala for the days they will not come, or
+  the days you are away. Paused days are not nagha or khali, daily walay
+  charge nothing for them, and resuming does not rewrite confirmed days.
+  Fixed monthly walay reduce pro-rata for explicit pause days; a pause
+  covering the whole billing period charges nothing. Archive remains the
+  way to retire a wala.
+- **Flexible month start.** Settings can start the hisaab month on any
+  date from 1 to 28. Choose 10 and the period runs 10th to next month's
+  9th, with pichla baqi, money allocation, band and share following that
+  period. Household and operator each keep their own start date. Changing
+  it moves earlier period boundaries too, so the app warns and asks for a
+  backup first.
 - **Money in integer paisa**, quantity in integer milliunits, civil
   dates. Advances and payments belong to the month you pick, whatever
   the cash date. Pichla baqi is computed, never typed. A negative baqi
@@ -83,7 +95,9 @@ sending stays in your hands.
 - **Rate changes split the bill** from the date you pick. Earlier days
   keep the old rate.
 - **Fixed monthly walay** (cable, van, kaam wali) charge the full agreed
-  month, and the app says so on screen. Katauti is the adjustment.
+  month, including a mid-period start or archive, and the app says so on
+  screen. Katauti is the adjustment there. Explicit pause days are the
+  exception: they reduce the fixed charge pro-rata.
 - **Mahina band** stamps a month closed and reopens it. It is a stamp,
   not a lock: a sudhar entry after band still moves the next month's
   pichla, with a note. No snapshot is kept.
@@ -91,10 +105,10 @@ sending stays in your hands.
   hisaab): route houses with addresses and route order, daily route
   confirm/nagha with quantity steppers, payments/advance/katauti/bonus,
   per-house kul/diye/baqi, month band per house or all, WhatsApp/copy
-  bill per house, archive/restore, demo route seed and its own backup
-  export/import. Same money engine as the household side.
-  There is no cloud sync yet; the operator backup is the copy that
-  moves between phones.
+  bill per house, pause/resume, archive/restore, demo route seed and its
+  own backup export/import. Same money engine as the household side.
+  Cloud sync is built on a branch but is not live; the operator backup is
+  the copy that moves between phones today.
   Operator pricing (about Rs 300/month) is an unvalidated hypothesis.
   This build is free, with no payment built in.
 
@@ -109,24 +123,45 @@ sending stays in your hands.
   that sentence says "designed to", not "proven".
 - Din/Raat rang: light, dark, or phone jaisa (system). The choice is
   a device preference only, never part of the hisaab or backup.
-- JSON backup export and import. The backup contains names, WhatsApp
-  numbers and amounts, so keep it like the paper copy. Import validates
-  everything before replacing anything.
+- **PIN lock for a shared phone.** Settings can set a 4 to 8 digit PIN.
+  It locks on open, by the lock button, and after the app has been hidden
+  for two minutes. Wrong tries slow down. A recovery code is shown once
+  when the PIN is set; write it on paper. The PIN locks the screen only:
+  it does not split the hisaab per person and does not encrypt browser
+  data, so someone with the browser profile itself can still get at it.
+- **Recovery path.** Settings shows the last backup time and warns when
+  it is over a week old. Download or share a backup, or make a
+  password-protected backup (AES-GCM; forget the password and it will not
+  open). Household and operator backups are separate. On a new phone or
+  after clearing data, open the app and import the backup in Settings or
+  the Operator tab. Cloud sync is not live yet; when it is, the pairing
+  code will be the key on another phone. Until then, the backup is the
+  way back.
+- JSON backup export and import. A plain backup contains names, WhatsApp
+  numbers and amounts, so keep it like the paper copy, PIN or no PIN.
+  Import validates everything before replacing anything.
 
 ## Honest limits
 
-- One browser, one hisaab. A shared phone means a shared hisaab, and
-  hide-amounts is a curtain, not a PIN.
-- Clearing browser data deletes the hisaab. The exported backup is the
-  only copy; there is no sync and no recovery desk.
-- Calendar months only. Rates are whatever you agreed with your wala;
-  the app never claims a market rate.
-- There is no pause button. Archive plus "Wapas layein" is the break,
-  and a whole month in that gap charges nothing.
+- One browser, one hisaab. The optional PIN locks the app screen on a
+  shared phone, but anyone who knows the PIN sees the whole hisaab, and
+  hide-amounts is still only a curtain for a quick glance. Forget the PIN
+  and the recovery code, and the way back is clearing site data and
+  importing a backup.
+- Clearing browser data deletes the copy in that browser, PIN included.
+  Cloud sync is not live yet and there is no recovery desk, so the
+  exported or shared backup is the only copy that survives.
+- The month start is one date for the whole household hisaab, and one for
+  the operator route, not a different cycle per wala. Rates are whatever
+  you agreed with your wala; the app never claims a market rate.
 - Similar apps already do exception marking, rate changes and WhatsApp
-  bills. Monthly Walay does not claim to be first or only. The bet is
-  Roman Urdu first, the farq check, and khali days never charged
-  quietly.
+  bills, and some offer PINs, sync and pauses. Monthly Walay does not
+  claim to be first or only at any of that. Where it spends its effort is
+  narrower: Roman Urdu first, khali days for daily walay shown and never
+  charged until you confirm them, and a farq check that only claims an
+  explanation when the amount matches exactly. Fixed monthly walay are
+  the khali exception: the agreed period charges in full unless explicit
+  pause days reduce it, and katauti settles the rest.
 
 More detail, including the exact money rules: [docs/EDGE-CASES.md](docs/EDGE-CASES.md).
 
@@ -136,7 +171,8 @@ More detail, including the exact money rules: [docs/EDGE-CASES.md](docs/EDGE-CAS
 | ----------- | ------------------------------------------------------------------------------------------- |
 | wala        | the person who comes daily or monthly: doodh wala, akhbar wala                              |
 | nagha       | a day the wala did not come                                                                 |
-| khali       | a scheduled day nobody recorded yet; never charged                                          |
+| khali       | a scheduled day nobody recorded yet; never charged for daily walay                          |
+| pause       | days the wala is on a break; shown apart from nagha and khali, daily walay charge nothing   |
 | kul         | the month's total before katauti and payments                                               |
 | diye        | advances and payments for that month                                                        |
 | katauti     | a deduction you agreed, shown as its own line                                               |

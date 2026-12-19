@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, MessageCircle, Plus, Trash2 } from "lucide-react";
-import { archivedWala, isScheduled, rateAt, restoredWala, toggledClosedMonths } from "./domain/bill";
-import { addDays, addMonths, dateLabel, monthLabel, monthOf, nowIso } from "./domain/dates";
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, MessageCircle, Pause, Play, Plus, Trash2 } from "lucide-react";
+import {
+  archivedWala,
+  isPausedOn,
+  isScheduled,
+  openPause,
+  pausedWala,
+  rateAt,
+  restoredWala,
+  resumedWala,
+  toggledClosedMonths
+} from "./domain/bill";
+import { addDays, addMonths, billingStartDayOf, dateLabel, nowIso, periodLabel, periodOf } from "./domain/dates";
 import { mergeStates } from "./domain/merge";
 import { formatQty, formatRs, parseQtyMilli, parseRateToPaisa, parseRsToPaisa } from "./domain/money";
 import {
@@ -21,11 +31,13 @@ import { emptyState, uid } from "./domain/seed";
 import { billText, normalizeWhatsapp, whatsappUrl } from "./domain/share";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
 import { salvageState, validateState } from "./domain/validate";
+import { decryptBackupText, encryptBackupText, isEncryptedBackupText } from "./domain/backupCrypto";
 import { PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
 
 const KEYS = { demo: "mw-operator-demo-v1", real: "mw-operator-real-v1" } as const;
 const PREF_KEY = "mw-operator-pref-v1";
 const MAX_IMPORT_BYTES = 12_000_000;
+const LAST_BACKUP_KEY = "mw-last-backup-v1";
 type OpMode = keyof typeof KEYS;
 const inputCls = "mt-1 min-h-12 w-full rounded-md border border-register/70 bg-paper px-3";
 const btn = "min-h-12 rounded-md px-3 py-2 font-bold break-words";
@@ -112,7 +124,7 @@ export function OperatorScreen({
   const [state, setState] = useState<AppState>(initial.load.state);
   const [corrupt, setCorrupt] = useState(initial.load.corrupt);
   const [date, setDate] = useState(today);
-  const [month, setMonth] = useState(monthOf(today));
+  const [month, setMonth] = useState(() => periodOf(today, billingStartDayOf(initial.load.state)));
   const [showAdd, setShowAdd] = useState(false);
   const [payFor, setPayFor] = useState<string | null>(null);
   const [editFor, setEditFor] = useState<string | null>(null);
@@ -120,6 +132,24 @@ export function OperatorScreen({
   const [pendingImport, setPendingImport] = useState<{ summary: string; next: AppState } | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [payKind, setPayKind] = useState<MoneyKind>("payment");
+  const [passphrase, setPassphrase] = useState("");
+  const [lastBackup, setLastBackup] = useState<string | null>(() => {
+    try {
+      return (JSON.parse(localStorage.getItem(LAST_BACKUP_KEY) ?? "{}") as { operator?: string }).operator ?? null;
+    } catch {
+      return null;
+    }
+  });
+  const markBackup = () => {
+    const now = nowIso();
+    setLastBackup(now);
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LAST_BACKUP_KEY) ?? "{}") as Record<string, string>;
+      localStorage.setItem(LAST_BACKUP_KEY, JSON.stringify({ ...parsed, operator: now }));
+    } catch {
+      /* device preference only */
+    }
+  };
   const baseRef = useRef(initial.load.base);
   const corruptRawRef = useRef<string | null>(initial.load.corruptRaw);
   const replaceRef = useRef(false);
@@ -213,6 +243,7 @@ export function OperatorScreen({
     setCorrupt(loaded.corrupt);
     setMode(next);
     setState(loaded.state);
+    setMonth(periodOf(today, billingStartDayOf(loaded.state)));
     setPayFor(null);
     setEditFor(null);
     setAwaitingSent(null);
@@ -228,6 +259,7 @@ export function OperatorScreen({
 
   const setEntry = (w: Wala, status: "aaya" | "nagha" | null, qtyMilli?: number) => {
     if (date > today) return showToast(t(lang, "futureBlocked"));
+    if (status && isPausedOn(w, date)) return showToast(t(lang, "pausedDayBlocked"));
     const qty = Math.min(OPERATOR_CAPS.qtyMilli, Math.max(1, qtyMilli ?? w.defaultQtyMilli));
     if (status && !entryFor(w.id) && state.entries.length >= OPERATOR_CAPS.entries) return showToast(t(lang, "storageFull"));
     update((s) => ({
@@ -261,7 +293,7 @@ export function OperatorScreen({
   const shareHouse = async (w: Wala) => {
     const bill = totals.bills.get(w.id);
     if (!bill) return;
-    const block = operatorShareBlock(w, month, today);
+    const block = operatorShareBlock(w, month, today, billingStartDayOf(state));
     if (block) return showToast(t(lang, block === "future" ? "shareFuture" : "shareBeforeStart"));
     const text = billText(w, bill, lang, hide, today);
     if (w.whatsapp) {
@@ -277,19 +309,57 @@ export function OperatorScreen({
     setAwaitingSent(w.id);
   };
 
-  const downloadBackup = () => {
-    const blob = new Blob([JSON.stringify({ ...state, exportedAt: nowIso() })], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
+  const downloadBackupText = (name: string, text: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `monthly-walay-operator-${mode}-backup.json`;
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    markBackup();
+  };
+  const downloadBackup = () =>
+    downloadBackupText(`monthly-walay-operator-${mode}-backup.json`, JSON.stringify({ ...state, exportedAt: nowIso() }));
+  const shareBackup = async () => {
+    const text = JSON.stringify({ ...state, exportedAt: nowIso() });
+    const file = new File([text], `monthly-walay-operator-${mode}-backup.json`, { type: "application/json" });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "Monthly Walay operator backup" });
+        markBackup();
+        showToast(t(lang, "backupShared"));
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+      }
+    }
+    downloadBackupText(file.name, text);
+  };
+  const downloadProtectedBackup = async () => {
+    if (passphrase.length < 8) return showToast(t(lang, "passphraseHint"));
+    try {
+      downloadBackupText(
+        `monthly-walay-operator-${mode}-protected-backup.json`,
+        await encryptBackupText(JSON.stringify({ ...state, exportedAt: nowIso() }), passphrase)
+      );
+      showToast(t(lang, "exportDone"));
+    } catch {
+      showToast(t(lang, "protectedImportError"));
+    }
   };
   const importBackup = async (file: File) => {
     try {
       if (file.size > MAX_IMPORT_BYTES) return showToast(t(lang, "importError"));
-      const v = validateState(JSON.parse((await file.text()).replace(/^\uFEFF/, "")), today);
+      const fileText = await file.text();
+      let plainText = fileText;
+      if (isEncryptedBackupText(fileText)) {
+        try {
+          plainText = await decryptBackupText(fileText, passphrase);
+        } catch {
+          return showToast(t(lang, "protectedImportError"));
+        }
+      }
+      const v = validateState(JSON.parse(plainText.replace(/^\uFEFF/, "")), today);
       if (!v.ok || v.state.demoMode !== (mode === "demo")) return showToast(t(lang, "importError"));
       const names = v.state.walay
         .slice(0, 8)
@@ -325,6 +395,7 @@ export function OperatorScreen({
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     replaceRef.current = true;
+    setMonth(periodOf(today, billingStartDayOf(next)));
     setState(next);
     if (persist(next, mode)) showToast(t(lang, "saved"));
   };
@@ -346,6 +417,33 @@ export function OperatorScreen({
         ))}
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-register/60 bg-paper p-3">
+        <span className="text-sm font-semibold">
+          {t(lang, "billingStart")}
+          <span className="block text-xs font-normal text-ballpoint">{t(lang, "billingStartHint")}</span>
+        </span>
+        <select
+          aria-label={t(lang, "billingStart")}
+          value={billingStartDayOf(state)}
+          className="min-h-12 rounded-md border border-register/70 bg-paper px-3 font-bold"
+          onChange={(e) => {
+            const day = Number(e.target.value);
+            if ((state.walay.length || state.entries.length || state.money.length) && !window.confirm(t(lang, "billingStartWarn"))) return;
+            update((st) => {
+              const { billingStartDay: _old, ...rest } = st;
+              return day > 1 ? { ...rest, billingStartDay: day } : rest;
+            });
+            setMonth(periodOf(today, day));
+            showToast(t(lang, "saved"));
+          }}
+        >
+          {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
+            <option key={day} value={day}>
+              {day}
+            </option>
+          ))}
+        </select>
+      </div>
       {corrupt && (
         <div role="alert" className="mt-3 rounded-md border-2 border-margin p-3 text-sm">
           <p className="font-bold text-margin">{t(lang, "corruptSalvage")}</p>
@@ -395,7 +493,7 @@ export function OperatorScreen({
       <div className="tabular mt-4 grid grid-cols-2 gap-2 text-sm">
         <p className="rounded-md border border-register/60 p-3">
           <span className="block text-xs text-ballpoint">
-            {t(lang, "opCollect")} · {monthLabel(month, lang)}
+            {t(lang, "opCollect")} · {periodLabel(month, billingStartDayOf(state), lang)}
           </span>
           <strong dir="ltr" className="text-lg">
             {formatRs(totals.diyePaisa, hide)}
@@ -484,8 +582,16 @@ export function OperatorScreen({
                 </span>
               </div>
 
+              {openPause(w) && (
+                <p className="mt-2 text-sm font-semibold text-ballpoint">
+                  <span className="stamp text-ballpoint">{t(lang, "paused")}</span> {t(lang, "pausedSince")}{" "}
+                  {dateLabel(openPause(w)!.from, lang)}
+                </p>
+              )}
               {w.rateType === "fixed" ? (
                 <p className="mt-2 text-sm text-ballpoint">{t(lang, "opFixedNote")}</p>
+              ) : isPausedOn(w, date) ? (
+                <p className="mt-2 text-sm text-ballpoint">{t(lang, "pausedDayBlocked")}</p>
               ) : isScheduled(w, date) ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span className="tabular flex items-center gap-1" dir="ltr">
@@ -551,6 +657,11 @@ export function OperatorScreen({
                       {bill.khaliDays} {t(lang, "khali")}
                     </span>
                   )}
+                  {bill.pausedDays > 0 && (
+                    <span>
+                      {bill.pausedDays} {t(lang, "paused")}
+                    </span>
+                  )}
                   {closed && <span className="stamp text-margin">{t(lang, "mahinaBandShuda")}</span>}
                   {w.sentMonths.includes(month) && <span className="stamp text-register">{t(lang, "sent")}</span>}
                 </p>
@@ -565,7 +676,7 @@ export function OperatorScreen({
                 </button>
                 <button
                   className={`${btn} flex-[1_1_7rem] bg-register text-paper disabled:opacity-40`}
-                  disabled={operatorShareBlock(w, month, today) !== null}
+                  disabled={operatorShareBlock(w, month, today, billingStartDayOf(state)) !== null}
                   onClick={() => void shareHouse(w)}
                 >
                   <MessageCircle className="me-1 inline" size={16} aria-hidden /> {t(lang, "bhejein")}
@@ -579,7 +690,7 @@ export function OperatorScreen({
                 </button>
                 <button
                   className={`${btn} flex-[1_1_7rem] border border-margin text-margin disabled:opacity-40`}
-                  disabled={month > monthOf(today)}
+                  disabled={month > periodOf(today, billingStartDayOf(state))}
                   onClick={() =>
                     update((s) => ({
                       ...s,
@@ -589,6 +700,24 @@ export function OperatorScreen({
                 >
                   {t(lang, closed ? "mahinaKholein" : "mahinaBand")}
                 </button>
+                {openPause(w) ? (
+                  <button
+                    className={`${btn} flex items-center gap-1 border border-ballpoint text-ballpoint`}
+                    onClick={() => update((s) => ({ ...s, walay: s.walay.map((x) => (x.id === w.id ? resumedWala(x, today) : x)) }))}
+                  >
+                    <Play size={16} aria-hidden /> {t(lang, "resumeWala")}
+                  </button>
+                ) : (
+                  <button
+                    className={`${btn} flex items-center gap-1 border border-ballpoint text-ballpoint`}
+                    onClick={() => {
+                      const from = entryFor(w.id) && date === today ? addDays(today, 1) : today;
+                      update((s) => ({ ...s, walay: s.walay.map((x) => (x.id === w.id ? pausedWala(x, from) : x)) }));
+                    }}
+                  >
+                    <Pause size={16} aria-hidden /> {t(lang, "pauseWala")}
+                  </button>
+                )}
                 <button
                   className={`${btn} border border-faint text-faint`}
                   onClick={() => update((s) => ({ ...s, walay: s.walay.map((x) => (x.id === w.id ? archivedWala(x, today) : x)) }))}
@@ -667,7 +796,8 @@ export function OperatorScreen({
                           lang,
                           m.kind === "advance" ? "advance" : m.kind === "payment" ? "adaigi" : m.kind === "bonus" ? "bonus" : "kamDiye"
                         )}{" "}
-                        · <span dir="ltr">{formatRs(m.amountPaisa, hide)}</span> · {monthLabel(m.appliesToMonth, lang)}
+                        · <span dir="ltr">{formatRs(m.amountPaisa, hide)}</span> ·{" "}
+                        {periodLabel(m.appliesToMonth, billingStartDayOf(state), lang)}
                       </span>
                       <button
                         aria-label={`${t(lang, "deleteEntry")} — ${dateLabel(m.date, lang)}, ${formatRs(m.amountPaisa, hide)}`}
@@ -694,10 +824,10 @@ export function OperatorScreen({
         >
           <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
-        <strong className="text-register">{monthLabel(month, lang)}</strong>
+        <strong className="text-register">{periodLabel(month, billingStartDayOf(state), lang)}</strong>
         <button
           aria-label={t(lang, "nextMonth")}
-          disabled={month >= monthOf(today)}
+          disabled={month >= periodOf(today, billingStartDayOf(state))}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70 disabled:opacity-40"
           onClick={() => setMonth(addMonths(month, 1))}
         >
@@ -706,7 +836,7 @@ export function OperatorScreen({
       </div>
       <button
         className={`${btn} mt-2 w-full border border-margin text-margin disabled:opacity-40`}
-        disabled={month > monthOf(today) || houses.length === 0}
+        disabled={month > periodOf(today, billingStartDayOf(state)) || houses.length === 0}
         onClick={() =>
           update((s) => ({
             ...s,
@@ -771,6 +901,47 @@ export function OperatorScreen({
         </div>
       )}
 
+      <section aria-label={t(lang, "recoveryTitle")} className="mt-5 space-y-3 rounded-md border border-register/60 bg-paper p-4">
+        <h3 className="font-extrabold text-register">{t(lang, "recoveryTitle")}</h3>
+        <p className="text-sm">{t(lang, "recoveryHint")}</p>
+        <p className="text-sm">
+          {t(lang, "lastBackup")}:{" "}
+          {lastBackup ? (
+            <span dir="ltr">{new Date(lastBackup).toLocaleString(lang === "ur" ? "ur-PK" : "en-GB")}</span>
+          ) : (
+            t(lang, "backupNever")
+          )}
+        </p>
+        {mode === "real" && state.walay.length > 0 && (!lastBackup || Date.now() - Date.parse(lastBackup) > 7 * 86_400_000) && (
+          <p role="alert" className="rounded-md border border-margin/50 p-3 text-sm font-bold text-margin">
+            {t(lang, "backupOld")}
+          </p>
+        )}
+        <p className="text-sm">{t(lang, "recoverySteps")}</p>
+        <p className="text-sm">{t(lang, "syncRecoveryNote")}</p>
+        <label className="block text-sm font-bold">
+          {t(lang, "passphrase")}
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+            className={inputCls}
+          />
+        </label>
+        <p className="text-xs text-faint">{t(lang, "passphraseHint")}</p>
+        <div className="flex flex-wrap gap-2">
+          <button className={`${btn} flex-[1_1_9rem] border border-ballpoint text-ballpoint`} onClick={() => void shareBackup()}>
+            {t(lang, "shareBackup")}
+          </button>
+          <button
+            className={`${btn} flex-[1_1_9rem] border border-ballpoint text-ballpoint`}
+            onClick={() => void downloadProtectedBackup()}
+          >
+            {t(lang, "protectedBackup")}
+          </button>
+        </div>
+      </section>
       <div className="mt-5 flex flex-wrap gap-2">
         <button className={`${btn} flex-[1_1_9rem] border border-register text-register`} onClick={downloadBackup}>
           {t(lang, "opBackup")}

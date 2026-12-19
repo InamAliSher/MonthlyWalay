@@ -1,4 +1,4 @@
-import { dateLabel, monthLabel } from "./dates";
+import { dateLabel, periodLabel, periodOf } from "./dates";
 import { formatQty, formatRs } from "./money";
 import type { Bill } from "./bill";
 import type { Lang, Wala } from "./types";
@@ -47,10 +47,14 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
   const defaultNames = Object.values(PRESET_NAMES).map((m) => m[wala.preset]);
   const shownName = defaultNames.includes(wala.name) ? PRESET_NAMES[lang][wala.preset] : cleanName(wala.name);
   lines.push(
-    `${t(lang, "assalam")}, ${shownName || PRESET_NAMES[lang][wala.preset]}: ${monthLabel(bill.month, lang)} ${t(lang, "hisaabLine")}`
+    `${t(lang, "assalam")}, ${shownName || PRESET_NAMES[lang][wala.preset]}: ${periodLabel(bill.month, bill.billingStartDay, lang)} ${t(lang, "hisaabLine")}`
   );
   if (wala.rateType === "fixed") {
     lines.push(`${t(lang, "fixedMonth")}: ${formatRs(bill.fixedPaisa, hide)}`);
+    if (bill.fixedPausedDays > 0)
+      lines.push(
+        `${t(lang, "paused")}: ${bill.fixedPausedDays} ${t(lang, bill.fixedPausedDays === 1 ? "dayOne" : "days")} · ${formatRs(bill.fixedFullPaisa, hide)} → ${formatRs(bill.fixedPaisa, hide)}`
+      );
   } else {
     for (const seg of bill.segments) {
       lines.push(
@@ -60,9 +64,9 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
       );
     }
   }
-  if (bill.aayaDays + bill.naghaDays + bill.khaliDays > 0)
+  if (bill.aayaDays + bill.naghaDays + bill.khaliDays + bill.pausedDays > 0)
     lines.push(
-      `${t(lang, "aaya")} ${bill.aayaDays} · ${t(lang, "nagha")} ${bill.naghaDays} · ${t(lang, "khali")} ${bill.khaliDays} / ${bill.scheduledDays} ${t(lang, "scheduled")}`
+      `${t(lang, "aaya")} ${bill.aayaDays} · ${t(lang, "nagha")} ${bill.naghaDays} · ${t(lang, "khali")} ${bill.khaliDays}${bill.pausedDays ? ` · ${t(lang, "paused")} ${bill.pausedDays}` : ""} / ${bill.scheduledDays} ${t(lang, "scheduled")}`
     );
   if (bill.khaliDays > 0) lines.push(`${bill.khaliDays} ${t(lang, bill.khaliDays === 1 ? "blankWarnOne" : "blankWarn")}`);
   if (bill.bonusPaisa) lines.push(`${t(lang, "bonus")}: +${formatRs(bill.bonusPaisa, hide)}`);
@@ -78,7 +82,7 @@ export function billText(wala: Wala, bill: Bill, lang: Lang, hide = false, today
       ? `*${t(lang, negativeBaqiLabelKey(bill))}: ${formatRs(-bill.baqiPaisa, hide)}*`
       : `*${t(lang, "baqi")}: ${formatRs(bill.baqiPaisa, hide)}*`
   );
-  if (today && bill.month === today.slice(0, 7)) lines.push(t(lang, "abhiTak"));
+  if (today && bill.month === periodOf(today, bill.billingStartDay)) lines.push(t(lang, "abhiTak"));
   lines.push(t(lang, "checkLine"));
   lines.push(t(lang, "shukriya"));
   lines.push("Monthly Walay");

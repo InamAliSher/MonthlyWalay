@@ -8,6 +8,9 @@ import {
   Droplets,
   HandHelping,
   Home,
+  Lock,
+  Pause,
+  Play,
   MessageCircle,
   Milk,
   Moon,
@@ -32,8 +35,12 @@ import {
   computeBills,
   dayConfirmBlock,
   fillBlankEntries,
+  isPausedOn,
   isScheduled,
+  openPause,
+  pausedWala,
   rangeNaghaBlock,
+  resumedWala,
   rateAt,
   restoredWala,
   scheduleEditedWala,
@@ -45,14 +52,16 @@ import {
 import {
   addDays,
   addMonths,
+  billingStartDayOf,
   dateLabel,
-  daysInMonth,
+  eachDate,
   isMonthKey,
   isRealDate,
-  monthLabel,
-  monthOf,
   nowIso,
-  pad,
+  periodEnd,
+  periodLabel,
+  periodOf,
+  periodStart,
   todayLocal,
   weekday
 } from "./domain/dates";
@@ -62,6 +71,8 @@ import { billText, negativeBaqiLabelKey, normalizeWhatsapp, whatsappUrl } from "
 import { milao, milaoPartKey, milaoText } from "./domain/milao";
 import { PRESETS, type AppState, type Lang, type MoneyKind, type Preset, type Wala } from "./domain/types";
 import { mergeStates } from "./domain/merge";
+import { createPinRecord, makeRecoveryCode, parsePinRecord, validPin, verifyPin, verifyRecoveryCode, type PinRecord } from "./domain/pin";
+import { decryptBackupText, encryptBackupText, isEncryptedBackupText } from "./domain/backupCrypto";
 import { salvageState, validateState } from "./domain/validate";
 import { CAME_VERB, PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
 const OperatorScreen = lazy(() => import("./operator").then((m) => ({ default: m.OperatorScreen })));
@@ -69,6 +80,8 @@ const OperatorScreen = lazy(() => import("./operator").then((m) => ({ default: m
 const DEMO_KEY = "mw-demo-v1";
 const REAL_KEY = "mw-real-v1";
 const PREF_KEY = "mw-prefs-v1";
+const PIN_KEY = "mw-pin-v1";
+const LAST_BACKUP_KEY = "mw-last-backup-v1";
 type Tab = "aaj" | "walay" | "mahina" | "operator" | "settings" | "notfound";
 type Sheet =
   | { kind: "addWala"; preset: Preset }
@@ -168,7 +181,9 @@ function dayBlockMessage(lang: Lang, block: DayConfirmBlock): string {
         ? "archivedDayBlocked"
         : block === "beforeStart"
           ? "beforeStartBlocked"
-          : "fixedNoRoutineBlocked"
+          : block === "paused"
+            ? "pausedDayBlocked"
+            : "fixedNoRoutineBlocked"
   );
 }
 
@@ -213,13 +228,15 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("aaj");
   const [selectedWala, setSelectedWala] = useState<string | null>(null);
   const [viewDate, setViewDate] = useState(today);
-  const [viewMonth, setViewMonth] = useState(monthOf(today));
+  const [viewMonth, setViewMonth] = useState(() => periodOf(today, billingStartDayOf(initialLoad.state)));
   useEffect(() => {
     const prev = prevTodayRef.current;
     if (prev === today) return;
     prevTodayRef.current = today;
     setViewDate((d) => (d === prev ? today : d));
-    setViewMonth((m) => (m === monthOf(prev) ? monthOf(today) : m));
+    setViewMonth((m) =>
+      m === periodOf(prev, billingStartDayOf(stateRef.current)) ? periodOf(today, billingStartDayOf(stateRef.current)) : m
+    );
   }, [today]);
   const [sheet, setSheetRaw] = useState<Sheet>(null);
   const sheetHistoryRef = useRef(false);
@@ -288,6 +305,39 @@ export default function App() {
   }, [theme]);
   const isDark =
     theme === "dark" || (theme === "system" && typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const [pinRecord, setPinRecord] = useState<PinRecord | null>(() => {
+    try {
+      return parsePinRecord(localStorage.getItem(PIN_KEY));
+    } catch {
+      return null;
+    }
+  });
+  const [locked, setLocked] = useState(() => {
+    try {
+      return parsePinRecord(localStorage.getItem(PIN_KEY)) !== null;
+    } catch {
+      return false;
+    }
+  });
+  const hiddenAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "hidden") hiddenAtRef.current = Date.now();
+      else if (pinRecord && hiddenAtRef.current && Date.now() - hiddenAtRef.current > 120_000) setLocked(true);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [pinRecord]);
+  const savePinRecord = (record: PinRecord | null) => {
+    try {
+      if (record) localStorage.setItem(PIN_KEY, JSON.stringify(record));
+      else localStorage.removeItem(PIN_KEY);
+    } catch {
+      setStorageError(true);
+    }
+    setPinRecord(record);
+    if (!record) setLocked(false);
+  };
   const [updateReady, setUpdateReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<Event | null>(null);
   const [onboardStep, setOnboardStep] = useState(0);
@@ -535,6 +585,7 @@ export default function App() {
     replaceRef.current = false;
     setCorrupt(corruptInfo);
     setState(loaded);
+    setViewMonth(periodOf(today, billingStartDayOf(loaded)));
     setUndoStack([]);
     nav("aaj");
   };
@@ -625,6 +676,17 @@ export default function App() {
 
   const showOnboarding = mode === "real" && !state.onboarded && state.walay.length === 0;
 
+  if (locked && pinRecord)
+    return (
+      <PinLockScreen
+        lang={lang}
+        record={pinRecord}
+        onUnlock={() => setLocked(false)}
+        onRecoveryUnlock={() => savePinRecord(null)}
+        onLang={(l) => update((st) => ({ ...st, lang: l }), false)}
+      />
+    );
+
   return (
     <div className="safha min-h-dvh">
       <a
@@ -682,6 +744,20 @@ export default function App() {
             >
               {isDark ? <Sun size={20} aria-hidden /> : <Moon size={20} aria-hidden />}
             </button>
+            {pinRecord && (
+              <button
+                type="button"
+                aria-label={t(lang, "lockNow")}
+                onClick={() => {
+                  setSheetRaw(null);
+                  setToast(null);
+                  setLocked(true);
+                }}
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-register bg-paper text-register"
+              >
+                <Lock size={20} aria-hidden />
+              </button>
+            )}
             {!online && (
               <span role="status" className="flex items-center gap-1 text-xs font-semibold text-margin">
                 <WifiOff size={14} aria-hidden /> {t(lang, "offlineShort")}
@@ -813,6 +889,10 @@ export default function App() {
               justTicked={justTicked}
               hide={state.hideAmounts}
               onOpen={(id) => nav("walay", id)}
+              onResume={(id) => {
+                update((st) => ({ ...st, walay: st.walay.map((w) => (w.id === id ? resumedWala(w, today) : w)) }));
+                showToast(t(lang, "saved"));
+              }}
               onGoWalay={() => nav("walay")}
             />
           ) : tab === "walay" && selectedWala ? (
@@ -861,6 +941,7 @@ export default function App() {
                 setUndoStack((u) => [...u.slice(-19), stateRef.current]);
                 armUndoExpiry();
                 replaceRef.current = true;
+                setViewMonth(periodOf(today, billingStartDayOf(next)));
                 setState({ ...next, updatedAt: nowIso() });
               }}
               clearUndo={() => setUndoStack([])}
@@ -868,6 +949,10 @@ export default function App() {
               today={today}
               theme={theme}
               setTheme={setTheme}
+              pinRecord={pinRecord}
+              savePinRecord={savePinRecord}
+              lockNow={() => setLocked(true)}
+              onBillingStartChange={(day) => setViewMonth(periodOf(today, day))}
             />
           )}
         </main>
@@ -1003,6 +1088,7 @@ export default function App() {
                 return w ? displayName(w, lang) : "";
               })()}
               initialMonth={sheet.month}
+              billingStartDay={billingStartDayOf(state)}
               today={today}
               onClose={() => setSheet(null)}
               update={update}
@@ -1065,6 +1151,127 @@ export default function App() {
           </div>
         </SheetShell>
       )}
+    </div>
+  );
+}
+
+function PinLockScreen({
+  lang,
+  record,
+  onUnlock,
+  onRecoveryUnlock,
+  onLang
+}: {
+  lang: Lang;
+  record: PinRecord;
+  onUnlock: () => void;
+  onRecoveryUnlock: () => void;
+  onLang: (l: Lang) => void;
+}) {
+  const [pin, setPin] = useState("");
+  const [recovery, setRecovery] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [fails, setFails] = useState(0);
+  const [waitUntil, setWaitUntil] = useState(0);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (Date.now() < waitUntil) {
+      setError(t(lang, "pinWait"));
+      return;
+    }
+    setBusy(true);
+    try {
+      const ok = useRecovery ? await verifyRecoveryCode(record, recovery) : await verifyPin(record, pin);
+      if (ok) {
+        if (useRecovery) onRecoveryUnlock();
+        else onUnlock();
+        return;
+      }
+      const nextFails = fails + 1;
+      setFails(nextFails);
+      if (nextFails >= 3) setWaitUntil(Date.now() + Math.min(30, 2 ** (nextFails - 3)) * 1000);
+      setError(t(lang, "pinWrong"));
+      setPin("");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="safha min-h-dvh px-4 pt-[max(1rem,env(safe-area-inset-top))]">
+      <main className="mx-auto max-w-[480px] pt-10">
+        <p className="text-center text-2xl font-extrabold text-register">
+          Monthly Walay{" "}
+          <span className="urdu urdu-word" lang="ur">
+            منتھلی والے
+          </span>
+        </p>
+        <div className="mt-4 flex justify-center gap-1" role="group" aria-label={t(lang, "language")}>
+          {(["ur", "roman", "en"] as Lang[]).map((l) => (
+            <button
+              key={l}
+              aria-pressed={lang === l}
+              onClick={() => onLang(l)}
+              className={`min-h-11 rounded-md border border-register px-3 font-semibold ${lang === l ? "bg-register text-paper" : "text-register"}`}
+            >
+              {l === "ur" ? "اردو" : l === "roman" ? "Roman" : "English"}
+            </button>
+          ))}
+        </div>
+        <form onSubmit={submit} className="mt-8 rounded-md border-2 border-register/60 bg-paper p-5">
+          <Lock className="mx-auto text-register" size={36} aria-hidden />
+          <h1 className="mt-2 text-center text-xl font-extrabold text-register">{t(lang, "pinLockedTitle")}</h1>
+          <p className="mt-1 text-center text-sm">{t(lang, "pinLockedHint")}</p>
+          {useRecovery ? (
+            <label className="mt-4 block text-sm font-bold">
+              {t(lang, "recoveryCode")}
+              <input
+                autoFocus
+                value={recovery}
+                onChange={(e) => setRecovery(e.target.value)}
+                autoComplete="off"
+                dir="ltr"
+                className="mt-1 min-h-12 w-full rounded-md border border-register/70 bg-paper px-3 text-center tracking-widest"
+              />
+            </label>
+          ) : (
+            <label className="mt-4 block text-sm font-bold">
+              PIN
+              <input
+                autoFocus
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                inputMode="numeric"
+                autoComplete="current-password"
+                type="password"
+                dir="ltr"
+                className="mt-1 min-h-12 w-full rounded-md border border-register/70 bg-paper px-3 text-center text-2xl tracking-[0.4em]"
+              />
+            </label>
+          )}
+          {error && (
+            <p role="alert" className="mt-2 text-sm font-bold text-margin">
+              {error}
+            </p>
+          )}
+          <button disabled={busy} className="mt-4 min-h-12 w-full rounded-md bg-register font-extrabold text-paper disabled:opacity-40">
+            {t(lang, useRecovery ? "recoveryUse" : "unlock")}
+          </button>
+          <button
+            type="button"
+            className="mt-2 min-h-12 w-full font-bold text-ballpoint underline"
+            onClick={() => {
+              setUseRecovery((v) => !v);
+              setError("");
+            }}
+          >
+            {t(lang, useRecovery ? "unlock" : "pinForgot")}
+          </button>
+          <p className="mt-2 text-xs text-faint">{t(lang, "pinHint")}</p>
+        </form>
+      </main>
     </div>
   );
 }
@@ -1197,6 +1404,7 @@ function AajScreen(props: {
   justTicked: ReadonlySet<string>;
   hide: boolean;
   onOpen: (id: string) => void;
+  onResume: (id: string) => void;
   onGoWalay: () => void;
 }) {
   const { lang, viewDate } = props;
@@ -1273,7 +1481,9 @@ function AajScreen(props: {
                       : `${formatQty(qty)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rate, props.hide)}`}
                   </span>
                   <span className="block text-xs">
-                    {entry?.status === "aaya" ? (
+                    {isPausedOn(wala, viewDate) ? (
+                      <span className="stamp text-ballpoint">{t(lang, "paused")}</span>
+                    ) : entry?.status === "aaya" ? (
                       <span className="stamp text-register">
                         {t(lang, "aaya")}{" "}
                         <svg key={`${wala.id}-${viewDate}`} className="inline h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -1301,49 +1511,58 @@ function AajScreen(props: {
                   </span>
                 </button>
               </div>
-              <div className="mt-2 grid grid-cols-2 items-stretch gap-2">
-                {wala.rateType === "perUnit" && (
-                  <span className="col-span-2 flex flex-wrap items-center gap-1" dir="ltr">
-                    <button
-                      aria-label={`${displayName(wala, lang)}: ${t(lang, "qtyLess")}`}
-                      className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
-                      disabled={!!block || entry?.status === "nagha" || qty - wala.qtyStepMilli <= 0}
-                      onClick={() => props.confirmDay(wala, viewDate, qty - wala.qtyStepMilli)}
-                    >
-                      −
-                    </button>
-                    <span aria-live="polite" className="tabular min-w-10 text-center font-bold">
-                      {formatQty(qty)}
+              {isPausedOn(wala, viewDate) ? (
+                <button
+                  className="mt-2 flex min-h-12 w-full items-center justify-center gap-1 rounded-md border-2 border-ballpoint font-bold text-ballpoint"
+                  onClick={() => props.onResume(wala.id)}
+                >
+                  <Play size={16} aria-hidden /> {t(lang, "resumeWala")}
+                </button>
+              ) : (
+                <div className="mt-2 grid grid-cols-2 items-stretch gap-2">
+                  {wala.rateType === "perUnit" && (
+                    <span className="col-span-2 flex flex-wrap items-center gap-1" dir="ltr">
+                      <button
+                        aria-label={`${displayName(wala, lang)}: ${t(lang, "qtyLess")}`}
+                        className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
+                        disabled={!!block || entry?.status === "nagha" || qty - wala.qtyStepMilli <= 0}
+                        onClick={() => props.confirmDay(wala, viewDate, qty - wala.qtyStepMilli)}
+                      >
+                        −
+                      </button>
+                      <span aria-live="polite" className="tabular min-w-10 text-center font-bold">
+                        {formatQty(qty)}
+                      </span>
+                      <button
+                        aria-label={`${displayName(wala, lang)}: ${t(lang, "qtyMore")}`}
+                        disabled={!!block || entry?.status === "nagha"}
+                        className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
+                        onClick={() => props.confirmDay(wala, viewDate, qty + wala.qtyStepMilli)}
+                      >
+                        +
+                      </button>
                     </span>
-                    <button
-                      aria-label={`${displayName(wala, lang)}: ${t(lang, "qtyMore")}`}
-                      disabled={!!block || entry?.status === "nagha"}
-                      className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
-                      onClick={() => props.confirmDay(wala, viewDate, qty + wala.qtyStepMilli)}
-                    >
-                      +
-                    </button>
-                  </span>
-                )}
-                <button
-                  disabled={!!block}
-                  aria-label={`${displayName(wala, lang)}: ${CAME_VERB[lang][wala.preset]}`}
-                  title={block ? dayBlockMessage(lang, block) : undefined}
-                  onClick={() => props.confirmDay(wala, viewDate, qty)}
-                  className="h-full min-h-12 w-full min-w-0 rounded-md bg-register px-3 py-2 text-sm leading-snug font-bold break-words text-paper disabled:opacity-40"
-                >
-                  {CAME_VERB[lang][wala.preset]}
-                </button>
-                <button
-                  disabled={viewDate > props.today || !scheduled}
-                  aria-label={`${displayName(wala, lang)}: ${t(lang, "nagha")}`}
-                  title={viewDate > props.today ? t(lang, "futureBlocked") : !scheduled ? t(lang, "offSchedule") : undefined}
-                  onClick={() => props.markNagha(wala, viewDate)}
-                  className="h-full min-h-12 w-full min-w-0 rounded-md border-2 border-margin px-3 py-2 text-sm leading-snug font-bold break-words text-margin disabled:opacity-40"
-                >
-                  {t(lang, "nagha")}
-                </button>
-              </div>
+                  )}
+                  <button
+                    disabled={!!block}
+                    aria-label={`${displayName(wala, lang)}: ${CAME_VERB[lang][wala.preset]}`}
+                    title={block ? dayBlockMessage(lang, block) : undefined}
+                    onClick={() => props.confirmDay(wala, viewDate, qty)}
+                    className="h-full min-h-12 w-full min-w-0 rounded-md bg-register px-3 py-2 text-sm leading-snug font-bold break-words text-paper disabled:opacity-40"
+                  >
+                    {CAME_VERB[lang][wala.preset]}
+                  </button>
+                  <button
+                    disabled={viewDate > props.today || !scheduled}
+                    aria-label={`${displayName(wala, lang)}: ${t(lang, "nagha")}`}
+                    title={viewDate > props.today ? t(lang, "futureBlocked") : !scheduled ? t(lang, "offSchedule") : undefined}
+                    onClick={() => props.markNagha(wala, viewDate)}
+                    className="h-full min-h-12 w-full min-w-0 rounded-md border-2 border-margin px-3 py-2 text-sm leading-snug font-bold break-words text-margin disabled:opacity-40"
+                  >
+                    {t(lang, "nagha")}
+                  </button>
+                </div>
+              )}
             </li>
           );
         })}
@@ -1401,11 +1620,8 @@ function WalayScreen({
         {active.map((wala) => {
           const Icon = ICONS[wala.preset];
           return (
-            <li key={wala.id}>
-              <button
-                onClick={() => onOpen(wala.id)}
-                className="flex min-h-[72px] w-full items-center gap-3 rounded-md border border-register/60 bg-paper p-3 text-start"
-              >
+            <li key={wala.id} className="rounded-md border border-register/60 bg-paper p-3">
+              <button onClick={() => onOpen(wala.id)} className="flex min-h-[72px] w-full items-center gap-3 text-start">
                 <span className="flex w-9 shrink-0 items-center justify-center text-register">
                   <Icon size={24} aria-hidden />
                 </span>
@@ -1421,6 +1637,22 @@ function WalayScreen({
                 </span>
                 <ChevronRight className="flip-rtl" aria-hidden />
               </button>
+              {openPause(wala) && (
+                <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="stamp text-ballpoint">
+                    {t(lang, "pausedSince")} {dateLabel(openPause(wala)!.from, lang)}
+                  </span>
+                  <button
+                    className="flex min-h-12 items-center gap-1 font-bold text-register underline"
+                    onClick={() => {
+                      update((st) => ({ ...st, walay: st.walay.map((w) => (w.id === wala.id ? resumedWala(w, todayLocal()) : w)) }));
+                      showToast(t(lang, "saved"));
+                    }}
+                  >
+                    <Play size={16} aria-hidden /> {t(lang, "resumeWala")}
+                  </button>
+                </p>
+              )}
             </li>
           );
         })}
@@ -1476,13 +1708,14 @@ function WalaDetail({
   showToast: (m: string) => void;
 }) {
   const wala = state.walay.find((w) => w.id === walaId);
-  const [month, setMonth] = useState(monthOf(today));
+  const startDay = billingStartDayOf(state);
+  const [month, setMonth] = useState(() => periodOf(today, billingStartDayOf(state)));
   const prevDetailToday = useRef(today);
   useEffect(() => {
     const prev = prevDetailToday.current;
     if (prev === today) return;
     prevDetailToday.current = today;
-    setMonth((m) => (m === monthOf(prev) ? monthOf(today) : m));
+    setMonth((m) => (m === periodOf(prev, billingStartDayOf(state)) ? periodOf(today, billingStartDayOf(state)) : m));
     setRangeFrom((d) => (d === prev ? today : d));
     setRangeTo((d) => (d === prev ? today : d));
   }, [today]);
@@ -1512,10 +1745,10 @@ function WalaDetail({
         </button>
       </div>
     );
-  const firstWeekday = weekday(`${month}-01`);
+  const firstWeekday = weekday(periodStart(month, startDay));
   const cells: (string | null)[] = [
     ...Array.from({ length: firstWeekday }, () => null),
-    ...Array.from({ length: daysInMonth(month) }, (_, i) => `${month}-${pad(i + 1)}`)
+    ...eachDate(periodStart(month, startDay), periodEnd(month, startDay))
   ];
   const entryFor = (date: string) => entryMap.get(date);
   return (
@@ -1554,7 +1787,37 @@ function WalaDetail({
         >
           {t(lang, "bhejein")}
         </button>
+        {!wala.archivedAt &&
+          (openPause(wala) ? (
+            <button
+              className="flex min-h-12 items-center gap-1 rounded-md border-2 border-ballpoint px-3 font-bold text-ballpoint"
+              onClick={() => {
+                update((st) => ({ ...st, walay: st.walay.map((w) => (w.id === walaId ? resumedWala(w, today) : w)) }));
+                showToast(t(lang, "saved"));
+              }}
+            >
+              <Play size={16} aria-hidden /> {t(lang, "resumeWala")}
+            </button>
+          ) : (
+            <button
+              className="flex min-h-12 items-center gap-1 rounded-md border-2 border-ballpoint px-3 font-bold text-ballpoint"
+              onClick={() => {
+                const hasToday = state.entries.some((e) => e.walaId === walaId && e.date === today);
+                const from = hasToday ? addDays(today, 1) : today;
+                update((st) => ({ ...st, walay: st.walay.map((w) => (w.id === walaId ? pausedWala(w, from) : w)) }));
+                showToast(t(lang, "saved"));
+              }}
+            >
+              <Pause size={16} aria-hidden /> {t(lang, "pauseWala")}
+            </button>
+          ))}
       </div>
+      {openPause(wala) && (
+        <p className="mt-2 text-sm font-semibold text-ballpoint">
+          <span className="stamp text-ballpoint">{t(lang, "paused")}</span> {t(lang, "pausedSince")}{" "}
+          {dateLabel(openPause(wala)!.from, lang)}. {t(lang, "pauseNote")} {wala.rateType === "fixed" ? t(lang, "pauseFixedNote") : ""}
+        </p>
+      )}
 
       <div className="mt-5 flex items-center justify-between">
         <button
@@ -1565,12 +1828,12 @@ function WalaDetail({
           <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
         <h3 className="min-w-0 flex-1 break-words text-center font-extrabold">
-          {monthLabel(month, lang)} · {t(lang, "calendar")}
+          {periodLabel(month, startDay, lang)} · {t(lang, "calendar")}
         </h3>
         <button
           aria-label={t(lang, "nextMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
-          onClick={() => setMonth(addMonths(month, 1) > addMonths(monthOf(today), 12) ? month : addMonths(month, 1))}
+          onClick={() => setMonth(addMonths(month, 1) > addMonths(periodOf(today, startDay), 12) ? month : addMonths(month, 1))}
         >
           <ChevronRight className="flip-rtl" aria-hidden />
         </button>
@@ -1619,7 +1882,7 @@ function WalaDetail({
           e.preventDefault();
           const target = addDays(focusDate, delta);
           calFocusPending.current = true;
-          if (monthOf(target) !== month) setMonth(monthOf(target));
+          if (periodOf(target, startDay) !== month) setMonth(periodOf(target, startDay));
           setFocusDate(target);
         }}
       >
@@ -1630,15 +1893,18 @@ function WalaDetail({
             (() => {
               const e = entryFor(date);
               const scheduled = isScheduled(wala, date);
+              const paused = isPausedOn(wala, date);
               const khali = scheduled && !e && date < today;
               return (
                 <button
                   key={date}
                   data-cal-date={date}
-                  tabIndex={date === focusDate || (monthOf(focusDate) !== month && date === `${month}-01`) ? 0 : -1}
+                  tabIndex={
+                    date === focusDate || (periodOf(focusDate, startDay) !== month && date === periodStart(month, startDay)) ? 0 : -1
+                  }
                   onFocus={() => setFocusDate(date)}
                   onClick={() => openSheet({ kind: "day", walaId, date })}
-                  aria-label={`${displayName(wala, lang)}: ${dateLabel(date, lang)}${date === today ? `, ${t(lang, "aaj")}` : ""} ${e ? t(lang, e.status) : khali ? t(lang, "khali") : date > today ? t(lang, "futureBlocked") : scheduled ? t(lang, "scheduled") : t(lang, "offSchedule")}`}
+                  aria-label={`${displayName(wala, lang)}: ${dateLabel(date, lang)}${date === today ? `, ${t(lang, "aaj")}` : ""} ${paused ? t(lang, "paused") : e ? t(lang, e.status) : khali ? t(lang, "khali") : date > today ? t(lang, "futureBlocked") : scheduled ? t(lang, "scheduled") : t(lang, "offSchedule")}`}
                   className={`flex min-h-12 flex-col items-center justify-center rounded-md border text-sm font-semibold ${date === today ? "ring-2 ring-margin ring-offset-1 ring-offset-paper" : ""} ${
                     e?.status === "aaya"
                       ? "border-register bg-paper font-extrabold text-register"
@@ -1651,7 +1917,7 @@ function WalaDetail({
                 >
                   {Number(date.slice(8, 10))}
                   <span className="text-xs leading-none">
-                    {e?.status === "aaya" ? "✓" : e?.status === "nagha" ? "✕" : khali ? "·" : ""}
+                    {paused ? "‖" : e?.status === "aaya" ? "✓" : e?.status === "nagha" ? "✕" : khali ? "·" : ""}
                   </span>
                 </button>
               );
@@ -1742,7 +2008,7 @@ function WalaDetail({
                   <span className="tabular">
                     {dateLabel(m.date, lang)} ·{" "}
                     {t(lang, m.kind === "advance" ? "advance" : m.kind === "payment" ? "adaigi" : m.kind === "bonus" ? "bonus" : "kamDiye")}{" "}
-                    · <span dir="ltr">{formatRs(m.amountPaisa, state.hideAmounts)}</span> · {monthLabel(m.appliesToMonth, lang)}
+                    · <span dir="ltr">{formatRs(m.amountPaisa, state.hideAmounts)}</span> · {periodLabel(m.appliesToMonth, startDay, lang)}
                     {m.note ? ` · ${m.note}` : ""}
                   </span>
                   <button
@@ -1769,7 +2035,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
     <div className="mt-4 rounded-md border-2 border-register/70 bg-paper p-4">
       <div className="flex items-start justify-between">
         <h3 className="font-extrabold text-register">
-          <span dir="auto">{displayName(wala, lang)}</span> · {monthLabel(bill.month, lang)}
+          <span dir="auto">{displayName(wala, lang)}</span> · {periodLabel(bill.month, bill.billingStartDay, lang)}
         </h3>
         <span
           className="urdu seal inline-flex -rotate-6 items-center justify-center rounded-full border-2 border-margin text-lg font-normal text-margin"
@@ -1793,9 +2059,16 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
           ))
         )}
         <p>
-          {t(lang, "aaya")} {bill.aayaDays} · {t(lang, "nagha")} {bill.naghaDays} · {t(lang, "khali")} {bill.khaliDays} /{" "}
-          {bill.aayaDays + bill.naghaDays + bill.khaliDays}
+          {t(lang, "aaya")} {bill.aayaDays} · {t(lang, "nagha")} {bill.naghaDays} · {t(lang, "khali")} {bill.khaliDays}
+          {bill.pausedDays > 0 ? ` · ${t(lang, "paused")} ${bill.pausedDays}` : ""} /{" "}
+          {bill.aayaDays + bill.naghaDays + bill.khaliDays + bill.pausedDays}
         </p>
+        {bill.fixedPausedDays > 0 && (
+          <p>
+            {t(lang, "paused")}: {bill.fixedPausedDays} {t(lang, bill.fixedPausedDays === 1 ? "dayOne" : "days")} ·{" "}
+            {formatRs(bill.fixedFullPaisa, hide)} → {formatRs(bill.fixedPaisa, hide)}
+          </p>
+        )}
         {bill.bonusPaisa > 0 && (
           <p>
             {t(lang, "bonus")}: +{formatRs(bill.bonusPaisa, hide)}
@@ -1884,13 +2157,15 @@ function MahinaScreen({
     { kul: 0, diye: 0, katauti: 0, baqi: 0, khali: 0, pichla: 0 }
   );
   void update;
+  const startDay = billingStartDayOf(state);
+  const currentPeriod = periodOf(today, startDay);
   return (
     <section className="mahina-screen">
       <div className="print-summary hidden print:block">
         <h2 className="text-lg font-extrabold text-register">
-          {t(lang, "printSummary")} · {monthLabel(viewMonth, lang)}
+          {t(lang, "printSummary")} · {periodLabel(viewMonth, startDay, lang)}
         </h2>
-        {viewMonth === monthOf(today) && <p className="mt-1 text-sm font-semibold">{t(lang, "abhiTak")}</p>}
+        {viewMonth === currentPeriod && <p className="mt-1 text-sm font-semibold">{t(lang, "abhiTak")}</p>}
         <div className="tabular mt-3 space-y-1 text-sm">
           <p>
             {t(lang, "kul")}: {formatRs(totals.kul, state.hideAmounts)}
@@ -1955,20 +2230,18 @@ function MahinaScreen({
           <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
         <h2 className="min-w-0 flex-[1_1_7rem] px-2 text-center text-lg font-extrabold text-register [overflow-wrap:break-word]">
-          {monthLabel(viewMonth, lang)}
+          {periodLabel(viewMonth, startDay, lang)}
         </h2>
         <button
           aria-label={t(lang, "nextMonth")}
           className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70"
-          onClick={() => setViewMonth(addMonths(viewMonth, 1) > addMonths(monthOf(today), 12) ? viewMonth : addMonths(viewMonth, 1))}
+          onClick={() => setViewMonth(addMonths(viewMonth, 1) > addMonths(currentPeriod, 12) ? viewMonth : addMonths(viewMonth, 1))}
         >
           <ChevronRight className="flip-rtl" aria-hidden />
         </button>
       </div>
-      {viewMonth === monthOf(today) && bills.length > 0 && (
-        <p className="mt-2 text-sm font-semibold text-ballpoint">{t(lang, "abhiTak")}</p>
-      )}
-      {viewMonth > monthOf(today) && (
+      {viewMonth === currentPeriod && bills.length > 0 && <p className="mt-2 text-sm font-semibold text-ballpoint">{t(lang, "abhiTak")}</p>}
+      {viewMonth > currentPeriod && (
         <p role="alert" className="mt-2 rounded-md border border-margin/50 p-3 text-sm font-bold text-margin">
           {t(lang, "shareFuture")}
         </p>
@@ -2065,7 +2338,7 @@ function MahinaScreen({
                 className="mt-3 min-h-12 rounded-md border border-ballpoint px-3 font-bold text-ballpoint"
                 onClick={async () => {
                   const text = [
-                    `${t(lang, "operatorNazara")} · ${monthLabel(viewMonth, lang)}`,
+                    `${t(lang, "operatorNazara")} · ${periodLabel(viewMonth, startDay, lang)}`,
                     ...glance.rows.map(
                       (row) => `${displayName(byId.get(row.walaId)!, lang)}: ${formatRs(row.baqiPaisa, state.hideAmounts)}`
                     )
@@ -2094,6 +2367,7 @@ function MahinaScreen({
                     {displayName(wala, lang)}
                   </span>
                   {wala.archivedAt && <span className="stamp text-faint">{t(lang, "archived")}</span>}
+                  {openPause(wala) && <span className="stamp text-ballpoint">{t(lang, "paused")}</span>}
                   {wala.sentMonths.includes(viewMonth) && <span className="stamp text-register">{t(lang, "sent")}</span>}
                   {(wala.closedMonths ?? []).includes(viewMonth) && <span className="stamp text-margin">{t(lang, "mahinaBandShuda")}</span>}
                 </div>
@@ -2120,7 +2394,11 @@ function MahinaScreen({
                     </strong>
                   </span>
                 </div>
-                <p className="min-h-5 text-xs text-ballpoint">{bill.khaliDays > 0 ? `${bill.khaliDays} ${t(lang, "khali")}` : "\u00a0"}</p>
+                <p className="min-h-5 text-xs text-ballpoint">
+                  {bill.khaliDays > 0 || bill.pausedDays > 0
+                    ? `${bill.khaliDays ? `${bill.khaliDays} ${t(lang, "khali")}` : ""}${bill.khaliDays && bill.pausedDays ? " · " : ""}${bill.pausedDays ? `${bill.pausedDays} ${t(lang, "paused")}` : ""}`
+                    : "\u00a0"}
+                </p>
                 <div className="mt-auto flex flex-wrap gap-2 pt-2">
                   <button
                     aria-label={`${displayName(wala, lang)}: ${t(lang, "bhejein")}`}
@@ -2132,11 +2410,11 @@ function MahinaScreen({
                   </button>
                   <button
                     aria-label={`${displayName(wala, lang)}: ${t(lang, (wala.closedMonths ?? []).includes(viewMonth) ? "mahinaKholein" : "mahinaBand")}`}
-                    disabled={viewMonth > monthOf(today) || viewMonth < monthOf(wala.startDate)}
+                    disabled={viewMonth > currentPeriod || viewMonth < periodOf(wala.startDate, startDay)}
                     title={
-                      viewMonth > monthOf(today)
+                      viewMonth > currentPeriod
                         ? t(lang, "shareFuture")
-                        : viewMonth < monthOf(wala.startDate)
+                        : viewMonth < periodOf(wala.startDate, startDay)
                           ? t(lang, "shareBeforeStart")
                           : undefined
                     }
@@ -2179,6 +2457,152 @@ function MahinaScreen({
   );
 }
 
+function PinSettings({
+  lang,
+  pinRecord,
+  savePinRecord,
+  lockNow,
+  showToast
+}: {
+  lang: Lang;
+  pinRecord: PinRecord | null;
+  savePinRecord: (record: PinRecord | null) => void;
+  lockNow: () => void;
+  showToast: (m: string) => void;
+}) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const digits = (value: string) => value.replace(/\D/g, "").slice(0, 8);
+  const save = async () => {
+    if (busy) return;
+    if (!validPin(next)) return setError(t(lang, "pinInvalid"));
+    if (next !== confirm) return setError(t(lang, "pinMismatch"));
+    setBusy(true);
+    try {
+      if (pinRecord && !(await verifyPin(pinRecord, current))) {
+        setError(t(lang, "pinWrong"));
+        return;
+      }
+      const code = makeRecoveryCode();
+      savePinRecord(await createPinRecord(next, code));
+      setRecoveryCode(code);
+      setCurrent("");
+      setNext("");
+      setConfirm("");
+      setError("");
+      showToast(t(lang, "pinSaved"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!pinRecord || busy) return;
+    setBusy(true);
+    try {
+      if (!(await verifyPin(pinRecord, current))) {
+        setError(t(lang, "pinWrong"));
+        return;
+      }
+      savePinRecord(null);
+      setRecoveryCode("");
+      setCurrent("");
+      setError("");
+      showToast(t(lang, "pinRemoved"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const input = "mt-1 min-h-12 w-full rounded-md border border-register/70 bg-paper px-3";
+  return (
+    <section aria-label={t(lang, "pinTitle")} className="space-y-3 rounded-md border border-register/60 bg-paper p-4">
+      <h3 className="flex items-center gap-2 font-extrabold text-register">
+        <Lock size={18} aria-hidden /> {t(lang, "pinTitle")}
+      </h3>
+      <p className="text-sm">{t(lang, "pinHint")}</p>
+      {pinRecord && (
+        <label className="block text-sm font-bold">
+          {t(lang, "pinCurrent")}
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="current-password"
+            dir="ltr"
+            value={current}
+            onChange={(e) => setCurrent(digits(e.target.value))}
+            className={input}
+          />
+        </label>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm font-bold">
+          {t(lang, "pinNew")}
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="new-password"
+            dir="ltr"
+            value={next}
+            onChange={(e) => setNext(digits(e.target.value))}
+            className={input}
+          />
+        </label>
+        <label className="block text-sm font-bold">
+          {t(lang, "pinConfirm")}
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="new-password"
+            dir="ltr"
+            value={confirm}
+            onChange={(e) => setConfirm(digits(e.target.value))}
+            className={input}
+          />
+        </label>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm font-bold text-margin">
+          {error}
+        </p>
+      )}
+      {recoveryCode && (
+        <div role="alert" className="rounded-md border-2 border-margin p-3">
+          <p className="text-sm font-bold">{t(lang, "recoveryCodeHint")}</p>
+          <p dir="ltr" className="mt-2 text-center text-xl font-extrabold tracking-widest">
+            {recoveryCode}
+          </p>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button
+          disabled={busy}
+          className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 font-bold text-paper disabled:opacity-40"
+          onClick={() => void save()}
+        >
+          {t(lang, pinRecord ? "pinChange" : "pinSet")}
+        </button>
+        {pinRecord && (
+          <>
+            <button className="min-h-12 flex-[1_1_10rem] rounded-md border border-register px-3 font-bold text-register" onClick={lockNow}>
+              {t(lang, "lockNow")}
+            </button>
+            <button
+              disabled={busy}
+              className="min-h-12 flex-[1_1_10rem] rounded-md border border-margin px-3 font-bold text-margin disabled:opacity-40"
+              onClick={() => void remove()}
+            >
+              {t(lang, "pinRemove")}
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function SettingsScreen({
   lang,
   state,
@@ -2190,7 +2614,11 @@ function SettingsScreen({
   showToast,
   today,
   theme,
-  setTheme
+  setTheme,
+  pinRecord,
+  savePinRecord,
+  lockNow,
+  onBillingStartChange
 }: {
   lang: Lang;
   state: AppState;
@@ -2203,20 +2631,75 @@ function SettingsScreen({
   today: string;
   theme: "system" | "light" | "dark";
   setTheme: (t: "system" | "light" | "dark") => void;
+  pinRecord: PinRecord | null;
+  savePinRecord: (record: PinRecord | null) => void;
+  lockNow: () => void;
+  onBillingStartChange: (day: number) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<{ message: string; danger?: boolean; run: () => void } | null>(null);
-  const exportBackup = () => {
-    const text = JSON.stringify({ ...state, exportedAt: nowIso() });
-    const blob = new Blob([text], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
+  const [passphrase, setPassphrase] = useState("");
+  const [lastBackup, setLastBackup] = useState<string | null>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LAST_BACKUP_KEY) ?? "{}") as { household?: string };
+      return parsed.household ?? null;
+    } catch {
+      return null;
+    }
+  });
+  const markBackup = () => {
+    const now = nowIso();
+    setLastBackup(now);
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LAST_BACKUP_KEY) ?? "{}") as Record<string, string>;
+      localStorage.setItem(LAST_BACKUP_KEY, JSON.stringify({ ...parsed, household: now }));
+    } catch {
+      /* device preference only */
+    }
+  };
+  const downloadBackupText = (name: string, text: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `monthly-walay-${mode}-backup-${today}.json`;
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    markBackup();
+  };
+  const exportBackup = () => {
+    const text = JSON.stringify({ ...state, exportedAt: nowIso() });
+    downloadBackupText(`monthly-walay-${mode}-backup-${today}.json`, text);
     showToast(t(lang, text.length > 11_000_000 ? "backupTooBig" : "exportDone"));
+  };
+  const shareBackup = async () => {
+    const text = JSON.stringify({ ...state, exportedAt: nowIso() });
+    const file = new File([text], `monthly-walay-${mode}-backup-${today}.json`, { type: "application/json" });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "Monthly Walay backup" });
+        markBackup();
+        showToast(t(lang, "backupShared"));
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+      }
+    }
+    downloadBackupText(file.name, text);
+    showToast(t(lang, "exportDone"));
+  };
+  const exportProtectedBackup = async () => {
+    if (passphrase.length < 8) {
+      showToast(t(lang, "passphraseHint"));
+      return;
+    }
+    try {
+      const text = await encryptBackupText(JSON.stringify({ ...state, exportedAt: nowIso() }), passphrase);
+      downloadBackupText(`monthly-walay-${mode}-protected-backup-${today}.json`, text);
+      showToast(t(lang, "exportDone"));
+    } catch {
+      showToast(t(lang, "protectedImportError"));
+    }
   };
   const importBackup = async (file: File) => {
     if (importing) return;
@@ -2226,7 +2709,17 @@ function SettingsScreen({
         showToast(t(lang, "importError"));
         return;
       }
-      const raw = JSON.parse((await file.text()).replace(/^\uFEFF/, "")) as unknown;
+      const fileText = await file.text();
+      let plainText = fileText;
+      if (isEncryptedBackupText(fileText)) {
+        try {
+          plainText = await decryptBackupText(fileText, passphrase);
+        } catch {
+          showToast(t(lang, "protectedImportError"));
+          return;
+        }
+      }
+      const raw = JSON.parse(plainText.replace(/^\uFEFF/, "")) as unknown;
       const v = validateState(raw, today);
       if (!v.ok) {
         showToast(t(lang, "importError"));
@@ -2332,6 +2825,41 @@ function SettingsScreen({
           ))}
         </div>
       </div>
+      <div className={row}>
+        <span>
+          {t(lang, "billingStart")}
+          <span className="mt-1 block text-sm font-normal text-ballpoint">{t(lang, "billingStartHint")}</span>
+          <span className="block text-sm font-normal">
+            {t(lang, "period")}: {periodLabel(periodOf(today, billingStartDayOf(state)), billingStartDayOf(state), lang)}
+          </span>
+        </span>
+        <select
+          aria-label={t(lang, "billingStart")}
+          value={billingStartDayOf(state)}
+          className="min-h-12 rounded-md border border-register/70 bg-paper px-3 font-bold"
+          onChange={(e) => {
+            const day = Number(e.target.value);
+            const apply = () => {
+              update((st) => {
+                const { billingStartDay: _old, ...rest } = st;
+                return day > 1 ? { ...rest, billingStartDay: day } : rest;
+              });
+              onBillingStartChange(day);
+              showToast(t(lang, "saved"));
+            };
+            if (state.walay.length || state.entries.length || state.money.length)
+              setPendingConfirm({ message: t(lang, "billingStartWarn"), run: apply });
+            else apply();
+          }}
+        >
+          {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
+            <option key={day} value={day}>
+              {day}
+            </option>
+          ))}
+        </select>
+      </div>
+      <PinSettings lang={lang} pinRecord={pinRecord} savePinRecord={savePinRecord} lockNow={lockNow} showToast={showToast} />
       {mode === "demo" ? (
         <button className={row} onClick={() => switchMode("real")}>
           {t(lang, "startOwn")}
@@ -2357,6 +2885,53 @@ function SettingsScreen({
           {t(lang, "reloadDemo")}
         </button>
       )}
+      <section aria-label={t(lang, "recoveryTitle")} className="space-y-3 rounded-md border border-register/60 bg-paper p-4">
+        <h3 className="font-extrabold text-register">{t(lang, "recoveryTitle")}</h3>
+        <p className="text-sm">{t(lang, "recoveryHint")}</p>
+        <p className="text-sm">
+          {t(lang, "lastBackup")}:{" "}
+          {lastBackup ? (
+            <span dir="ltr">{new Date(lastBackup).toLocaleString(lang === "ur" ? "ur-PK" : "en-GB")}</span>
+          ) : (
+            t(lang, "backupNever")
+          )}
+        </p>
+        {mode === "real" && state.walay.length > 0 && (!lastBackup || Date.now() - Date.parse(lastBackup) > 7 * 86_400_000) && (
+          <p role="alert" className="rounded-md border border-margin/50 p-3 text-sm font-bold text-margin">
+            {t(lang, "backupOld")}
+          </p>
+        )}
+        <p className="text-sm">{t(lang, "recoverySteps")}</p>
+        <p className="text-sm">{t(lang, "syncRecoveryNote")}</p>
+        <div className="flex flex-wrap gap-2">
+          <button className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 font-bold text-paper" onClick={exportBackup}>
+            {t(lang, "backup")}
+          </button>
+          <button
+            className="min-h-12 flex-[1_1_10rem] rounded-md border border-register px-3 font-bold text-register"
+            onClick={() => void shareBackup()}
+          >
+            {t(lang, "shareBackup")}
+          </button>
+        </div>
+        <label className="block text-sm font-bold">
+          {t(lang, "passphrase")}
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+            className="mt-1 min-h-12 w-full rounded-md border border-register/70 bg-paper px-3"
+          />
+        </label>
+        <p className="text-xs text-faint">{t(lang, "passphraseHint")}</p>
+        <button
+          className="min-h-12 w-full rounded-md border-2 border-ballpoint font-bold text-ballpoint"
+          onClick={() => void exportProtectedBackup()}
+        >
+          {t(lang, "protectedBackup")}
+        </button>
+      </section>
       <button className={row} onClick={exportBackup}>
         {t(lang, "backup")}
       </button>
@@ -2389,9 +2964,13 @@ function SettingsScreen({
                   localStorage.removeItem("mw-operator-real-v1");
                   localStorage.removeItem("mw-operator-real-corrupt");
                   localStorage.removeItem("mw-operator-real-preimport");
+                  localStorage.removeItem(PIN_KEY);
+                  localStorage.removeItem(LAST_BACKUP_KEY);
                 } catch {
                   /* state overwrite below still runs */
                 }
+                savePinRecord(null);
+                setLastBackup(null);
                 setState({ ...emptyState(lang, state.hideAmounts), onboarded: true });
                 clearUndo();
                 showToast(t(lang, "deleted"));
@@ -2447,6 +3026,12 @@ function SettingsScreen({
         </p>
         <p>
           {t(lang, "faqKhali")} {t(lang, "faqFarq")}
+        </p>
+        <p>
+          {t(lang, "pinHint")} {t(lang, "pauseNote")} {t(lang, "billingStartHint")}
+        </p>
+        <p>
+          {t(lang, "recoveryHint")} {t(lang, "syncRecoveryNote")}
         </p>
         <p>{t(lang, "installHelp")}</p>
         <p>
@@ -2772,6 +3357,34 @@ function EditWalaForm({
       <button className={`${primaryCls} mt-5`}>{t(lang, "save")}</button>
       {wala.rateType === "fixed" && <p className="mt-3 text-sm font-semibold text-faint">{t(lang, "fixedFullMonthNote")}</p>}
       {!wala.archivedAt && <p className="mt-3 text-sm font-semibold text-faint">{t(lang, "pauseNote")}</p>}
+      {!wala.archivedAt &&
+        (openPause(wala) ? (
+          <button
+            type="button"
+            className="mt-3 flex min-h-12 w-full items-center justify-center gap-1 rounded-md border-2 border-ballpoint font-bold text-ballpoint"
+            onClick={() => {
+              update((s) => ({ ...s, walay: s.walay.map((w) => (w.id === walaId ? resumedWala(w, todayLocal()) : w)) }));
+              showToast(t(lang, "saved"));
+              onClose();
+            }}
+          >
+            <Play size={16} aria-hidden /> {t(lang, "resumeWala")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="mt-3 flex min-h-12 w-full items-center justify-center gap-1 rounded-md border-2 border-ballpoint font-bold text-ballpoint"
+            onClick={() => {
+              const today = todayLocal();
+              const from = state.entries.some((e) => e.walaId === walaId && e.date === today) ? addDays(today, 1) : today;
+              update((s) => ({ ...s, walay: s.walay.map((w) => (w.id === walaId ? pausedWala(w, from) : w)) }));
+              showToast(t(lang, "saved"));
+              onClose();
+            }}
+          >
+            <Pause size={16} aria-hidden /> {t(lang, "pauseWala")}
+          </button>
+        ))}
       {!wala.archivedAt && (
         <button
           type="button"
@@ -2902,6 +3515,7 @@ function MoneyForm({
   walaId,
   walaName,
   initialMonth,
+  billingStartDay,
   today,
   onClose,
   update,
@@ -2911,6 +3525,7 @@ function MoneyForm({
   walaId: string;
   walaName: string;
   initialMonth?: string | undefined;
+  billingStartDay: number;
   today: string;
   onClose: () => void;
   update: (fn: (s: AppState) => AppState, undoable?: boolean) => void;
@@ -2919,7 +3534,7 @@ function MoneyForm({
   const [kind, setKind] = useState<MoneyKind>("payment");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today);
-  const [month, setMonth] = useState(initialMonth ?? monthOf(today));
+  const [month, setMonth] = useState(initialMonth ?? periodOf(today, billingStartDay));
   const [note, setNote] = useState("");
   const [error, setError] = useState<FormError>(null);
   const kinds: [MoneyKind, string][] = [
@@ -2941,7 +3556,7 @@ function MoneyForm({
           setError(fieldError("mf", isRealDate(date) ? "month" : "date", t(lang, "errorMonth")));
           return;
         }
-        if (month > addMonths(monthOf(today), 12)) {
+        if (month > addMonths(periodOf(today, billingStartDay), 12)) {
           setError(fieldError("mf", "month", t(lang, "errorMonth")));
           return;
         }
@@ -3012,11 +3627,14 @@ function MoneyForm({
           type="month"
           value={month}
           min="2000-01"
-          max={addMonths(monthOf(today), 12)}
+          max={addMonths(periodOf(today, billingStartDay), 12)}
           onChange={(e) => setMonth(e.target.value)}
           className={inputCls}
           required
         />
+        <span className="mt-1 block text-xs font-normal text-ballpoint">
+          {t(lang, "period")}: {isMonthKey(month) ? periodLabel(month, billingStartDay, lang) : "—"}
+        </span>
       </label>
       <label className={`${labelCls} mt-3`}>
         {t(lang, "note")}
@@ -3190,7 +3808,12 @@ function ShareSheet({
     };
   }, [walaId, month, lang, state.hideAmounts, billKey]);
   if (!wala || !bill) return null;
-  const shareGuard = month > monthOf(today) ? t(lang, "shareFuture") : month < monthOf(wala.startDate) ? t(lang, "shareBeforeStart") : null;
+  const shareGuard =
+    month > periodOf(today, bill.billingStartDay)
+      ? t(lang, "shareFuture")
+      : month < periodOf(wala.startDate, bill.billingStartDay)
+        ? t(lang, "shareBeforeStart")
+        : null;
   const text = billText(wala, bill, lang, state.hideAmounts, today);
   const sharePng = async () => {
     if (!pngBlob) {

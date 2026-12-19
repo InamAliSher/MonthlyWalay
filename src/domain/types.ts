@@ -11,6 +11,11 @@ interface SchedulePoint {
   from: string;
   days: number[]; // 0=Sunday .. 6=Saturday
 }
+export interface PauseInterval {
+  from: string; // YYYY-MM-DD, first paused day
+  to?: string; // YYYY-MM-DD, last paused day; absent = still paused
+}
+
 export interface Wala {
   id: string;
   preset: Preset;
@@ -24,6 +29,7 @@ export interface Wala {
   scheduleHistory: SchedulePoint[];
   startDate: string;
   archivedAt?: string;
+  pauses?: PauseInterval[];
   sentMonths: string[];
   closedMonths?: string[];
   sortOrder: number;
@@ -53,6 +59,7 @@ export interface AppState {
   demoMode: boolean;
   seedStamp?: string;
   hideAmounts: boolean;
+  billingStartDay?: number; // 1-28, absent = calendar month
   householdName?: string;
   onboarded: boolean;
   walay: Wala[];

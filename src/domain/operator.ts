@@ -1,5 +1,5 @@
 import { computeBills, isScheduled, rateAt, type Bill } from "./bill";
-import { addMonths, daysInMonth, eachDate, monthOf, monthStart, pad, yesterdayOf } from "./dates";
+import { addMonths, daysInMonth, eachDate, monthOf, monthStart, pad, periodOf, yesterdayOf } from "./dates";
 import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
 
 /** Caps mirror validateState, so operator edits can never write
@@ -231,9 +231,9 @@ export function markSent(state: AppState, id: string, month: string): AppState {
 }
 
 /** Why this month's bill must not be shared yet, or null. */
-export function operatorShareBlock(wala: Wala, month: string, today: string): "future" | "beforeStart" | null {
-  if (month > monthOf(today)) return "future";
-  if (month < monthOf(wala.startDate)) return "beforeStart";
+export function operatorShareBlock(wala: Wala, month: string, today: string, startDay = 1): "future" | "beforeStart" | null {
+  if (month > periodOf(today, startDay)) return "future";
+  if (month < periodOf(wala.startDate, startDay)) return "beforeStart";
   return null;
 }
 

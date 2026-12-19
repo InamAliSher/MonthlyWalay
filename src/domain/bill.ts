@@ -1,6 +1,17 @@
-import { addDays, addMonths, daysBetween, eachDate, isRealDate, monthEnd, monthOf, monthStart, weekday } from "./dates";
+import {
+  addDays,
+  addMonths,
+  billingStartDayOf,
+  daysBetween,
+  eachDate,
+  isRealDate,
+  periodEnd,
+  periodOf,
+  periodStart,
+  weekday
+} from "./dates";
 import { entryAmountPaisa } from "./money";
-import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
+import type { AppState, DayEntry, MoneyEntry, PauseInterval, Wala } from "./types";
 
 // Histories are sorted (validate enforces it); binary search keeps a
 // crafted import with long histories from turning every day lookup
@@ -79,6 +90,47 @@ export function restoredWala(wala: Wala, today: string): Wala {
     scheduleHistory: dedupeSchedule([...baseHistory(wala).filter((point) => point.from <= today), { from: today, days: wala.schedule }])
   };
 }
+export const normalizePauses = (pauses: PauseInterval[] = []): PauseInterval[] => {
+  const sorted = pauses
+    .filter((x) => isRealDate(x.from) && (!x.to || (isRealDate(x.to) && x.to >= x.from)))
+    .sort((a, b) => a.from.localeCompare(b.from));
+  const out: PauseInterval[] = [];
+  for (const x of sorted) {
+    const last = out[out.length - 1];
+    if (last && (!last.to || x.from <= addDays(last.to, 1))) {
+      if (!last.to || !x.to) delete last.to;
+      else if (x.to > last.to) last.to = x.to;
+    } else out.push({ ...x });
+  }
+  return out.slice(-240);
+};
+export const isPausedOn = (wala: Wala, date: string): boolean => (wala.pauses ?? []).some((x) => date >= x.from && (!x.to || date <= x.to));
+export const openPause = (wala: Wala): PauseInterval | undefined => (wala.pauses ?? []).find((x) => !x.to);
+export function pausedWala(wala: Wala, from: string): Wala {
+  if (wala.archivedAt || openPause(wala)) return wala;
+  return { ...wala, pauses: normalizePauses([...(wala.pauses ?? []), { from }]) };
+}
+export function resumedWala(wala: Wala, today: string): Wala {
+  if (!openPause(wala)) return wala;
+  const pauses = normalizePauses(
+    (wala.pauses ?? []).flatMap((x) => {
+      if (x.to) return [x];
+      const to = addDays(today, -1);
+      return to >= x.from ? [{ from: x.from, to }] : [];
+    })
+  );
+  const { pauses: _drop, ...rest } = wala;
+  return pauses.length ? { ...rest, pauses } : rest;
+}
+export function pauseOverlapDays(wala: Wala, from: string, to: string): number {
+  if (from > to) return 0;
+  return normalizePauses(wala.pauses).reduce((sum, x) => {
+    const a = x.from > from ? x.from : from;
+    const b = !x.to || x.to > to ? to : x.to;
+    return sum + (a <= b ? daysBetween(a, b) + 1 : 0);
+  }, 0);
+}
+
 /**
  * Schedule edit. While archived the new days are stored for the
  * restore, but no history point is written: a point dated during
@@ -103,7 +155,7 @@ export function toggledClosedMonths(wala: Wala, month: string): string[] {
 export function fillBlankEntries(state: AppState, wala: Wala, dates: string[]): AppState["entries"] {
   const existing = new Set(state.entries.filter((e) => e.walaId === wala.id).map((e) => e.date));
   const added = dates
-    .filter((date) => !existing.has(date))
+    .filter((date) => !existing.has(date) && !isPausedOn(wala, date))
     .map((date) => ({
       walaId: wala.id,
       date,
@@ -113,8 +165,9 @@ export function fillBlankEntries(state: AppState, wala: Wala, dates: string[]): 
     }));
   return [...state.entries, ...added];
 }
-export const isScheduled = (wala: Wala, date: string) =>
+const isRoutineDay = (wala: Wala, date: string) =>
   date >= wala.startDate && (!wala.archivedAt || date <= wala.archivedAt) && scheduleAt(wala, date).includes(weekday(date));
+export const isScheduled = (wala: Wala, date: string) => isRoutineDay(wala, date) && !isPausedOn(wala, date);
 
 /**
  * Why a day cannot be confirmed (Aa gaya) for this wala, or null
@@ -123,11 +176,12 @@ export const isScheduled = (wala: Wala, date: string) =>
  * create a meaningless entry the bill ignores. Per-unit walay
  * keep the off-schedule path, which charges.
  */
-export type DayConfirmBlock = "future" | "archived" | "beforeStart" | "fixedNoRoutine";
+export type DayConfirmBlock = "future" | "archived" | "beforeStart" | "fixedNoRoutine" | "paused";
 export function dayConfirmBlock(wala: Wala, date: string, today: string): DayConfirmBlock | null {
   if (date > today) return "future";
   if (wala.archivedAt && date > wala.archivedAt) return "archived";
   if (date < wala.startDate) return "beforeStart";
+  if (isPausedOn(wala, date)) return "paused";
   if (wala.rateType === "fixed" && scheduleAt(wala, date).length === 0) return "fixedNoRoutine";
   return null;
 }
@@ -162,7 +216,13 @@ interface BillSegment {
 export interface Bill {
   walaId: string;
   month: string;
+  periodStart: string;
+  periodEnd: string;
+  billingStartDay: number;
+  periodDays: number;
   scheduledDays: number;
+  pausedDays: number;
+  pausedDates: string[];
   aayaDays: number;
   naghaDays: number;
   khaliDays: number;
@@ -180,6 +240,8 @@ export interface Bill {
   pichlaBaqiPaisa: number;
   baqiPaisa: number;
   fixedPaisa: number;
+  fixedFullPaisa: number;
+  fixedPausedDays: number;
 }
 
 function monthTotals(
@@ -189,16 +251,19 @@ function monthTotals(
   monthEntries: DayEntry[],
   monthMoney: MoneyEntry[],
   gapRanges: [string, string][],
+  startDay = 1,
   light = false
 ) {
-  const start = monthStart(month);
-  const end = monthEnd(month);
+  const start = periodStart(month, startDay);
+  const end = periodEnd(month, startDay);
   const rangeEnd = [end, today, wala.archivedAt ?? end].sort()[0] ?? end;
   const rangeStart = wala.startDate > start ? wala.startDate : start;
   // Light mode (pichla walk) needs only kul/katauti/diye: per-unit
   // charges are every aaya entry in the month, scheduled or not, so
   // the day-by-day scheduled scan is skipped entirely.
-  const scheduled = light ? [] : eachDate(rangeStart, rangeEnd).filter((d) => isScheduled(wala, d));
+  const routine = light ? [] : eachDate(rangeStart, rangeEnd).filter((d) => isRoutineDay(wala, d));
+  const pausedDates = routine.filter((d) => isPausedOn(wala, d));
+  const scheduled = routine.filter((d) => !isPausedOn(wala, d));
   const byDate = new Map<string, DayEntry>();
   for (const e of monthEntries) byDate.set(e.date, e);
   const scheduledSet = new Set(scheduled);
@@ -234,7 +299,8 @@ function monthTotals(
       !scheduledSet.has(e.date) &&
       e.date <= today &&
       e.date >= wala.startDate &&
-      (!wala.archivedAt || e.date <= wala.archivedAt)
+      (!wala.archivedAt || e.date <= wala.archivedAt) &&
+      !isPausedOn(wala, e.date)
     ) {
       aaya += 1;
       offScheduleDays += 1;
@@ -248,14 +314,26 @@ function monthTotals(
     }
   }
   let fixed = 0;
+  let fixedFull = 0;
+  const periodDays = daysBetween(start, end) + 1;
+  const fixedSpanFrom = wala.startDate > start ? wala.startDate : start;
+  const fixedSpanTo = wala.archivedAt && wala.archivedAt < end ? wala.archivedAt : end;
+  const fixedPausedDays = wala.rateType === "fixed" ? pauseOverlapDays(wala, fixedSpanFrom, fixedSpanTo) : 0;
   if (wala.rateType === "fixed") {
-    const gapCoverFrom = wala.startDate > start ? wala.startDate : start;
-    const wholeMonthArchivedGap = gapRanges.some(([from, to]) => from <= gapCoverFrom && to > end);
+    const wholeMonthArchivedGap = gapRanges.some(([from, to]) => from <= fixedSpanFrom && to > end);
     const active = wala.startDate <= end && (!wala.archivedAt || wala.archivedAt >= start) && !wholeMonthArchivedGap;
-    if (active && month <= monthOf(today)) {
-      // rate in effect when the active month began; a mid-month rate
-      // change applies from the next month, earlier bill never rewrites
-      fixed = rateAt(wala, wala.startDate > start ? wala.startDate : start);
+    if (active && month <= periodOf(today, startDay)) {
+      // Rate in effect when the active period began; a mid-period
+      // rate change applies from the next period. Explicit pause
+      // days reduce the fixed charge pro-rata; a pause covering
+      // every active day charges nothing. Start/archive mid-period
+      // still charges the agreed period in full, as before.
+      fixedFull = rateAt(wala, fixedSpanFrom);
+      const activeSpanDays = Math.max(0, daysBetween(fixedSpanFrom, fixedSpanTo) + 1);
+      fixed =
+        fixedPausedDays >= activeSpanDays && activeSpanDays > 0
+          ? 0
+          : Math.round((fixedFull * (periodDays - Math.min(fixedPausedDays, periodDays))) / periodDays);
       charges += fixed;
     }
   }
@@ -290,7 +368,16 @@ function monthTotals(
     }
   }
   return {
-    scheduledDays: scheduled.length,
+    periodStart: start,
+    periodEnd: end,
+    billingStartDay: startDay,
+    periodDays,
+    scheduledDays: light ? 0 : routine.length,
+    pausedDays:
+      wala.rateType === "fixed"
+        ? pauseOverlapDays(wala, fixedSpanFrom, rangeEnd < fixedSpanTo ? rangeEnd : fixedSpanTo)
+        : pausedDates.length,
+    pausedDates,
     aayaDays: aaya,
     naghaDays: nagha,
     khaliDays: khaliDates.length,
@@ -300,6 +387,8 @@ function monthTotals(
     segments,
     chargesPaisa: charges,
     fixedPaisa: fixed,
+    fixedFullPaisa: fixedFull,
+    fixedPausedDays,
     bonusPaisa: bonus,
     kulPaisa: charges + bonus,
     diyePaisa: diye,
@@ -320,7 +409,7 @@ function indexState(state: AppState): BillIndex {
   for (const e of state.entries) {
     let byMonth = entries.get(e.walaId);
     if (!byMonth) entries.set(e.walaId, (byMonth = new Map()));
-    const key = monthOf(e.date);
+    const key = periodOf(e.date, billingStartDayOf(state));
     const list = byMonth.get(key);
     if (list) list.push(e);
     else byMonth.set(key, [e]);
@@ -340,8 +429,9 @@ function billFor(state: AppState, wala: Wala, month: string, today: string, inde
   const entriesByMonth = index.entries.get(wala.id) ?? new Map<string, DayEntry[]>();
   const moneyByMonth = index.money.get(wala.id) ?? new Map<string, MoneyEntry[]>();
   const gapRanges = archiveGapRanges(wala);
+  const startDay = billingStartDayOf(state);
   const totalsFor = (m: string, light = false) =>
-    monthTotals(wala, m, today, entriesByMonth.get(m) ?? [], moneyByMonth.get(m) ?? [], gapRanges, light);
+    monthTotals(wala, m, today, entriesByMonth.get(m) ?? [], moneyByMonth.get(m) ?? [], gapRanges, startDay, light);
   const cur = totalsFor(month);
   // pichla baqi: cumulative earlier months, computed never typed.
   // Guard caps the walk at 600 months (50 years) so a corrupt or
@@ -355,7 +445,7 @@ function billFor(state: AppState, wala: Wala, month: string, today: string, inde
   const firstCandidates =
     wala.rateType === "perUnit"
       ? [...entriesByMonth.keys(), ...moneyByMonth.keys()].sort()
-      : [monthOf(wala.startDate), ...moneyByMonth.keys()].sort();
+      : [periodOf(wala.startDate, startDay), ...moneyByMonth.keys()].sort();
   let cursor = firstCandidates[0] ?? month;
   const earliest = addMonths(month, -600);
   if (cursor < earliest) {
