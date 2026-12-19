@@ -83,7 +83,9 @@ import { createPinRecord, makeRecoveryCode, parsePinRecord, validPin, verifyPin,
 import { decryptBackupText, encryptBackupText, isEncryptedBackupText } from "./domain/backupCrypto";
 import { salvageState, validateState } from "./domain/validate";
 import { CAME_VERB, PRESET_NAMES, t, unitLabelDisplay } from "./i18n";
+import { useSync, type SyncHook } from "./sync/useSync";
 const OperatorScreen = lazy(() => import("./operator").then((m) => ({ default: m.OperatorScreen })));
+const SyncSettings = lazy(() => import("./sync/SyncSettings").then((m) => ({ default: m.SyncSettings })));
 
 const DEMO_KEY = "mw-demo-v1";
 const REAL_KEY = "mw-real-v1";
@@ -682,6 +684,11 @@ export default function App() {
     showToast(t(lang, "saved"));
   };
 
+  const applyRemote = useCallback((next: AppState) => {
+    setState({ ...next, updatedAt: nowIso() });
+  }, []);
+  const sync = useSync({ state, mode, today, applyRemote });
+
   const showOnboarding = mode === "real" && !state.onboarded && state.walay.length === 0;
 
   if (locked && pinRecord)
@@ -797,6 +804,14 @@ export default function App() {
           {!online && (
             <p role="status" className="mt-3 rounded-md border border-ballpoint/50 p-3 text-sm">
               {t(lang, "offline")}
+            </p>
+          )}
+          {mode === "real" && sync.conflicts.length > 0 && tab !== "settings" && (
+            <p role="alert" className="mt-3 rounded-md border-2 border-margin p-3 text-sm font-bold text-margin">
+              {t(lang, "syncProvisional")}{" "}
+              <button className="min-h-12 font-extrabold underline" onClick={() => nav("settings")}>
+                {t(lang, "settings")}
+              </button>
             </p>
           )}
           {storageError && (
@@ -964,6 +979,7 @@ export default function App() {
               savePinRecord={savePinRecord}
               lockNow={() => setLocked(true)}
               onBillingStartChange={(day) => setViewMonth(periodOf(today, day))}
+              sync={sync}
             />
           )}
         </main>
@@ -2639,7 +2655,8 @@ function SettingsScreen({
   pinRecord,
   savePinRecord,
   lockNow,
-  onBillingStartChange
+  onBillingStartChange,
+  sync
 }: {
   lang: Lang;
   state: AppState;
@@ -2656,6 +2673,7 @@ function SettingsScreen({
   savePinRecord: (record: PinRecord | null) => void;
   lockNow: () => void;
   onBillingStartChange: (day: number) => void;
+  sync: SyncHook;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
@@ -2893,6 +2911,16 @@ function SettingsScreen({
         lockNow={lockNow}
         showToast={showToast}
       />
+      <Suspense fallback={<p className="text-sm">{t(lang, "syncTitle")}…</p>}>
+        <SyncSettings
+          lang={lang}
+          state={state}
+          mode={mode}
+          sync={sync}
+          showToast={showToast}
+          confirm={(message, run, danger) => setPendingConfirm({ message, run, ...(danger ? { danger } : {}) })}
+        />
+      </Suspense>
       {mode === "demo" ? (
         <button className={row} onClick={() => switchMode("real")}>
           {t(lang, "startOwn")}
@@ -2999,6 +3027,10 @@ function SettingsScreen({
                   localStorage.removeItem("mw-operator-real-preimport");
                   localStorage.removeItem(PIN_KEY);
                   localStorage.removeItem(LAST_BACKUP_KEY);
+                  localStorage.removeItem("mw-sync-config-v1");
+                  localStorage.removeItem("mw-sync-log");
+                  localStorage.removeItem("mw-sync-outbox");
+                  localStorage.removeItem("mw-sync-cursor");
                 } catch {
                   /* state overwrite below still runs */
                 }

@@ -3,6 +3,9 @@ import { computeBill } from "../src/domain/bill";
 import type { AppState, Wala } from "../src/domain/types";
 import {
   SyncClient,
+  applyMaterialized,
+  initialOps,
+  resolveConflictOp,
   decryptOp,
   diffToOps,
   encryptOp,
@@ -223,5 +226,108 @@ describe("optional sync", () => {
     expect(mergeOps([...all].reverse(), [])).toEqual(all);
     expect(materialize(all).money).toEqual([]);
     expect(materialize(all).conflicts).toEqual([]);
+  });
+});
+
+describe("sync turn-on", () => {
+  it("registers household on first sync, chunks pushes over 100, pulls every page", async () => {
+    const keys = await generateHouseholdKeys();
+    const relay = fakeRelay();
+    const config = { baseUrl: "https://relay.test", keys };
+    const phone = new SyncClient(memStorage(), config, false);
+    // 150 day ops: push must chunk at the relay cap of 100.
+    const many: AppState = {
+      ...baseState(),
+      entries: Array.from({ length: 150 }, (_, i) => ({
+        walaId: "doodh1",
+        date: `2026-${String(1 + Math.floor(i / 28)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`,
+        status: "nagha" as const
+      }))
+    };
+    phone.enqueue(initialOps(many, "phone", [1000, 0]));
+    expect(phone.pending().length).toBeGreaterThan(100);
+    const pushed = await phone.syncNow(relay.fetchFn); // no manual register first
+    expect(pushed.pushed).toBeGreaterThan(100);
+    expect(phone.pending()).toEqual([]);
+
+    // Paged pull: wrap relay to serve 60 at a time with hasMore.
+    const paged = async (url: string, init?: RequestInit): Promise<Response> => {
+      const res = await relay.fetchFn(url, init);
+      if (!url.includes("/v1/ops?")) return res;
+      const body = (await res.json()) as { ops: WireOp[]; cursor: number };
+      const after = Number(new URL(url).searchParams.get("after") ?? "0");
+      const page = body.ops.slice(0, 60);
+      return Response.json({ ops: page, cursor: after + page.length, hasMore: body.ops.length > 60 });
+    };
+    const laptop = new SyncClient(memStorage(), config, false);
+    const pulled = await laptop.syncNow(paged);
+    expect(pulled.pulled).toBe(pushed.pushed);
+    expect(materialize(laptop.log()).entries).toHaveLength(150);
+  });
+
+  it("initial ops carry settings; wala removal is a tombstone; apply validates", () => {
+    const withSettings: AppState = { ...baseState(), householdName: "Ghar", billingStartDay: 10 };
+    const ops = initialOps(withSettings, "phone", [1000, 0]);
+    const m = materialize(ops);
+    expect(m.householdName).toBe("Ghar");
+    expect(m.billingStartDay).toBe(10);
+    const applied = applyMaterialized({ ...baseState(), lang: "en", hideAmounts: true }, m, "2026-12-19");
+    expect(applied.lang).toBe("en");
+    expect(applied.hideAmounts).toBe(true);
+    expect(applied.billingStartDay).toBe(10);
+
+    const removed = diffToOps(withSettings, { ...withSettings, walay: [], entries: [] }, "phone", [2000, 0], ops.map((o) => o.id));
+    expect(materialize([...ops, ...removed]).walay).toEqual([]);
+
+    const hostile = { ...m, money: [{ id: "x", walaId: "ghost", date: "2026-12-19", appliesToMonth: "2026-12", kind: "payment" as const, amountPaisa: 100 }] };
+    expect(() => applyMaterialized(baseState(), hostile, "2026-12-19")).toThrow();
+    expect(() => applyMaterialized(baseState(true), m, "2026-12-19")).toThrow("Demo");
+  });
+
+  it("conflict resolution converges and keeps the losing version in the log", async () => {
+    const { relay, phone, laptop } = await twoDevices();
+    const aaya: AppState = {
+      ...baseState(),
+      entries: [...baseState().entries, { walaId: "doodh1", date: "2026-12-19", status: "aaya", qtyMilli: 2000, ratePaisa: 22000 }]
+    };
+    const nagha: AppState = {
+      ...baseState(),
+      entries: [...baseState().entries, { walaId: "doodh1", date: "2026-12-19", status: "nagha" }]
+    };
+    phone.enqueue(diffToOps(baseState(), aaya, "phone", [2000, 0], phone.heads()));
+    laptop.enqueue(diffToOps(baseState(), nagha, "laptop", [2000, 0], laptop.heads()));
+    await phone.syncNow(relay.fetchFn);
+    await laptop.syncNow(relay.fetchFn);
+    await phone.syncNow(relay.fetchFn);
+    const conflict = materialize(phone.log()).conflicts[0]!;
+    const naghaOp = conflict.ops.find((o) => (o.payload as { status: string }).status === "nagha")!;
+    phone.enqueue([resolveConflictOp(conflict, naghaOp, "phone", [3000, 0])]);
+    await phone.syncNow(relay.fetchFn);
+    await laptop.syncNow(relay.fetchFn);
+    for (const client of [phone, laptop]) {
+      const m = materialize(client.log());
+      expect(m.conflicts).toEqual([]);
+      expect(m.entries.find((e) => e.date === "2026-12-19")?.status).toBe("nagha");
+    }
+    // Losing aaya op is still in the append-only log.
+    expect(phone.log().some((o) => o.key === conflict.key && (o.payload as { status?: string })?.status === "aaya")).toBe(true);
+  });
+
+  it("join-merge with unseen local data conflicts instead of silently winning", () => {
+    const remote = initialOps(baseState(), "phone", [1000, 0]);
+    const localNext: AppState = {
+      ...baseState(),
+      entries: [...baseState().entries, { walaId: "doodh1", date: "2026-12-18", status: "nagha" }]
+    };
+    // Parents exclude remote heads: local edit was made unseen.
+    const joinOps = diffToOps(
+      { ...baseState(), walay: [], entries: [], money: [] },
+      localNext,
+      "laptop",
+      [2000, 0],
+      () => []
+    );
+    const m = materialize(mergeOps(remote, joinOps));
+    expect(m.conflicts.map((c) => c.key)).toContain("day:doodh1|2026-12-18");
   });
 });
