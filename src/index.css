@@ -257,3 +257,21 @@ html[lang="ur"] button {
 button {
   overflow-wrap: break-word;
 }
+
+/* Language switcher: Nastaliq side bearings extend past the glyph box,
+   so اردو needs real inline padding and a minimum button width or its
+   left edge touches/clips against the group border on a real phone. */
+.lang-switch {
+  gap: 0.25rem;
+}
+.lang-switch button {
+  overflow: visible;
+  padding-inline: max(0.75rem, 0.45em);
+  text-align: center;
+}
+.lang-switch .urdu {
+  display: inline-block;
+  line-height: 2.2;
+  padding-inline: 0.35em;
+  overflow: visible;
+}
