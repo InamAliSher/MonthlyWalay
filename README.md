@@ -101,6 +101,8 @@ sending stays in your hands.
 - Designed to work offline after the first load and install where the
   browser supports it. Real-phone and iOS proof is still pending, so
   that sentence says "designed to", not "proven".
+- Din/Raat rang: light, dark, or phone jaisa (system). The choice is
+  a device preference only, never part of the hisaab or backup.
 - JSON backup export and import. The backup contains names, WhatsApp
   numbers and amounts, so keep it like the paper copy. Import validates
   everything before replacing anything.

@@ -16,8 +16,8 @@ body {
     to bottom,
     transparent 0,
     transparent 35px,
-    rgb(36 80 122 / 8%) 35px,
-    rgb(36 80 122 / 8%) 36px
+    color-mix(in srgb, var(--ballpoint) 8%, transparent) 35px,
+    color-mix(in srgb, var(--ballpoint) 8%, transparent) 36px
   );
   color: var(--ink);
   font-family: system-ui, "Segoe UI", sans-serif;
@@ -54,7 +54,7 @@ footer {
   justify-content: space-between;
   gap: 0.75rem;
   padding-block: 1rem;
-  border-inline-start: 2px solid rgb(169 58 42 / 55%);
+  border-inline-start: 2px solid color-mix(in srgb, var(--margin) 55%, transparent);
 }
 .wordmark {
   margin: 0;
@@ -85,7 +85,7 @@ main {
 }
 section {
   padding-block: 1.5rem;
-  border-bottom: 1px solid rgb(30 70 52 / 25%);
+  border-bottom: 1px solid color-mix(in srgb, var(--register) 25%, transparent);
 }
 h1 {
   font-size: clamp(1.55rem, 7vw, 2.9rem);
@@ -144,7 +144,7 @@ a:focus-visible {
   outline-offset: 2px;
 }
 .parchi {
-  border: 2px solid rgb(30 70 52 / 60%);
+  border: 2px solid color-mix(in srgb, var(--register) 60%, transparent);
   border-radius: 6px;
   background: var(--paper);
   padding: 1rem 1.25rem;
@@ -163,7 +163,7 @@ a:focus-visible {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.25rem 1rem;
-  border-bottom: 1px solid rgb(30 70 52 / 30%);
+  border-bottom: 1px solid color-mix(in srgb, var(--register) 30%, transparent);
   padding-block: 0.4rem;
 }
 .row span {
@@ -219,7 +219,7 @@ footer a {
   flex-wrap: wrap;
   gap: 0.25rem 1.25rem;
   padding-block: 0.5rem;
-  border-bottom: 1px solid rgb(30 70 52 / 25%);
+  border-bottom: 1px solid color-mix(in srgb, var(--register) 25%, transparent);
 }
 .pagenav a {
   color: var(--ballpoint);
@@ -232,7 +232,7 @@ footer a {
   border: 2px solid var(--register);
 }
 .download-card {
-  border: 2px solid rgb(30 70 52 / 60%);
+  border: 2px solid color-mix(in srgb, var(--register) 60%, transparent);
   border-radius: 6px;
   background: var(--paper);
   padding: 1rem 1.25rem;
@@ -253,4 +253,17 @@ footer a {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.25rem;
+}
+
+/* Raat wala safha, same palette as the app dark mode. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #131b16;
+    --ink: #ede8d8;
+    --register: #8fc7a8;
+    --ballpoint: #93bade;
+    --margin: #e58f78;
+    --faint: #aeb8ad;
+  }
 }
