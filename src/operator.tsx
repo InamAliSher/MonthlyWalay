@@ -130,6 +130,7 @@ export function OperatorScreen({
   const [editFor, setEditFor] = useState<string | null>(null);
   const [awaitingSent, setAwaitingSent] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<{ summary: string; next: AppState } | null>(null);
+  const [pendingBillingDay, setPendingBillingDay] = useState<number | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [payKind, setPayKind] = useState<MoneyKind>("payment");
   const [passphrase, setPassphrase] = useState("");
@@ -428,13 +429,16 @@ export function OperatorScreen({
           className="min-h-12 rounded-md border border-register/70 bg-paper px-3 font-bold"
           onChange={(e) => {
             const day = Number(e.target.value);
-            if ((state.walay.length || state.entries.length || state.money.length) && !window.confirm(t(lang, "billingStartWarn"))) return;
-            update((st) => {
-              const { billingStartDay: _old, ...rest } = st;
-              return day > 1 ? { ...rest, billingStartDay: day } : rest;
-            });
-            setMonth(periodOf(today, day));
-            showToast(t(lang, "saved"));
+            const apply = () => {
+              update((st) => {
+                const { billingStartDay: _old, ...rest } = st;
+                return day > 1 ? { ...rest, billingStartDay: day } : rest;
+              });
+              setMonth(periodOf(today, day));
+              showToast(t(lang, "saved"));
+            };
+            if (state.walay.length || state.entries.length || state.money.length) setPendingBillingDay(day);
+            else apply();
           }}
         >
           {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
@@ -444,6 +448,31 @@ export function OperatorScreen({
           ))}
         </select>
       </div>
+      {pendingBillingDay !== null && (
+        <div role="alertdialog" aria-label={t(lang, "confirmAction")} className="mt-3 rounded-md border-2 border-margin p-3 text-sm">
+          <p className="whitespace-pre-line font-semibold">{t(lang, "billingStartWarn")}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              className={`${btn} bg-register text-paper`}
+              onClick={() => {
+                const day = pendingBillingDay;
+                setPendingBillingDay(null);
+                update((st) => {
+                  const { billingStartDay: _old, ...rest } = st;
+                  return day > 1 ? { ...rest, billingStartDay: day } : rest;
+                });
+                setMonth(periodOf(today, day));
+                showToast(t(lang, "saved"));
+              }}
+            >
+              {t(lang, "confirmAction")}
+            </button>
+            <button autoFocus className={`${btn} border border-register`} onClick={() => setPendingBillingDay(null)}>
+              {t(lang, "cancel")}
+            </button>
+          </div>
+        </div>
+      )}
       {corrupt && (
         <div role="alert" className="mt-3 rounded-md border-2 border-margin p-3 text-sm">
           <p className="font-bold text-margin">{t(lang, "corruptSalvage")}</p>
