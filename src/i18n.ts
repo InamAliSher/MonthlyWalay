@@ -349,6 +349,8 @@ const STR = {
     syncErrRelay: "Sync server is link par nahi mila. Page refresh karke dobara koshish karein; hisaab is device par mehfooz hai.",
     syncErrPairing: "Pairing code is household se match nahi karta. Pehli device wala poora code dobara likhein.",
     syncErrServer: "Sync server ne abhi jawab nahi diya. Thodi der baad dobara koshish karein; hisaab is device par mehfooz hai.",
+    importSyncWarn:
+      "Sync on hai: import sirf is device par lagega, sync band ho jayega taake doosri devices ka hisaab na mite. Baad mein pairing code se dobara jodein.",
     syncErrData:
       "Server wali copy sahi nahi khuli, is liye kuch change nahi hua. Is device ka hisaab mehfooz hai; backup file se restore kar sakte hain.",
     syncConflictTitle: "Farq hai, faisla karein",
@@ -732,6 +734,8 @@ const STR = {
     syncErrRelay: "سنک سرور اس لنک پر نہیں ملا۔ پیج refresh کر کے دوبارہ کوشش کریں؛ حساب اس ڈیوائس پر محفوظ ہے۔",
     syncErrPairing: "Pairing code اس گھر سے match نہیں کرتا۔ پہلی ڈیوائس والا پورا code دوبارہ لکھیں۔",
     syncErrServer: "سنک سرور نے ابھی جواب نہیں دیا۔ تھوڑی دیر بعد دوبارہ کوشش کریں؛ حساب اس ڈیوائس پر محفوظ ہے۔",
+    importSyncWarn:
+      "سنک آن ہے: import صرف اس ڈیوائس پر لگے گا، سنک بند ہو جائے گا تاکہ دوسری ڈیوائسز کا حساب نہ مٹے۔ بعد میں pairing code سے دوبارہ جوڑیں۔",
     syncErrData:
       "سرور والی کاپی صحیح نہیں کھلی، اس لیے کچھ تبدیل نہیں ہوا۔ اس ڈیوائس کا حساب محفوظ ہے؛ backup file سے restore کر سکتے ہیں۔",
     syncConflictTitle: "فرق ہے، فیصلہ کریں",
@@ -1122,6 +1126,8 @@ const STR = {
     syncErrRelay: "The sync server was not found on this link. Refresh the page and try again; your hisaab on this device is safe.",
     syncErrPairing: "That pairing code does not match this household. Enter the full code from the first device again.",
     syncErrServer: "The sync server did not answer just now. Try again in a little while; your hisaab on this device is safe.",
+    importSyncWarn:
+      "Sync is on: import applies to this device only and sync turns off so other devices keep their hisaab. Rejoin with the pairing code afterwards.",
     syncErrData:
       "The server copy could not be opened safely, so nothing changed. Your hisaab on this device is safe; you can restore from a backup file.",
     syncConflictTitle: "A difference needs your decision",

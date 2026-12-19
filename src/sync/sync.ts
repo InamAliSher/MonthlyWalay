@@ -316,7 +316,10 @@ export function applyMaterialized(current: AppState, m: Materialized, today?: st
     ...(m.householdName ? { householdName: m.householdName } : {}),
     ...(m.billingStartDay && m.billingStartDay > 1 ? { billingStartDay: m.billingStartDay } : {})
   };
-  const v = validateState(JSON.parse(JSON.stringify(candidate)) as unknown, today);
+  // No `today` here: a device a day ahead (timezone/clock skew) must
+  // not poison sync forever. Bills already exclude future days/cash.
+  void today;
+  const v = validateState(JSON.parse(JSON.stringify(candidate)) as unknown);
   if (!v.ok) throw new SyncError("invalidData", "Sync data sahi nahi, local hisaab mehfooz hai");
   return { ...v.state, lang: current.lang, hideAmounts: current.hideAmounts, onboarded: current.onboarded, demoMode: false };
 }
@@ -461,10 +464,16 @@ export class SyncClient {
   pending(): SyncOp[] {
     return JSON.parse(this.storage.get(this.outboxKey) ?? "[]") as SyncOp[];
   }
-  heads(): string[] {
+  /** Heads for one record key (plus genesis/settings): parenting a
+   *  diff on every head let an unrelated edit silently supersede a
+   *  conflicted record's other version. */
+  heads(key?: string): string[] {
     const ops = this.log();
     const referenced = new Set(ops.flatMap((o) => o.parents));
-    return ops.filter((o) => !referenced.has(o.id)).map((o) => o.id);
+    return ops
+      .filter((o) => !referenced.has(o.id))
+      .filter((o) => !key || o.key === key || o.key === "genesis" || o.key === "settings")
+      .map((o) => o.id);
   }
 
   enqueue(ops: SyncOp[]): void {
@@ -495,7 +504,10 @@ export class SyncClient {
     this.clearLocal();
   }
 
-  async syncNow(fetchFn: FetchFn = fetch): Promise<{ pushed: number; pulled: number; conflicts: SyncConflict[] }> {
+  async syncNow(
+    fetchFn: FetchFn = fetch,
+    opts: { register?: boolean } = {}
+  ): Promise<{ pushed: number; pulled: number; conflicts: SyncConflict[] }> {
     if (this.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
     if (!this.config) throw new SyncError("unknown", "Sync band hai");
     const { baseUrl, keys } = this.config;
@@ -503,6 +515,12 @@ export class SyncClient {
 
     // First push must register the household (idempotent). Without
     // this the relay correctly refuses ops for an unknown household.
+    if (opts.register === false) {
+      // Join path: prove the household exists before pushing anything.
+      // A typo'd code must fail here, never create a new household.
+      const probe = await fetchFn(`${baseUrl}/v1/ops?householdId=${encodeURIComponent(keys.householdId)}&after=0`, { headers });
+      if (!probe.ok) throw httpError("join", probe.status);
+    }
     const reg = await fetchFn(`${baseUrl}/v1/households`, {
       method: "POST",
       headers,

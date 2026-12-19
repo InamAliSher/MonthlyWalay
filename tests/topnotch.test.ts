@@ -221,3 +221,50 @@ describe("sync specific errors (never generic internet)", () => {
     await expect(keysFromPairingCode("aGVsbG8")).rejects.toMatchObject({ kind: "badCode" });
   });
 });
+
+describe("money-audit critical fixes", () => {
+  it("applyMaterialized accepts a tomorrow entry (clock skew cannot poison sync)", async () => {
+    const { applyMaterialized, initialOps } = await import("../src/sync/sync");
+    const future = state({
+      entries: [{ walaId: "doodh1", date: "2026-12-20", status: "aaya", qtyMilli: 2000, ratePaisa: 22000 }]
+    });
+    const m = materialize(initialOps(future, "phone", [1000, 0]));
+    const applied = applyMaterialized(state(), m, "2026-12-19");
+    expect(applied.entries).toHaveLength(1);
+  });
+
+  it("join with register:false fails on unknown household instead of creating one", async () => {
+    const keys = await generateHouseholdKeys();
+    const client = new SyncClient(mem(), { baseUrl: "https://relay.test", keys }, false);
+    const notFound = async () => new Response("no", { status: 401 });
+    await expect(client.syncNow(notFound, { register: false })).rejects.toMatchObject({
+      kind: "pairingMismatch"
+    });
+  });
+
+  it("per-key heads: unrelated edit does not supersede a conflicted money record", async () => {
+    const { findConflicts, makeOp } = await import("../src/sync/sync");
+    const storage = mem();
+    const keys = await generateHouseholdKeys();
+    const client = new SyncClient(storage, { baseUrl: "https://relay.test", keys }, false);
+    const m1 = makeOp("a", [1000, 0], [], "money", "money:m1", { id: "m1", amountPaisa: 10000 });
+    const m2 = makeOp("b", [1000, 0], [], "money", "money:m1", { id: "m1", amountPaisa: 20000 });
+    client.enqueue([m1, m2]);
+    expect(findConflicts(client.log())).toHaveLength(1);
+    expect(client.heads("wala:doodh1")).toEqual([]);
+    expect(client.heads("money:m1").sort()).toEqual([m1.id, m2.id].sort());
+  });
+
+  it("open fixed pause counts lived days only, closed planned counts full", () => {
+    const fixed = wala({
+      id: "cable1",
+      preset: "cable",
+      rateType: "fixed",
+      rateHistory: [{ from: "2026-12-01", ratePaisa: 310000 }],
+      pauses: [{ from: "2026-12-19" }]
+    });
+    const bill = computeBill(state({ walay: [fixed] }), "cable1", "2026-12", "2026-12-19")!;
+    expect(bill.fixedPausedDays).toBe(1);
+    expect(bill.fixedPaisa).toBeGreaterThan(290000);
+  });
+});

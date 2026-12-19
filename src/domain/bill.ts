@@ -179,11 +179,15 @@ export function bulkPlannedPause(
   return { state: applied ? { ...state, walay } : state, applied, skipped };
 }
 
-export function pauseOverlapDays(wala: Wala, from: string, to: string): number {
+export function pauseOverlapDays(wala: Wala, from: string, to: string, today?: string): number {
   if (from > to) return 0;
   return normalizePauses(wala.pauses).reduce((sum, x) => {
     const a = x.from > from ? x.from : from;
-    const b = !x.to || x.to > to ? to : x.to;
+    // Open pause: only days already lived count. Counting to period
+    // end dropped a fixed bill the day pause started, then jumped
+    // back on resume. Closed planned pauses count in full.
+    const cap = !x.to && today && today < to ? today : to;
+    const b = !x.to || x.to > cap ? cap : x.to;
     return sum + (a <= b ? daysBetween(a, b) + 1 : 0);
   }, 0);
 }
@@ -375,7 +379,7 @@ function monthTotals(
   const periodDays = daysBetween(start, end) + 1;
   const fixedSpanFrom = wala.startDate > start ? wala.startDate : start;
   const fixedSpanTo = wala.archivedAt && wala.archivedAt < end ? wala.archivedAt : end;
-  const fixedPausedDays = wala.rateType === "fixed" ? pauseOverlapDays(wala, fixedSpanFrom, fixedSpanTo) : 0;
+  const fixedPausedDays = wala.rateType === "fixed" ? pauseOverlapDays(wala, fixedSpanFrom, fixedSpanTo, today) : 0;
   if (wala.rateType === "fixed") {
     const wholeMonthArchivedGap = gapRanges.some(([from, to]) => from <= fixedSpanFrom && to > end);
     const active = wala.startDate <= end && (!wala.archivedAt || wala.archivedAt >= start) && !wholeMonthArchivedGap;

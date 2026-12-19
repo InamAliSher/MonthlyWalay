@@ -232,7 +232,7 @@ tested on its own:
 merge (cross-tab), share, seed, operator, pin, backupCrypto, dates
 and money; `src/i18n.ts` holds every string.
 
-146 tests (Vitest, with fast-check property tests on the money rules)
+150 tests (Vitest, with fast-check property tests on the money rules)
 run in `npm run check` and in CI on every push. One honest weakness:
 `src/App.tsx` is a single large file. That was a 72-hour choice to keep
 the screens in one place while the domain logic stayed separate and
