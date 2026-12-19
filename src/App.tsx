@@ -598,7 +598,7 @@ export default function App() {
             <div>
               <h1 ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-[22px] leading-tight font-extrabold text-register">
                 Monthly Walay
-                <span className="urdu block text-xl leading-[1.9] font-normal" lang="ur">
+                <span className="urdu urdu-word text-xl font-normal" lang="ur">
                   منتھلی والے
                 </span>
               </h1>
@@ -611,7 +611,7 @@ export default function App() {
               role="radiogroup"
               onKeyDown={radioKeys}
               aria-label={t(lang, "language")}
-              className="flex max-w-full flex-wrap overflow-hidden rounded-md border border-register bg-paper"
+              className="flex max-w-full flex-wrap overflow-visible rounded-md border border-register bg-paper"
             >
               {(["ur", "roman", "en"] as Lang[]).map((l) => (
                 <button
@@ -1703,7 +1703,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
           <span dir="auto">{displayName(wala, lang)}</span> · {monthLabel(bill.month, lang)}
         </h3>
         <span
-          className="urdu seal inline-flex h-11 w-11 -rotate-6 items-center justify-center rounded-full border-2 border-margin text-lg font-normal text-margin"
+          className="urdu seal inline-flex -rotate-6 items-center justify-center rounded-full border-2 border-margin text-lg font-normal text-margin"
           lang="ur"
           aria-hidden
         >
@@ -3108,7 +3108,7 @@ function ShareSheet({
       <div ref={cardRef} className="safha mt-3 rounded-md border-2 border-register/50 p-4">
         <p className="font-extrabold text-register">
           Monthly Walay{" "}
-          <span className="urdu block leading-[1.9]" lang="ur">
+          <span className="urdu urdu-word" lang="ur">
             منتھلی والے
           </span>
         </p>
