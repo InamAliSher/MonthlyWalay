@@ -89,3 +89,20 @@ describe("fri evening band/milao fixes", () => {
     expect(merged.walay[0]!.sentMonths).toEqual(["2026-12"]);
   });
 });
+
+describe("sat evening milao honesty", () => {
+  it("unexplained farq WhatsApp text mein residual line jaati hai", () => {
+    const bill = computeBill(seed, "demo-doodh", "2026-12", today)!;
+    const r = milao(seed, "demo-doodh", "2026-12", today, bill.baqiPaisa + 12345)!;
+    expect(r.exact).toBe(false);
+    const text = milaoText(seed.walay[0]!, "2026-12", r, "roman");
+    expect(text).toContain("Itna farq abhi samajh nahi aaya");
+    expect(text).toContain("Rs 123.45");
+  });
+  it("wala kam maange to farq signed negative dikhta hai", () => {
+    const bill = computeBill(seed, "demo-doodh", "2026-12", today)!;
+    const r = milao(seed, "demo-doodh", "2026-12", today, bill.baqiPaisa - 50000)!;
+    const text = milaoText(seed.walay[0]!, "2026-12", r, "roman");
+    expect(text).toContain("-Rs 500");
+  });
+});
