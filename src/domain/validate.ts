@@ -134,6 +134,8 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
       return { ok: false, error: "Wala record sahi nahi." };
     if (w.sortOrder !== undefined && (!isInt(w.sortOrder) || w.sortOrder < -1000 || w.sortOrder > 1_000_000))
       return { ok: false, error: "Wala record sahi nahi." };
+    if (w.address !== undefined && (typeof w.address !== "string" || w.address.length > 120))
+      return { ok: false, error: "Wala record sahi nahi." };
     if (w.whatsapp !== undefined && (typeof w.whatsapp !== "string" || w.whatsapp.length > 20 || !normalizeWa(w.whatsapp)))
       return { ok: false, error: "Wala record sahi nahi." };
     if (typeof w.name === "string" && w.name.length > 80) return { ok: false, error: "Wala naam/type sahi nahi." };
@@ -219,6 +221,7 @@ export function validateState(raw: unknown, today?: string): { ok: true; state: 
       startDate: w.startDate,
       ...(w.archivedAt ? { archivedAt: w.archivedAt } : {}),
       ...(w.whatsapp ? { whatsapp: normalizeWa(w.whatsapp)! } : {}),
+      ...(w.address && cleanText(w.address) ? { address: cleanText(w.address) } : {}),
       sortOrder: Math.min(Math.max(w.sortOrder ?? 99, -1000), 1000)
     })),
     entries: r.entries.map((e) => ({
