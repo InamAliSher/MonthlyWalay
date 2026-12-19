@@ -79,13 +79,7 @@ body {
 }
 .safha {
   background-color: var(--color-paper);
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent 35px,
-    color-mix(in srgb, var(--color-ballpoint) 8%, transparent) 35px,
-    color-mix(in srgb, var(--color-ballpoint) 8%, transparent) 36px
-  );
+  background-image: none;
 }
 .margin-line {
   border-inline-start: 2px solid color-mix(in srgb, var(--color-margin) 55%, transparent);
@@ -440,5 +434,141 @@ footer {
   }
   .lang-switch .urdu {
     padding-inline: 0.12em;
+  }
+}
+
+/* ---- UI overhaul 20 Dec 2026 (taste-skill pastel-consumer, brand
+   palette kept): clean cards on a soft ground, pale preset tints,
+   one large radius, colour on data/status only. Notebook ruled
+   lines and dashed ghost cards retired; money/sync untouched. */
+@theme {
+  --color-paper: #f3f5f1;
+  --color-surface: #ffffff;
+  --color-register: #17573a;
+  --color-ballpoint: #1d4e79;
+  --color-margin: #b23a2a;
+  --color-faint: #4d5a52;
+  --color-rule: #dde5dd;
+}
+:root[data-theme="dark"] {
+  --color-paper: #101713;
+  --color-surface: #1a231d;
+  --color-register: #93d3ae;
+  --color-ballpoint: #9cc4e6;
+  --color-margin: #eda08a;
+  --color-faint: #b3beb2;
+  --color-rule: #2c3a30;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-paper: #101713;
+    --color-surface: #1a231d;
+    --color-register: #93d3ae;
+    --color-ballpoint: #9cc4e6;
+    --color-margin: #eda08a;
+    --color-faint: #b3beb2;
+    --color-rule: #2c3a30;
+  }
+}
+.safha {
+  background-color: var(--color-paper);
+  background-image: none;
+}
+.margin-line {
+  border-inline-start: none;
+}
+header,
+main,
+footer {
+  padding-inline-start: 0;
+}
+.mw-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgb(20 40 28 / 5%);
+}
+.ghost {
+  border: 1px solid var(--color-rule);
+  background: var(--color-surface);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgb(20 40 28 / 5%);
+}
+.stamp {
+  border: none;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  transform: none;
+  background: color-mix(in srgb, currentColor 12%, var(--color-surface));
+  font-size: 0.8rem;
+}
+button,
+input,
+select,
+textarea {
+  border-radius: 12px;
+}
+input,
+select,
+textarea {
+  background: var(--color-surface);
+}
+.rounded-md {
+  border-radius: 14px;
+}
+.sheet {
+  background: var(--color-surface);
+  border-radius: 24px 24px 0 0;
+  border-top: none;
+  box-shadow: 0 -8px 32px rgb(0 0 0 / 18%);
+}
+.lang-switch {
+  border-radius: 999px !important;
+  background: var(--color-surface) !important;
+  border-color: var(--color-rule) !important;
+  padding: 4px;
+}
+.lang-switch button {
+  border-radius: 999px;
+  min-height: 44px;
+}
+nav {
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent) !important;
+  border-top: 1px solid var(--color-rule) !important;
+  backdrop-filter: blur(8px);
+}
+nav button[aria-current="page"] {
+  color: var(--color-register);
+}
+nav button[aria-current="page"] span:last-child {
+  display: none;
+}
+.mw-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 16px;
+}
+.mw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+[role="grid"] button {
+  border-radius: 10px;
+  min-height: 44px;
+}
+@media print {
+  .mw-card,
+  .ghost {
+    box-shadow: none;
+    border: none;
   }
 }

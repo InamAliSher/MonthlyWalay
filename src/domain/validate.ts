@@ -4,6 +4,7 @@ import type { AppState } from "./types";
 
 const PRESETS = ["doodh", "paani", "akhbar", "kaam", "roti", "cable", "van", "other"];
 const KINDS = ["advance", "payment", "bonus", "deduction"];
+const METHODS = ["cash", "jazzcash", "easypaisa", "bank", "raast", "other"];
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const normalizeWa = (input: string): string | null => {
   const ascii = input.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
@@ -148,6 +149,8 @@ export function validateState(
       return { ok: false, error: "Wala record sahi nahi." };
     if (w.openingBaqiPaisa !== undefined && (!isInt(w.openingBaqiPaisa) || Math.abs(w.openingBaqiPaisa) > 100_000_000))
       return { ok: false, error: "Wala record sahi nahi." };
+    if (w.bottlesAtHome !== undefined && (!isInt(w.bottlesAtHome) || w.bottlesAtHome < 0 || w.bottlesAtHome > 1000))
+      return { ok: false, error: "Wala record sahi nahi." };
     if (w.address !== undefined && (typeof w.address !== "string" || w.address.length > 120))
       return { ok: false, error: "Wala record sahi nahi." };
     if (w.whatsapp !== undefined && (typeof w.whatsapp !== "string" || w.whatsapp.length > 20 || !normalizeWa(w.whatsapp)))
@@ -190,7 +193,15 @@ export function validateState(
       const currentPeriod = periodOf(today, typeof raw.billingStartDay === "number" ? raw.billingStartDay : 1);
       if (((w.sentMonths ?? []) as string[]).some((m) => m > currentPeriod)) return { ok: false, error: "Data adhoora hai." };
       if (((w.closedMonths ?? []) as string[]).some((m) => m > currentPeriod)) return { ok: false, error: "Data adhoora hai." };
-      if (((w.pauses ?? []) as { from: string }[]).some((x) => x.from > addDays(today, 1))) return { ok: false, error: "Pause sahi nahi." };
+      // Planned pause may start in the future only with an end
+      // date, within a year; an open-ended future pause would
+      // silently stop charging with no return date.
+      if (
+        ((w.pauses ?? []) as { from: string; to?: string }[]).some(
+          (x) => (x.from > addDays(today, 1) && !x.to) || x.from > addDays(today, 366) || (x.to !== undefined && x.to > addDays(today, 366))
+        )
+      )
+        return { ok: false, error: "Pause sahi nahi." };
     }
   }
   const dayKeys = new Set<string>();
@@ -223,6 +234,7 @@ export function validateState(
     if (typeof m.date !== "string" || !isRealDate(m.date)) return { ok: false, error: "Paisay ki date sahi nahi." };
     if (typeof m.appliesToMonth !== "string" || !isMonthKey(m.appliesToMonth)) return { ok: false, error: "Mahina sahi nahi." };
     if (!KINDS.includes(String(m.kind))) return { ok: false, error: "Paisay ki qisam sahi nahi." };
+    if (m.method !== undefined && !METHODS.includes(String(m.method))) return { ok: false, error: "Paisay record sahi nahi." };
     if (!isInt(m.amountPaisa) || m.amountPaisa <= 0 || m.amountPaisa > 100_000_000) return { ok: false, error: "Raqam had se bahar hai." };
     if (today && m.date > today) return { ok: false, error: "Paisay ki date sahi nahi." };
     if (
@@ -260,6 +272,7 @@ export function validateState(
       ...(w.whatsapp ? { whatsapp: normalizeWa(w.whatsapp)! } : {}),
       ...(w.address && cleanText(w.address) ? { address: cleanText(w.address) } : {}),
       ...(w.openingBaqiPaisa ? { openingBaqiPaisa: w.openingBaqiPaisa } : {}),
+      ...(w.bottlesAtHome ? { bottlesAtHome: w.bottlesAtHome } : {}),
       sortOrder: Math.min(Math.max(w.sortOrder ?? 99, -1000), 1000)
     })),
     entries: r.entries.map((e) => ({
@@ -278,6 +291,7 @@ export function validateState(
       appliesToMonth: m.appliesToMonth,
       kind: m.kind,
       amountPaisa: m.amountPaisa,
+      ...(m.method ? { method: m.method } : {}),
       ...(m.note !== undefined && cleanText(m.note) ? { note: cleanText(m.note) } : {})
     })),
     createdAt: typeof r.createdAt === "string" ? r.createdAt : new Date(0).toISOString(),

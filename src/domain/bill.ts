@@ -125,6 +125,60 @@ export function resumedWala(wala: Wala, today: string): Wala {
   const { pauses: _drop, ...rest } = wala;
   return pauses.length ? { ...rest, pauses } : rest;
 }
+/**
+ * Planned pause for known dates (Eid, safar, ghar band). Money-safe
+ * guards: the range must start today or later (a retroactive pause
+ * would silently un-charge confirmed days), must have an end date,
+ * is capped at 92 days like range-nagha, and never touches a day
+ * that already has an entry. Returns the wala unchanged when the
+ * range is refused, so callers compare identity to show an error.
+ */
+export function plannedPauseWala(wala: Wala, from: string, to: string, today: string, entries: DayEntry[] = []): Wala {
+  if (wala.archivedAt || !isRealDate(from) || !isRealDate(to)) return wala;
+  if (from < today || to < from || daysBetween(from, to) > 92) return wala;
+  if (entries.some((e) => e.walaId === wala.id && e.date >= from && e.date <= to)) return wala;
+  const pauses = normalizePauses([...(wala.pauses ?? []), { from, to }]);
+  return JSON.stringify(pauses) === JSON.stringify(normalizePauses(wala.pauses)) ? wala : { ...wala, pauses };
+}
+
+/** Cancel pause days from `from` onwards (a planned pause called
+ *  off, or the future tail of an open pause). Past pause days and
+ *  confirmed entries are never rewritten. */
+export function cancelPauseFrom(wala: Wala, from: string): Wala {
+  if (!isRealDate(from) || !(wala.pauses ?? []).length) return wala;
+  const pauses = normalizePauses(
+    (wala.pauses ?? []).flatMap((x) => {
+      if (x.to && x.to < from) return [x];
+      if (x.from >= from) return [];
+      const to = addDays(from, -1);
+      return to >= x.from ? [{ from: x.from, to }] : [];
+    })
+  );
+  const { pauses: _drop, ...rest } = wala;
+  return pauses.length ? { ...rest, pauses } : rest;
+}
+
+/** Ghar band: planned pause across every active wala at once.
+ *  Walay with an entry inside the range are skipped, never
+ *  overwritten; the caller reports how many were skipped. */
+export function bulkPlannedPause(
+  state: AppState,
+  from: string,
+  to: string,
+  today: string
+): { state: AppState; applied: number; skipped: number } {
+  let applied = 0;
+  let skipped = 0;
+  const walay = state.walay.map((w) => {
+    if (w.archivedAt) return w;
+    const next = plannedPauseWala(w, from, to, today, state.entries);
+    if (next !== w) applied += 1;
+    else if (!isPausedOn(w, from) || !isPausedOn(w, to)) skipped += 1;
+    return next;
+  });
+  return { state: applied ? { ...state, walay } : state, applied, skipped };
+}
+
 export function pauseOverlapDays(wala: Wala, from: string, to: string): number {
   if (from > to) return 0;
   return normalizePauses(wala.pauses).reduce((sum, x) => {

@@ -2,6 +2,8 @@ export type Lang = "roman" | "ur" | "en";
 export type Preset = "doodh" | "paani" | "akhbar" | "kaam" | "roti" | "cable" | "van" | "other";
 export type RateType = "perUnit" | "fixed";
 export type MoneyKind = "advance" | "payment" | "bonus" | "deduction";
+/** How cash changed hands. Display/receipt only; never changes totals. */
+export type PaymentMethod = "cash" | "jazzcash" | "easypaisa" | "bank" | "raast" | "other";
 
 interface RatePoint {
   from: string; // YYYY-MM-DD
@@ -39,6 +41,9 @@ export interface Wala {
   // arrears). Positive = wala ko dena hai, negative = advance diya
   // hua. Counted once, as pichla baqi from the start period.
   openingBaqiPaisa?: number;
+  /** Empty paani bottles currently at the house. A count only,
+   *  never rupees: no deposit is charged from this number. */
+  bottlesAtHome?: number;
 }
 export interface DayEntry {
   walaId: string;
@@ -55,6 +60,7 @@ export interface MoneyEntry {
   appliesToMonth: string; // YYYY-MM
   kind: MoneyKind;
   amountPaisa: number;
+  method?: PaymentMethod;
   note?: string;
 }
 export interface AppState {

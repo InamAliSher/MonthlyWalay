@@ -339,11 +339,13 @@ const csvCell = (v: string | number): string => {
   return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
-/** Route register for one month, rupees with paisa decimals. */
-export function operatorCsv(state: AppState, month: string, today: string): string {
+/** Month register CSV, rupees with paisa decimals. Shared by the
+ *  operator route and the household Mahina screen; totals come
+ *  from computeBills, never a second calculation. */
+export function monthCsv(state: AppState, month: string, today: string, walay: Wala[]): string {
   const bills = computeBills(state, month, today);
   const rs = (p: number) => (p / 100).toFixed(2);
-  const rows = routeHouses(state).map((w) => {
+  const rows = walay.map((w) => {
     const b = bills.get(w.id)!;
     return [
       w.name,
@@ -362,4 +364,8 @@ export function operatorCsv(state: AppState, month: string, today: string): stri
       .join(",");
   });
   return ["name,address,kul,diye,katauti,pichla_baqi,baqi,aaya,nagha,khali,pause", ...rows].join("\n") + "\n";
+}
+
+export function operatorCsv(state: AppState, month: string, today: string): string {
+  return monthCsv(state, month, today, routeHouses(state));
 }

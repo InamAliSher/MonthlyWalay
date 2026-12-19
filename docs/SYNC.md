@@ -3,7 +3,7 @@
 Status 19 Dec 2026: **live**. Merged to `main`, deployed as a Pages
 Function on the same origin (`/api/sync/v1/...`) backed by D1
 `monthly-walay-sync` (schema applied 19 Dec 2026). Off by default;
-household hisaab only; demo and operator never sync. Production
+personal household hisaab only; demo and operator never sync. Production
 smoke proof (throwaway household create/push/pull/delete) is recorded
 in "Relay deploy" below.
 
@@ -35,7 +35,13 @@ Headless and unit proof is green; real-phone proof is zero.
   household resolves it. Nothing is silently overwritten or dropped.
 - Duplicate-looking payments (same wala/date/amount, different ids)
   are kept and warned about. They may be two real payments.
-- Demo hisaab never syncs; the client refuses in demo mode.
+- Demo hisaab never syncs; the client refuses in demo mode with a
+  typed `demo` error. Settings in demo shows no sync button: it says
+  demo data never goes to the server and offers "Personal hisaab
+  shuru karein", which switches to the personal hisaab where sync
+  lives. Failures are typed (`offline`, `relayMissing`,
+  `pairingMismatch`, `badCode`, `server`, `invalidData`, `demo`) and
+  the UI names the cause; nothing blames the internet generically.
 - JSON backup export/import is unchanged and restores without the
   server. Turning sync off leaves a complete local copy.
 - Language, hide-amounts and onboarding stay per-device.
@@ -101,11 +107,26 @@ with three extra multipart file fields: `_worker.bundle`,
 Confirm project `monthly-walay` and branch `main` through the API
 before uploading, as the helper does.
 
-**Warning:** a later static-only Direct Upload (the plain helper)
-replaces the deployment without the Function and the relay 404s.
-The client treats that as "sync unavailable" and local hisaab keeps
-working, but every deploy from now on must include the bundle fields
-above until the helper is upgraded.
+**Helper upgraded 20 Dec 2026:** the deploy helper now refuses a
+static-only deploy. Build the bundle into one directory, then:
+
+```bash
+mkdir -p /tmp/mw-fn
+npx wrangler pages functions build --outfile /tmp/mw-fn/_worker.bundle \
+  --output-routes-path /tmp/mw-fn/_routes.json \
+  --output-config-path /tmp/mw-fn/functions-filepath-routing-config.json
+python3 ~/workspace/custom-connectors/custom.cloudflare-monthly-walay/bin/pages-upload.py \
+  check-functions /tmp/mw-fn
+python3 ~/workspace/custom-connectors/custom.cloudflare-monthly-walay/bin/pages-upload.py \
+  deploy dist --functions-dir /tmp/mw-fn
+```
+
+The helper validates the `/api/sync/*` route, injects the D1 binding
+and compatibility date into the bundle metadata, PATCHes the project
+binding, and sends the three extra multipart fields. `--static-only`
+remains as an explicit emergency escape; it drops the Function, the
+relay 404s, the client names that cause, and local hisaab keeps
+working.
 
 Smoke test against production with a throwaway household, then
 delete it. Expect 201, `cache-control: no-store`, the dummy op back
@@ -153,7 +174,7 @@ hisaab keeps working; nothing is surprise-billed on the free plan.
 
 ## Proof
 
-`tests/sync.test.ts` (6 tests): demo refusal at every entry point;
+`tests/sync.test.ts` (10 tests) plus error-kind tests in `tests/topnotch.test.ts`: demo refusal at every entry point;
 two devices editing offline and reconnecting in opposite orders
 reaching identical records and baqi (Rs 440); same-day aaya/nagha
 conflict preserved + provisional on both; push retry never duplicates
