@@ -2748,7 +2748,7 @@ function MahinaScreen({
                   {wala.sentMonths.includes(viewMonth) && <span className="stamp text-register">{t(lang, "sent")}</span>}
                   {(wala.closedMonths ?? []).includes(viewMonth) && <span className="stamp text-margin">{t(lang, "mahinaBandShuda")}</span>}
                 </div>
-                <div className="tabular mt-1 grid grid-cols-3 gap-2 text-sm">
+                <div className="tabular mt-1 grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2 text-sm">
                   <span className="min-w-0">
                     <span className="block text-xs text-ballpoint">{t(lang, "kul")}</span>
                     <span className="block font-semibold whitespace-nowrap" dir="ltr">

@@ -401,7 +401,16 @@ function monthTotals(
   const periodDays = daysBetween(start, end) + 1;
   const fixedSpanFrom = wala.startDate > start ? wala.startDate : start;
   const fixedSpanTo = wala.archivedAt && wala.archivedAt < end ? wala.archivedAt : end;
-  const fixedPausedDays = wala.rateType === "fixed" ? pauseOverlapNormalized(normalizedPauses, fixedSpanFrom, fixedSpanTo, today) : 0;
+  // Fixed pause deducts scheduled working days only: pausing a
+  // kaam wali on her Sunday off must not cut the salary.
+  const fixedPausedDates =
+    wala.rateType === "fixed"
+      ? eachDate(fixedSpanFrom, fixedSpanTo).filter(
+          (d) => isRoutineDay(wala, d) && normalizedPauses.some((x) => d >= x.from && (x.to ? d <= x.to : d <= today))
+        )
+      : [];
+  const fixedPausedDays = fixedPausedDates.length;
+  const periodScheduledDays = eachDate(start, end).filter((d) => isRoutineDay(wala, d)).length;
   if (wala.rateType === "fixed") {
     const wholeMonthArchivedGap = gapRanges.some(([from, to]) => from <= fixedSpanFrom && to > end);
     const active = wala.startDate <= end && (!wala.archivedAt || wala.archivedAt >= start) && !wholeMonthArchivedGap;
@@ -412,11 +421,13 @@ function monthTotals(
       // every active day charges nothing. Start/archive mid-period
       // still charges the agreed period in full, as before.
       fixedFull = rateAt(wala, fixedSpanFrom);
-      const activeSpanDays = Math.max(0, daysBetween(fixedSpanFrom, fixedSpanTo) + 1);
+      const activeScheduledDays = eachDate(fixedSpanFrom, fixedSpanTo).filter((d) => isRoutineDay(wala, d)).length;
       fixed =
-        fixedPausedDays >= activeSpanDays && activeSpanDays > 0
+        fixedPausedDays >= activeScheduledDays && activeScheduledDays > 0
           ? 0
-          : Math.round((fixedFull * (periodDays - Math.min(fixedPausedDays, periodDays))) / periodDays);
+          : periodScheduledDays > 0
+            ? Math.round((fixedFull * (periodScheduledDays - Math.min(fixedPausedDays, periodScheduledDays))) / periodScheduledDays)
+            : fixedFull;
       charges += fixed;
     }
   }
@@ -457,9 +468,7 @@ function monthTotals(
     periodDays,
     scheduledDays: light ? 0 : routine.length,
     pausedDays:
-      wala.rateType === "fixed"
-        ? pauseOverlapNormalized(normalizedPauses, fixedSpanFrom, rangeEnd < fixedSpanTo ? rangeEnd : fixedSpanTo)
-        : pausedDates.length,
+      wala.rateType === "fixed" ? fixedPausedDates.filter((d) => d <= rangeEnd).length : pausedDates.length,
     pausedDates,
     aayaDays: aaya,
     naghaDays: nagha,
