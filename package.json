@@ -18,7 +18,7 @@
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "lint": "oxlint --deny-warnings src tests vite.config.ts",
+    "lint": "oxlint --deny-warnings src tests worker functions vite.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run lint && npm run test && npm run build"

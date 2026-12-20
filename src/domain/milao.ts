@@ -109,9 +109,23 @@ function candidatesFor(state: AppState, wala: Wala, bill: Bill, month: string, t
     if (bill.segments.length > 1) {
       const first = bill.segments[0]!.ratePaisa;
       const last = bill.segments[bill.segments.length - 1]!.ratePaisa;
-      const totalQty = bill.segments.reduce((s, seg) => s + seg.qtyMilli, 0);
-      const atOld = entryAmountPaisa(totalQty, first) - bill.chargesPaisa;
-      const atNew = entryAmountPaisa(totalQty, last) - bill.chargesPaisa;
+      // Daily rounding, exactly as the bill charges: total-qty x
+      // rate rounded once was off by a paisa per day on rates like
+      // Rs 33.33 at 1.5 litre, so a true old-rate kul never matched
+      // exactly and milao reported it unexplained.
+      const charged = [...byDate.values()].filter(
+        (e) =>
+          e.status === "aaya" &&
+          e.date >= bill.periodStart &&
+          e.date <= bill.periodEnd &&
+          e.date <= today &&
+          e.date >= wala.startDate &&
+          (!wala.archivedAt || e.date <= wala.archivedAt)
+      );
+      const atRate = (rate: number) =>
+        charged.reduce((s, e) => s + entryAmountPaisa(e.qtyMilli ?? wala.defaultQtyMilli, rate), 0) - bill.chargesPaisa;
+      const atOld = atRate(first);
+      const atNew = atRate(last);
       if (atOld) out.push({ kind: "oldRate", amountPaisa: atOld });
       if (atNew) out.push({ kind: "newRate", amountPaisa: atNew });
     }

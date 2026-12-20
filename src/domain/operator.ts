@@ -1,5 +1,6 @@
 import { computeBills, isScheduled, rateAt, type Bill } from "./bill";
-import { addMonths, daysInMonth, eachDate, monthOf, monthStart, pad, periodOf, yesterdayOf } from "./dates";
+import { addMonths, daysInMonth, eachDate, isMonthKey, isRealDate, monthOf, monthStart, pad, periodOf, yesterdayOf } from "./dates";
+import { normalizeWhatsapp } from "./share";
 import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
 
 /** Caps mirror validateState, so operator edits can never write
@@ -186,6 +187,11 @@ export function editHouse(state: AppState, id: string, edit: HouseEdit): AppStat
   )
     return null;
   if (!state.walay.some((w) => w.id === id)) return null;
+  // WhatsApp must normalize to a Pakistan mobile or the next load
+  // rejects the whole house in salvage; the UI checks too, but the
+  // caps promise above is this module's to keep.
+  const whatsapp = edit.whatsapp?.trim() ? normalizeWhatsapp(edit.whatsapp) : undefined;
+  if (edit.whatsapp?.trim() && !whatsapp) return null;
   return {
     ...state,
     walay: state.walay.map((w) => {
@@ -197,7 +203,7 @@ export function editHouse(state: AppState, id: string, edit: HouseEdit): AppStat
         defaultQtyMilli: edit.defaultQtyMilli,
         ...(edit.openingBaqiPaisa ? { openingBaqiPaisa: edit.openingBaqiPaisa } : {}),
         ...(edit.address?.trim() ? { address: edit.address.trim().slice(0, OPERATOR_CAPS.address) } : {}),
-        ...(edit.whatsapp ? { whatsapp: edit.whatsapp } : {})
+        ...(whatsapp ? { whatsapp } : {})
       };
     })
   };
@@ -212,7 +218,7 @@ export function editHouse(state: AppState, id: string, edit: HouseEdit): AppStat
 export function changeHouseRate(state: AppState, id: string, ratePaisa: number, from: string, today: string): AppState | null {
   const wala = state.walay.find((w) => w.id === id);
   if (!wala || !Number.isSafeInteger(ratePaisa) || ratePaisa < 0 || ratePaisa > OPERATOR_CAPS.ratePaisa) return null;
-  if (from > today || from < wala.startDate) return null;
+  if (!isRealDate(from) || !isRealDate(today) || from > today || from < wala.startDate) return null;
   const rest = wala.rateHistory.filter((r) => r.from !== from);
   if (rest.length >= OPERATOR_CAPS.rateHistory) return null;
   const nextFrom = wala.rateHistory.find((r) => r.from > from)?.from;
@@ -227,12 +233,16 @@ export function changeHouseRate(state: AppState, id: string, ratePaisa: number, 
   };
 }
 
-/** Mark a month sent, deduped and capped like the household side. */
+/** Mark a month sent, deduped and capped like the household side.
+ *  A malformed month key would make the next load drop the house. */
 export function markSent(state: AppState, id: string, month: string): AppState {
+  if (!isMonthKey(month)) return state;
   return {
     ...state,
     walay: state.walay.map((w) =>
-      w.id === id && !w.sentMonths.includes(month) ? { ...w, sentMonths: [...w.sentMonths, month].slice(-OPERATOR_CAPS.sentMonths) } : w
+      w.id === id && !w.sentMonths.includes(month)
+        ? { ...w, sentMonths: [...w.sentMonths, month].sort().slice(-OPERATOR_CAPS.sentMonths) }
+        : w
     )
   };
 }
@@ -294,6 +304,7 @@ export function operatorTotals(state: AppState, month: string, today: string): O
 
 /** Confirm every scheduled, unrecorded house on the route for a date. */
 export function confirmRoute(state: AppState, date: string): AppState {
+  if (!isRealDate(date)) return state;
   const have = new Set(state.entries.filter((e) => e.date === date).map((e) => e.walaId));
   const add: DayEntry[] = routeHouses(state)
     .filter((w) => w.rateType === "perUnit" && isScheduled(w, date) && !have.has(w.id) && date >= w.startDate)
@@ -314,10 +325,13 @@ export function confirmRoute(state: AppState, date: string): AppState {
 export function routeLoad(state: AppState, date: string): { unitLabel: string; qtyMilli: number }[] {
   const byUnit = new Map<string, number>();
   for (const w of routeHouses(state)) {
-    if (w.rateType !== "perUnit" || !isScheduled(w, date) || date < w.startDate) continue;
+    if (w.rateType !== "perUnit" || date < w.startDate) continue;
     const e = state.entries.find((x) => x.walaId === w.id && x.date === date);
     if (e?.status === "nagha") continue;
-    if (!e && (w.pauses ?? []).some((p) => date >= p.from && (!p.to || date <= p.to))) continue;
+    // A confirmed aaya loads even off-schedule or inside a pause
+    // (the bill charges it too); only unrecorded houses need the
+    // routine/paused check for the andaza.
+    if (!e && !isScheduled(w, date)) continue;
     const qty = e?.qtyMilli ?? w.defaultQtyMilli;
     byUnit.set(w.unitLabel, (byUnit.get(w.unitLabel) ?? 0) + qty);
   }

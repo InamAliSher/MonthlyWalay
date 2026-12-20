@@ -371,27 +371,82 @@ export function salvageState(raw: unknown): SalvageResult | null {
     } else dropped += 1;
   }
   dropped += Math.max(0, raw.walay.length - 100);
+  // Entry/money salvage checks mirror validateState's record rules
+  // directly. Probing each record through validateState revalidated
+  // and copied the owner wala (up to 240 history points) every time:
+  // a near-cap corrupt state froze salvage for ~47 seconds. The
+  // whole-state validate below still has the final word.
+  const keptWalaIds = new Set(walay.map((w) => (w as { id: string }).id));
   const entries: unknown[] = [];
   const seenDay = new Set<string>();
   for (const e of raw.entries.slice(0, 50_000)) {
+    const ok =
+      isObj(e) &&
+      typeof e.walaId === "string" &&
+      keptWalaIds.has(e.walaId) &&
+      typeof e.date === "string" &&
+      isRealDate(e.date) &&
+      (e.status === "aaya" || e.status === "nagha") &&
+      (e.qtyMilli === undefined || (isInt(e.qtyMilli) && e.qtyMilli > 0 && e.qtyMilli <= 10_000_000)) &&
+      (e.ratePaisa === undefined || (isInt(e.ratePaisa) && e.ratePaisa >= 0 && e.ratePaisa <= 100_000_000)) &&
+      (e.note === undefined || (typeof e.note === "string" && e.note.length <= 200));
     const key = isObj(e) ? `${String(e.walaId)}|${String(e.date)}` : "";
-    const owner = walay.filter((w) => isObj(w) && isObj(e) && w.id === e.walaId);
-    const probe = validateState({ ...shell, walay: owner, entries: [e], money: [] });
-    if (probe.ok && !seenDay.has(key)) {
+    if (ok && !seenDay.has(key)) {
       seenDay.add(key);
-      entries.push(probe.state.entries[0]);
+      const rec = e as { walaId: string; date: string; status: string; qtyMilli?: number; ratePaisa?: number; note?: string };
+      entries.push({
+        walaId: rec.walaId,
+        date: rec.date,
+        status: rec.status,
+        ...(rec.status === "aaya" && rec.qtyMilli !== undefined ? { qtyMilli: rec.qtyMilli } : {}),
+        ...(rec.status === "aaya" && rec.ratePaisa !== undefined ? { ratePaisa: rec.ratePaisa } : {}),
+        ...(rec.note !== undefined && cleanText(rec.note) ? { note: cleanText(rec.note) } : {})
+      });
     } else dropped += 1;
   }
   dropped += Math.max(0, raw.entries.length - 50_000);
   const money: unknown[] = [];
   const seenMoney = new Set<string>();
   for (const m of raw.money.slice(0, 20_000)) {
+    const ok =
+      isObj(m) &&
+      typeof m.id === "string" &&
+      /^[A-Za-z0-9_-]{1,64}$/.test(m.id) &&
+      typeof m.walaId === "string" &&
+      keptWalaIds.has(m.walaId) &&
+      (m.note === undefined || (typeof m.note === "string" && m.note.length <= 200)) &&
+      typeof m.date === "string" &&
+      isRealDate(m.date) &&
+      typeof m.appliesToMonth === "string" &&
+      isMonthKey(m.appliesToMonth) &&
+      KINDS.includes(String(m.kind)) &&
+      (m.method === undefined || METHODS.includes(String(m.method))) &&
+      isInt(m.amountPaisa) &&
+      m.amountPaisa > 0 &&
+      m.amountPaisa <= 100_000_000;
     const id = isObj(m) && typeof m.id === "string" ? m.id : "";
-    const owner = walay.filter((w) => isObj(w) && isObj(m) && w.id === m.walaId);
-    const probe = validateState({ ...shell, walay: owner, entries: [], money: [m] });
-    if (probe.ok && !seenMoney.has(id)) {
+    if (ok && !seenMoney.has(id)) {
       seenMoney.add(id);
-      money.push(probe.state.money[0]);
+      const rec = m as {
+        id: string;
+        walaId: string;
+        date: string;
+        appliesToMonth: string;
+        kind: string;
+        amountPaisa: number;
+        method?: string;
+        note?: string;
+      };
+      money.push({
+        id: rec.id,
+        walaId: rec.walaId,
+        date: rec.date,
+        appliesToMonth: rec.appliesToMonth,
+        kind: rec.kind,
+        amountPaisa: rec.amountPaisa,
+        ...(rec.method ? { method: rec.method } : {}),
+        ...(rec.note !== undefined && cleanText(rec.note) ? { note: cleanText(rec.note) } : {})
+      });
     } else dropped += 1;
   }
   dropped += Math.max(0, raw.money.length - 20_000);

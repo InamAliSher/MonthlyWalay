@@ -61,7 +61,7 @@ export default defineConfig({
         scope: "/",
         display: "standalone",
         background_color: "#F3F5F1",
-        theme_color: "#17573A",
+        theme_color: "#1E4634",
         shortcuts: [
           { name: "Aaj ka hisaab", short_name: "Aaj", url: "/#/aaj" },
           { name: "Mahina", short_name: "Mahina", url: "/#/mahina" },
@@ -99,7 +99,17 @@ export default defineConfig({
         // are core flows (route hisaab, card image) and must open
         // offline first time, not only after a lucky online visit.
         globIgnores: ["**/*vietnamese*", "**/*latin-ext*", "**/noto-nastaliq-urdu-latin-*", "og.png", "fonts/**", "icons/**", "about.html", "about.css", "assets/404.html"],
-        runtimeCaching: [{ urlPattern: /\/assets\/.*\.js$/, handler: "StaleWhileRevalidate", options: { cacheName: "mw-js" } }],
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/.*\.js$/,
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "mw-js",
+              expiration: { maxEntries: 32, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [200] }
+            }
+          }
+        ],
         maximumFileSizeToCacheInBytes: 900000
       }
     })

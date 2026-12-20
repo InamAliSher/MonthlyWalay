@@ -288,4 +288,17 @@ footer a {
   }
 }
 
-.skip{position:absolute;left:-9999px}.skip:focus{left:1rem;top:1rem;position:fixed;background:#fff;padding:.7rem 1rem;z-index:9}
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+.skip:focus {
+  left: 1rem;
+  top: 1rem;
+  position: fixed;
+  background: var(--paper);
+  color: var(--ink);
+  outline: 3px solid var(--ballpoint);
+  padding: 0.7rem 1rem;
+  z-index: 9;
+}

@@ -69,6 +69,14 @@ const json = (body: unknown, status = 200, extraHeaders: Record<string, string> 
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
+      // Pages _headers does not apply to Function responses, so the
+      // relay carries its own hardening. JSON only: nothing may
+      // frame, script or form-post this response.
+      "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "x-frame-options": "DENY",
+      "cross-origin-opener-policy": "same-origin",
+      "strict-transport-security": "max-age=31536000; includeSubDomains",
+      "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
       ...extraHeaders
     }
   });
@@ -93,6 +101,11 @@ function timingSafeEqual(a: string, b: string): boolean {
 type JsonBody = { ok: true; value: unknown } | { ok: false; response: Response };
 
 async function readJsonBody(request: Request, maxBytes: number): Promise<JsonBody> {
+  // JSON only. A cross-site form can only send text/plain or
+  // form encodings, so this also keeps simple requests from
+  // creating junk households. The real client always sends JSON.
+  const contentType = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (contentType !== "application/json") return { ok: false, response: fail(415, "unsupported_media_type") };
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > maxBytes) return { ok: false, response: fail(413, "payload_too_large") };
   const text = await request.text();

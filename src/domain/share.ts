@@ -61,7 +61,9 @@ export function moneyLine(m: MoneyEntry, lang: Lang, hide = false): string {
   const kind = t(lang, m.kind === "advance" ? "advance" : m.kind === "payment" ? "adaigi" : m.kind === "bonus" ? "bonus" : "kamDiye");
   const bits = [dateLabel(m.date, lang), kind, formatRs(m.amountPaisa, hide)];
   if (m.method) bits.push(methodLabel(lang, m.method));
-  if (m.note && cleanName(m.note)) bits.push(cleanName(m.note));
+  // Hidden amounts must hide the note too: free text like
+  // "5000 cash diya" leaks exactly what hideAmounts protects.
+  if (!hide && m.note && cleanName(m.note)) bits.push(cleanName(m.note));
   return bits.join(" · ");
 }
 

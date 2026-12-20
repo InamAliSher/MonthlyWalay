@@ -74,8 +74,11 @@ const dedupeSchedule = (history: Wala["scheduleHistory"]) =>
 const baseHistory = (wala: Wala) =>
   wala.scheduleHistory.length === 0 ? [{ from: wala.startDate, days: wala.schedule }] : wala.scheduleHistory;
 
-/** Archive from tomorrow: today still counts, gap starts next day. */
+/** Archive from tomorrow: today still counts, gap starts next day.
+ *  Already archived is a no-op: re-archiving moved archivedAt
+ *  forward and let gap-period entries charge as off-schedule. */
 export function archivedWala(wala: Wala, today: string): Wala {
+  if (wala.archivedAt || !isRealDate(today)) return wala;
   return {
     ...wala,
     // Archiving ends any open pause at the archive date, so a
@@ -85,8 +88,11 @@ export function archivedWala(wala: Wala, today: string): Wala {
     scheduleHistory: dedupeSchedule([...baseHistory(wala), { from: addDays(today, 1), days: [] }])
   };
 }
-/** Restore from today; the archived interval stays a gap. */
+/** Restore from today; the archived interval stays a gap.
+ *  Not archived is a no-op: restoring an active wala rewrote its
+ *  schedule history and could erase a future archive-gap point. */
 export function restoredWala(wala: Wala, today: string): Wala {
+  if (!wala.archivedAt || !isRealDate(today) || today < wala.archivedAt) return wala;
   const { archivedAt: _drop, ...rest } = wala;
   return {
     ...rest,
@@ -110,7 +116,7 @@ export const normalizePauses = (pauses: PauseInterval[] = []): PauseInterval[] =
 export const isPausedOn = (wala: Wala, date: string): boolean => (wala.pauses ?? []).some((x) => date >= x.from && (!x.to || date <= x.to));
 export const openPause = (wala: Wala): PauseInterval | undefined => (wala.pauses ?? []).find((x) => !x.to);
 export function pausedWala(wala: Wala, from: string): Wala {
-  if (wala.archivedAt || openPause(wala)) return wala;
+  if (wala.archivedAt || openPause(wala) || !isRealDate(from) || from < wala.startDate) return wala;
   return { ...wala, pauses: normalizePauses([...(wala.pauses ?? []), { from }]) };
 }
 export function resumedWala(wala: Wala, today: string): Wala {
@@ -179,9 +185,9 @@ export function bulkPlannedPause(
   return { state: applied ? { ...state, walay } : state, applied, skipped };
 }
 
-export function pauseOverlapDays(wala: Wala, from: string, to: string, today?: string): number {
+function pauseOverlapNormalized(pauses: PauseInterval[], from: string, to: string, today?: string): number {
   if (from > to) return 0;
-  return normalizePauses(wala.pauses).reduce((sum, x) => {
+  return pauses.reduce((sum, x) => {
     const a = x.from > from ? x.from : from;
     // Open pause: only days already lived count. Counting to period
     // end dropped a fixed bill the day pause started, then jumped
@@ -190,6 +196,10 @@ export function pauseOverlapDays(wala: Wala, from: string, to: string, today?: s
     const b = !x.to || x.to > cap ? cap : x.to;
     return sum + (a <= b ? daysBetween(a, b) + 1 : 0);
   }, 0);
+}
+
+export function pauseOverlapDays(wala: Wala, from: string, to: string, today?: string): number {
+  return pauseOverlapNormalized(normalizePauses(wala.pauses), from, to, today);
 }
 
 /**
@@ -216,11 +226,14 @@ export function toggledClosedMonths(wala: Wala, month: string): string[] {
   const closed = wala.closedMonths ?? [];
   return closed.includes(month) ? closed.filter((m) => m !== month) : [...new Set([...closed, month])].sort().slice(-240);
 }
-/** Khali bhar dein: only dates still blank, never a duplicate day. */
+/** Khali bhar dein: only scheduled dates still blank, never a
+ *  duplicate day. Duplicate or off-schedule dates in the input
+ *  used to write duplicate/off-routine aaya entries that charged
+ *  and then failed validation on the next load. */
 export function fillBlankEntries(state: AppState, wala: Wala, dates: string[]): AppState["entries"] {
   const existing = new Set(state.entries.filter((e) => e.walaId === wala.id).map((e) => e.date));
-  const added = dates
-    .filter((date) => !existing.has(date) && !isPausedOn(wala, date))
+  const added = [...new Set(dates)]
+    .filter((date) => isRealDate(date) && !existing.has(date) && isScheduled(wala, date))
     .map((date) => ({
       walaId: wala.id,
       date,
@@ -317,7 +330,10 @@ function monthTotals(
   monthMoney: MoneyEntry[],
   gapRanges: [string, string][],
   startDay = 1,
-  light = false
+  light = false,
+  // Normalized once per bill: the pichla walk calls this per month,
+  // and re-sorting up to 240 pauses every month froze crafted states.
+  normalizedPauses: PauseInterval[] = normalizePauses(wala.pauses)
 ) {
   const start = periodStart(month, startDay);
   const end = periodEnd(month, startDay);
@@ -385,7 +401,7 @@ function monthTotals(
   const periodDays = daysBetween(start, end) + 1;
   const fixedSpanFrom = wala.startDate > start ? wala.startDate : start;
   const fixedSpanTo = wala.archivedAt && wala.archivedAt < end ? wala.archivedAt : end;
-  const fixedPausedDays = wala.rateType === "fixed" ? pauseOverlapDays(wala, fixedSpanFrom, fixedSpanTo, today) : 0;
+  const fixedPausedDays = wala.rateType === "fixed" ? pauseOverlapNormalized(normalizedPauses, fixedSpanFrom, fixedSpanTo, today) : 0;
   if (wala.rateType === "fixed") {
     const wholeMonthArchivedGap = gapRanges.some(([from, to]) => from <= fixedSpanFrom && to > end);
     const active = wala.startDate <= end && (!wala.archivedAt || wala.archivedAt >= start) && !wholeMonthArchivedGap;
@@ -442,7 +458,7 @@ function monthTotals(
     scheduledDays: light ? 0 : routine.length,
     pausedDays:
       wala.rateType === "fixed"
-        ? pauseOverlapDays(wala, fixedSpanFrom, rangeEnd < fixedSpanTo ? rangeEnd : fixedSpanTo)
+        ? pauseOverlapNormalized(normalizedPauses, fixedSpanFrom, rangeEnd < fixedSpanTo ? rangeEnd : fixedSpanTo)
         : pausedDates.length,
     pausedDates,
     aayaDays: aaya,
@@ -496,9 +512,10 @@ function billFor(state: AppState, wala: Wala, month: string, today: string, inde
   const entriesByMonth = index.entries.get(wala.id) ?? new Map<string, DayEntry[]>();
   const moneyByMonth = index.money.get(wala.id) ?? new Map<string, MoneyEntry[]>();
   const gapRanges = archiveGapRanges(wala);
+  const normalizedPauses = normalizePauses(wala.pauses);
   const startDay = billingStartDayOf(state);
   const totalsFor = (m: string, light = false) =>
-    monthTotals(wala, m, today, entriesByMonth.get(m) ?? [], moneyByMonth.get(m) ?? [], gapRanges, startDay, light);
+    monthTotals(wala, m, today, entriesByMonth.get(m) ?? [], moneyByMonth.get(m) ?? [], gapRanges, startDay, light, normalizedPauses);
   const cur = totalsFor(month);
   // pichla baqi: opening baqi plus cumulative earlier months.
   // Guard caps the walk at 600 months (50 years) so a corrupt or

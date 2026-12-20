@@ -1,3 +1,4 @@
+import { normalizePauses } from "./bill";
 import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
 
 // Three-way merge for two tabs editing the same local hisaab.
@@ -6,7 +7,7 @@ import type { AppState, DayEntry, MoneyEntry, Wala } from "./types";
 // side and untouched on the other stays deleted; a record changed
 // on both sides goes to the tab with the newer updatedAt
 // (last writer). Records added on either side survive.
-const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const eq = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 function mergeRecords<T>(base: T[], local: T[], remote: T[], key: (r: T) => string, localNewer: boolean): T[] {
   const b = new Map(base.map((r) => [key(r), r]));
@@ -69,25 +70,39 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
       return localNewer ? l[k] : r[k];
     };
     const closedMonths = mergeMonths(b.closedMonths, l.closedMonths, r.closedMonths);
+    // Histories and pauses merge point by point, not whole-array
+    // last-writer: a rate point added in one tab and a different
+    // rate point (or pause) added in the other both survive.
+    // Whole-array merge silently dropped one tab's rate change,
+    // rewriting every bill after it. Over the validator cap the
+    // newer side wins whole, so the merged state stays loadable.
+    const mergeHistory = <T extends { from: string }>(bv: T[], lv: T[], rv: T[]): T[] => {
+      if (eq(lv, bv)) return rv;
+      if (eq(rv, bv)) return lv;
+      const merged = mergeRecords<T>(bv, lv, rv, (x) => x.from, localNewer).sort((x, y) => x.from.localeCompare(y.from));
+      return merged.length > 240 ? (localNewer ? lv : rv) : merged;
+    };
     const merged: Wala = {
       id: w.id,
       preset: field("preset"),
       name: field("name"),
       rateType: field("rateType"),
       unitLabel: field("unitLabel"),
-      rateHistory: field("rateHistory"),
+      rateHistory: mergeHistory(b.rateHistory, l.rateHistory, r.rateHistory),
       defaultQtyMilli: field("defaultQtyMilli"),
       qtyStepMilli: field("qtyStepMilli"),
       schedule: field("schedule"),
-      scheduleHistory: field("scheduleHistory"),
+      scheduleHistory: mergeHistory(b.scheduleHistory, l.scheduleHistory, r.scheduleHistory),
       startDate: field("startDate"),
       sentMonths: mergeMonths(b.sentMonths, l.sentMonths, r.sentMonths),
       sortOrder: field("sortOrder")
     };
     const archivedAt = field("archivedAt");
     if (archivedAt) merged.archivedAt = archivedAt;
-    const pauses = field("pauses");
-    if (pauses?.length) merged.pauses = pauses;
+    const pauses = normalizePauses(
+      mergeRecords(b.pauses ?? [], l.pauses ?? [], r.pauses ?? [], (x) => `${x.from}|${x.to ?? ""}`, localNewer)
+    );
+    if (pauses.length) merged.pauses = pauses;
     const whatsapp = field("whatsapp");
     if (whatsapp) merged.whatsapp = whatsapp;
     const address = field("address");
@@ -102,13 +117,25 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
     if (closedMonths.length) merged.closedMonths = closedMonths;
     return merged;
   });
+  const mergedEntries = mergeRecords<DayEntry>(base.entries, local.entries, remote.entries, (e) => `${e.walaId}|${e.date}`, localNewer);
+  const mergedMoney = mergeRecords<MoneyEntry>(base.money, local.money, remote.money, (m) => m.id, localNewer);
+  // A wala deleted in one tab while the other tab added a payment
+  // or day for it: the records survive the merge, so the wala must
+  // too. Filtering orphans silently deleted that money.
   const walaIds = new Set(walay.map((w) => w.id));
-  const entries = mergeRecords<DayEntry>(base.entries, local.entries, remote.entries, (e) => `${e.walaId}|${e.date}`, localNewer).filter(
-    (e) => walaIds.has(e.walaId)
-  );
-  const money = mergeRecords<MoneyEntry>(base.money, local.money, remote.money, (m) => m.id, localNewer).filter((m) =>
-    walaIds.has(m.walaId)
-  );
+  for (const rec of [...mergedEntries, ...mergedMoney]) {
+    if (walaIds.has(rec.walaId) || walay.length >= 100) continue;
+    const restored =
+      local.walay.find((w) => w.id === rec.walaId) ??
+      remote.walay.find((w) => w.id === rec.walaId) ??
+      base.walay.find((w) => w.id === rec.walaId);
+    if (restored) {
+      walay.push(restored);
+      walaIds.add(restored.id);
+    }
+  }
+  const entries = mergedEntries.filter((e) => walaIds.has(e.walaId));
+  const money = mergedMoney.filter((m) => walaIds.has(m.walaId));
   return {
     version: 1,
     lang: scalar("lang"),
@@ -121,7 +148,7 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
     walay,
     entries,
     money,
-    createdAt: base.createdAt <= local.createdAt && base.createdAt <= remote.createdAt ? base.createdAt : local.createdAt,
+    createdAt: [base.createdAt, local.createdAt, remote.createdAt].sort()[0]!,
     updatedAt: localNewer ? local.updatedAt : remote.updatedAt
   };
 }
