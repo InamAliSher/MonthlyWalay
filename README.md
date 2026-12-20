@@ -232,7 +232,7 @@ tested on its own:
 merge (cross-tab), share, seed, operator, pin, backupCrypto, dates
 and money; `src/i18n.ts` holds every string.
 
-155 tests (Vitest, with fast-check property tests on the money rules)
+176 tests (Vitest, with fast-check property tests on the money rules)
 run in `npm run check` and in CI on every push. One honest weakness:
 `src/App.tsx` is a single large file. That was a 72-hour choice to keep
 the screens in one place while the domain logic stayed separate and
@@ -258,7 +258,7 @@ squash, no backdating.
 
 Urdu script is included, but the wording has not had a completed
 real-phone proofread, so it is not claimed final.
-Demo video follows the Sunday freeze.
+Demo video is prepared for the Sunday submission; the public link will be added here once it is uploaded.
 
 ## Licence, security, contributing
 
