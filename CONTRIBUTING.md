@@ -12,8 +12,9 @@ The house rules, whenever you contribute:
   civil dates. Khali days never charge quietly.
 - Never claim a market rate, a first, or an only. Competitors exist and
   the README says what is actually different.
-- No backend, analytics, accounts or third-party scripts without a
-  privacy discussion first. The hisaab stays in the browser.
+- No new backend, analytics, accounts or third-party scripts without a
+  privacy discussion first. Hisaab is local-first; optional encrypted
+  sync (off by default, personal hisaab only) is the one shipped relay.
 - Run the gate before asking for a merge:
 
 ```bash

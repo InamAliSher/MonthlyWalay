@@ -136,8 +136,10 @@ describe("pause and resume", () => {
     });
     const bill = computeBill(state({ walay: [fixed] }), "w1", "2026-12", "2026-12-31")!;
     expect(bill.fixedFullPaisa).toBe(3100000);
-    expect(bill.fixedPausedDays).toBe(10);
-    expect(bill.fixedPaisa).toBe(2100000);
+    expect(bill.fixedPausedDays).toBe(9); // 1-10 Dec minus Sunday 6th (off day)
+    expect(bill.fixedPaisa).toBe(2066667); // 27 scheduled days in Dec
+    const sundayOnly = { ...fixed, pauses: [{ from: "2026-12-06", to: "2026-12-06" }] };
+    expect(computeBill(state({ walay: [sundayOnly] }), "w1", "2026-12", "2026-12-31")?.fixedPaisa).toBe(3100000);
     const whole = { ...fixed, pauses: [{ from: "2026-12-01", to: "2026-12-31" }] };
     expect(computeBill(state({ walay: [whole] }), "w1", "2026-12", "2026-12-31")?.fixedPaisa).toBe(0);
   });
