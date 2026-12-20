@@ -767,7 +767,7 @@ export default function App() {
         <header className="border-b-2 border-register/25 pb-2 print:hidden">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h1 ref={headingRef} tabIndex={-1} className="flex min-w-0 items-baseline gap-x-2 text-[20px] leading-none font-extrabold whitespace-nowrap text-register">
+              <h1 ref={headingRef} tabIndex={-1} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-[20px] leading-none font-extrabold text-register">
                 Monthly Walay
                 <span className="urdu urdu-word font-normal" lang="ur">
                   منتھلی والے
@@ -775,9 +775,9 @@ export default function App() {
               </h1>
               <p className="-mt-1 text-[12px] leading-tight text-ballpoint">{t(lang, "tagline")}</p>
             </div>
-            {mode === "demo" && <span className="stamp shrink-0 text-xs text-margin">{t(lang, "demo")}</span>}
+            {mode === "demo" && <span className="stamp stamp-demo shrink-0 text-xs">{t(lang, "demo")}</span>}
           </div>
-          <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div
               role="radiogroup"
               onKeyDown={radioKeys}
@@ -837,7 +837,7 @@ export default function App() {
               >
                 {t(lang, "startOwn")}
               </button>
-              <details className="text-[11px] leading-tight text-faint">
+              <details className="text-xs leading-tight text-faint">
                 <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-ballpoint">{t(lang, "seedhiBaat")}</summary>
                 <p className="pb-1">
                   {t(lang, "trustLine")} {t(lang, "demoSeparate")}
@@ -1337,7 +1337,7 @@ function PinLockScreen({
               {error}
             </p>
           )}
-          <button disabled={busy} className="mt-4 min-h-12 w-full rounded-md bg-register font-extrabold text-paper disabled:opacity-40">
+          <button disabled={busy} className="mt-4 min-h-12 w-full rounded-md bg-register font-extrabold text-paper disabled:opacity-55">
             {t(lang, useRecovery ? "recoveryUse" : "unlock")}
           </button>
           <button
@@ -1501,7 +1501,7 @@ function AajScreen(props: {
         >
           <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
-        <h2 className="min-w-0 flex-1 px-1 text-center text-[15px] font-extrabold whitespace-nowrap text-register sm:text-lg">
+        <h2 className="min-w-0 flex-1 px-1 text-center text-[15px] font-extrabold break-words text-register sm:text-lg">
           {viewDate === props.today ? `${t(lang, "today")} · ` : ""}
           {dateLabel(viewDate, lang)}
         </h2>
@@ -1566,7 +1566,7 @@ function AajScreen(props: {
                   <span className="block break-words font-semibold" dir="auto">
                     {displayName(wala, lang)}
                   </span>
-                  <span className="block text-sm text-ballpoint" dir="ltr">
+                  <span className="mw-rate block text-sm text-ballpoint" dir="ltr">
                     {wala.rateType === "fixed"
                       ? formatRs(rate, props.hide)
                       : `${formatQty(qty)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rate, props.hide)}`}
@@ -1615,7 +1615,7 @@ function AajScreen(props: {
                     <span className="col-span-2 flex flex-wrap items-center gap-1" dir="ltr">
                       <button
                         aria-label={`${displayName(wala, lang)}: ${t(lang, "qtyLess")}`}
-                        className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
+                        className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-55"
                         disabled={!!block || entry?.status === "nagha" || qty - wala.qtyStepMilli <= 0}
                         onClick={() => props.confirmDay(wala, viewDate, qty - wala.qtyStepMilli)}
                       >
@@ -1627,7 +1627,7 @@ function AajScreen(props: {
                       <button
                         aria-label={`${displayName(wala, lang)}: ${t(lang, "qtyMore")}`}
                         disabled={!!block || entry?.status === "nagha"}
-                        className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
+                        className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-55"
                         onClick={() => props.confirmDay(wala, viewDate, qty + wala.qtyStepMilli)}
                       >
                         +
@@ -1639,7 +1639,7 @@ function AajScreen(props: {
                     aria-label={`${displayName(wala, lang)}: ${CAME_VERB[lang][wala.preset]}`}
                     title={block ? dayBlockMessage(lang, block) : undefined}
                     onClick={() => props.confirmDay(wala, viewDate, qty)}
-                    className="h-full min-h-12 w-full min-w-0 rounded-md bg-register px-3 py-2 text-sm leading-snug font-bold break-words text-paper disabled:opacity-40"
+                    className="h-full min-h-12 w-full min-w-0 rounded-md bg-register px-3 py-2 text-sm leading-snug font-bold break-words text-paper disabled:opacity-55"
                   >
                     {CAME_VERB[lang][wala.preset]}
                   </button>
@@ -1648,7 +1648,7 @@ function AajScreen(props: {
                     aria-label={`${displayName(wala, lang)}: ${t(lang, "nagha")}`}
                     title={viewDate > props.today ? t(lang, "futureBlocked") : !scheduled ? t(lang, "offSchedule") : undefined}
                     onClick={() => props.markNagha(wala, viewDate)}
-                    className="h-full min-h-12 w-full min-w-0 rounded-md border-2 border-margin px-3 py-2 text-sm leading-snug font-bold break-words text-margin disabled:opacity-40"
+                    className="h-full min-h-12 w-full min-w-0 rounded-md border-2 border-margin px-3 py-2 text-sm leading-snug font-bold break-words text-margin disabled:opacity-55"
                   >
                     {t(lang, "nagha")}
                   </button>
@@ -1712,7 +1712,7 @@ function WalayScreen({
             disabled={state.walay.length >= 100}
             onClick={() => openSheet({ kind: "addWala", preset: p.id })}
             style={tintStyle(p.id)}
-            className="flex min-h-12 items-center gap-1 rounded-full px-4 font-bold disabled:opacity-40"
+            className="flex min-h-12 items-center gap-1 rounded-full px-4 font-bold disabled:opacity-55"
           >
             <Plus size={16} aria-hidden />
             {PRESET_NAMES[lang][p.id]}
@@ -1734,7 +1734,8 @@ function WalayScreen({
       )}
       {active.length > 0 && (
         <div className="mt-4 mw-card p-3">
-          <h3 className="font-extrabold text-ballpoint">{t(lang, "gharBand")}</h3>
+          <details>
+            <summary className="flex min-h-12 cursor-pointer items-center font-extrabold text-ballpoint">{t(lang, "gharBand")}</summary>
           <p className="mt-1 text-sm">{t(lang, "gharBandHint")}</p>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <label className="text-sm font-semibold">
@@ -1768,6 +1769,7 @@ function WalayScreen({
               {t(lang, "apply")}
             </button>
           </div>
+          </details>
         </div>
       )}
       {query && visible.length === 0 && <p className="mt-4 text-sm font-semibold">{t(lang, "noMatch")}</p>}
@@ -1795,7 +1797,7 @@ function WalayScreen({
                   <span className="block font-bold" dir="auto">
                     {displayName(wala, lang)}
                   </span>
-                  <span className="block text-sm text-ballpoint" dir="ltr">
+                  <span className="mw-rate block text-sm text-ballpoint" dir="ltr">
                     {wala.rateType === "fixed"
                       ? `${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)} ${t(lang, "perMonth")}`
                       : `${formatQty(wala.defaultQtyMilli)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rateAt(wala, todayLocal()), state.hideAmounts)}`}
@@ -1807,7 +1809,7 @@ function WalayScreen({
                 <p className="mt-1 flex gap-1">
                   <button
                     aria-label={`${displayName(wala, lang)}: ${t(lang, "opMoveUp")}`}
-                    className="min-h-12 min-w-12 rounded-md border border-register/50 font-bold disabled:opacity-40"
+                    className="min-h-12 min-w-12 rounded-md border border-register/50 font-bold disabled:opacity-55"
                     disabled={active[0]?.id === wala.id}
                     onClick={() => move(wala.id, -1)}
                   >
@@ -1815,7 +1817,7 @@ function WalayScreen({
                   </button>
                   <button
                     aria-label={`${displayName(wala, lang)}: ${t(lang, "opMoveDown")}`}
-                    className="min-h-12 min-w-12 rounded-md border border-register/50 font-bold disabled:opacity-40"
+                    className="min-h-12 min-w-12 rounded-md border border-register/50 font-bold disabled:opacity-55"
                     disabled={active[active.length - 1]?.id === wala.id}
                     onClick={() => move(wala.id, 1)}
                   >
@@ -1957,7 +1959,7 @@ function WalaDetail({
       <h2 className="text-xl font-extrabold text-register" dir="auto">
         {displayName(wala, lang)}
       </h2>
-      <p className="text-sm text-ballpoint" dir="ltr">
+      <p className="mw-rate text-sm text-ballpoint" dir="ltr">
         {wala.rateType === "fixed"
           ? `${formatRs(rateAt(wala, today), state.hideAmounts)} ${t(lang, "perMonth")}`
           : `${formatQty(wala.defaultQtyMilli)} ${unitLabelDisplay(wala.unitLabel, lang)} × ${formatRs(rateAt(wala, today), state.hideAmounts)}`}
@@ -2035,7 +2037,8 @@ function WalaDetail({
       )}
       {!wala.archivedAt && (
         <div className="mt-3 mw-card p-3">
-          <h3 className="font-extrabold text-ballpoint">{t(lang, "plannedPause")}</h3>
+          <details>
+            <summary className="flex min-h-12 cursor-pointer items-center font-extrabold text-ballpoint">{t(lang, "plannedPause")}</summary>
           <p className="mt-1 text-sm">{t(lang, "plannedPauseHint")}</p>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <label className="text-sm font-semibold">
@@ -2081,13 +2084,14 @@ function WalaDetail({
               </a>
             )}
           </div>
+          </details>
           {wala.preset === "paani" && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="font-bold">{t(lang, "bottlesAtHome")}</span>
               <span className="flex items-center gap-1" dir="ltr">
                 <button
                   aria-label={`${t(lang, "bottlesAtHome")}: −`}
-                  className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-40"
+                  className="min-h-12 min-w-12 rounded-md border border-ballpoint font-bold disabled:opacity-55"
                   disabled={!(wala.bottlesAtHome ?? 0)}
                   onClick={() =>
                     update((st) => ({
@@ -2385,7 +2389,7 @@ function BillCard({ lang, wala, bill, hide }: { lang: Lang; wala: Wala; bill: Bi
           </p>
         ) : (
           bill.segments.map((seg) => (
-            <p key={`${seg.fromDate}-${seg.ratePaisa}`} dir="ltr" className="text-start">
+            <p key={`${seg.fromDate}-${seg.ratePaisa}`} dir="ltr" className="mw-rate">
               {formatQty(seg.qtyMilli)} {unitLabelDisplay(wala.unitLabel, lang)} ({seg.days} {t(lang, seg.days === 1 ? "dayOne" : "days")},{" "}
               {formatRs(seg.ratePaisa, hide)}): {formatRs(seg.amountPaisa, hide)}
             </p>
@@ -2562,7 +2566,7 @@ function MahinaScreen({
         >
           <ChevronLeft className="flip-rtl" aria-hidden />
         </button>
-        <h2 className="min-w-0 flex-1 px-1 text-center text-[15px] font-extrabold whitespace-nowrap text-register sm:text-lg">
+        <h2 className="min-w-0 flex-1 px-1 text-center text-[15px] font-extrabold break-words text-register sm:text-lg">
           {periodLabel(viewMonth, startDay, lang)}
         </h2>
         <button
@@ -2791,7 +2795,7 @@ function MahinaScreen({
                           ? t(lang, "shareBeforeStart")
                           : undefined
                     }
-                    className="min-h-12 flex-[1_1_7rem] rounded-md border border-margin px-3 py-2 leading-snug font-bold break-words text-margin disabled:opacity-40"
+                    className="min-h-12 flex-[1_1_7rem] rounded-md border border-margin px-3 py-2 leading-snug font-bold break-words text-margin disabled:opacity-55"
                     onClick={() => {
                       const closed = (wala.closedMonths ?? []).includes(viewMonth);
                       update((st) => ({
@@ -2957,7 +2961,7 @@ function PinSettings({
           <div className="flex flex-wrap gap-2">
             <button
               disabled={busy}
-              className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 font-bold text-paper disabled:opacity-40"
+              className="min-h-12 flex-[1_1_10rem] rounded-md bg-register px-3 font-bold text-paper disabled:opacity-55"
               onClick={() => void save()}
             >
               {t(lang, pinRecord ? "pinChange" : "pinSet")}
@@ -2972,7 +2976,7 @@ function PinSettings({
                 </button>
                 <button
                   disabled={busy}
-                  className="min-h-12 flex-[1_1_10rem] rounded-md border border-margin px-3 font-bold text-margin disabled:opacity-40"
+                  className="min-h-12 flex-[1_1_10rem] rounded-md border border-margin px-3 font-bold text-margin disabled:opacity-55"
                   onClick={() => void remove()}
                 >
                   {t(lang, "pinRemove")}
@@ -3487,7 +3491,7 @@ function SettingsScreen({
 
 const inputCls = "mt-1 min-h-12 w-full rounded-md border border-register/70 bg-paper px-3";
 const labelCls = "block text-sm font-bold";
-const primaryCls = "min-h-12 w-full rounded-md bg-register font-extrabold text-paper disabled:opacity-40";
+const primaryCls = "min-h-12 w-full rounded-md bg-register font-extrabold text-paper disabled:opacity-55";
 
 // Field-tied form errors: the message is tied to its input with
 // aria-invalid + aria-describedby, and focus moves to that input.
@@ -4189,7 +4193,7 @@ function DayForm({
             disabled={!!block}
             onChange={(e) => setQty(e.target.value)}
             inputMode="decimal"
-            className={`${inputCls} disabled:opacity-40`}
+            className={`${inputCls} disabled:opacity-55`}
           />
         </label>
       )}
@@ -4229,7 +4233,7 @@ function DayForm({
         disabled={!!block || !isScheduled(wala, date)}
         aria-describedby={blockWhy ? "day-block-why" : undefined}
         title={blockWhy ?? undefined}
-        className="mt-3 min-h-12 w-full rounded-md border-2 border-margin font-extrabold text-margin disabled:opacity-40"
+        className="mt-3 min-h-12 w-full rounded-md border-2 border-margin font-extrabold text-margin disabled:opacity-55"
         onClick={() => {
           markNagha(wala, date, dayNote);
           onClose();
@@ -4496,7 +4500,7 @@ function ShareSheet({
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button
           disabled={!!shareGuard}
-          className="min-h-12 rounded-md border border-ballpoint px-2 py-2 leading-snug font-bold break-words text-ballpoint disabled:opacity-40"
+          className="min-h-12 rounded-md border border-ballpoint px-2 py-2 leading-snug font-bold break-words text-ballpoint disabled:opacity-55"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(text);
@@ -4511,7 +4515,7 @@ function ShareSheet({
         </button>
         <button
           disabled={!!shareGuard || (!pngBlob && !pngFailed)}
-          className="min-h-12 rounded-md border border-ballpoint px-2 py-2 leading-snug font-bold break-words text-ballpoint disabled:opacity-40"
+          className="min-h-12 rounded-md border border-ballpoint px-2 py-2 leading-snug font-bold break-words text-ballpoint disabled:opacity-55"
           onClick={() =>
             pngFailed
               ? void navigator.clipboard

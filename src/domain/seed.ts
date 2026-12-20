@@ -209,6 +209,7 @@ export function reseedIfStaleDemo(state: AppState, today: string, build: (today:
     ...build(today),
     lang: state.lang,
     hideAmounts: state.hideAmounts,
-    ...(state.householdName ? { householdName: state.householdName } : {})
+    ...(state.householdName ? { householdName: state.householdName } : {}),
+    ...(state.billingStartDay ? { billingStartDay: state.billingStartDay } : {})
   };
 }

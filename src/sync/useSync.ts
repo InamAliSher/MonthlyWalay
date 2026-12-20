@@ -8,6 +8,7 @@ import {
   initialOps,
   keysFromPairingCode,
   materialize,
+  preSyncUnionOps,
   resolveConflictOp,
   syncErrorKind,
   type HouseholdKeys,
@@ -57,7 +58,8 @@ function loadConfig(): SyncConfig | null {
   }
 }
 
-const newDeviceId = (): string => `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+const newDeviceId = (): string =>
+  `d-${Date.now().toString(36)}-${[...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(36).padStart(2, "0")).join("")}`;
 
 export interface SyncResult {
   ok: boolean;
@@ -99,6 +101,12 @@ export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: s
   const clientRef = useRef<SyncClient | null>(null);
   const prevRef = useRef<AppState | null>(null);
   const readyRef = useRef(false);
+  // Local state as loaded, before any pre-first-sync edits. The
+  // union diff runs initial -> current so deletions made offline
+  // after a reload tombstone instead of resurrecting on apply.
+  const initialRef = useRef<AppState | null>(null);
+  const syncLoopRef = useRef<Promise<SyncResult> | null>(null);
+  const syncRerunRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   const modeRef = useRef(mode);
@@ -113,8 +121,13 @@ export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: s
       setConflicts([]);
       return;
     }
-    setPending(client.pending().length);
-    setConflicts(materialize(client.log()).conflicts);
+    try {
+      setPending(client.pending().length);
+      setConflicts(materialize(client.log()).conflicts);
+    } catch (e) {
+      // Corrupt sync storage: name it, never crash the effect.
+      setErrorKind(syncErrorKind(e));
+    }
   }, []);
 
   const makeClient = useCallback((cfg: SyncConfig, k: HouseholdKeys): SyncClient => {
@@ -149,12 +162,14 @@ export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: s
         // Empty household log: still ready, or no edit ever enqueues.
         prevRef.current = stateRef.current;
         readyRef.current = true;
+        initialRef.current = null;
         refreshStatus();
         return true;
       }
       const next = applyMaterialized(stateRef.current, materialize(log), today);
       prevRef.current = next;
       readyRef.current = true;
+      initialRef.current = null;
       if (JSON.stringify(next) !== JSON.stringify(stateRef.current)) applyRemote(next);
       refreshStatus();
       return true;
@@ -162,7 +177,7 @@ export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: s
     [applyRemote, refreshStatus, today]
   );
 
-  const runSync = useCallback(
+  const runSyncOnce = useCallback(
     async (client: SyncClient, cfg: SyncConfig): Promise<SyncResult> => {
       if (modeRef.current !== "real") return { ok: false, errorKind: "demo" };
       if (!navigator.onLine) {
@@ -175,23 +190,15 @@ export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: s
       try {
         await client.syncNow();
         if (!readyRef.current) {
-          // Edits made before the first sync completes (offline reload)
-          // union in like join does; applying the log over them would
-          // wipe a payment that was never pushed.
+          // Edits made before the first sync completes (offline
+          // reload) union in; applying the log over them would wipe
+          // a payment that was never pushed, and present-only union
+          // resurrected one deleted in that window.
           const remote = materialize(client.log());
-          const local = stateRef.current;
-          if (local.walay.length || local.entries.length || local.money.length) {
-            const { householdName: _hn, billingStartDay: _bsd, ...rest } = local;
-            const unionOps = diffToOps({ ...rest, walay: [], entries: [], money: [] }, local, cfg.deviceId, hlc(), () => []);
-            const remoteJson = new Map<string, string>();
-            for (const w of remote.walay) remoteJson.set(`wala:${w.id}`, JSON.stringify(w));
-            for (const e of remote.entries) remoteJson.set(`day:${e.walaId}|${e.date}`, JSON.stringify(e));
-            for (const m of remote.money) remoteJson.set(`money:${m.id}`, JSON.stringify(m));
-            const unseen = unionOps.filter((op) => remoteJson.get(op.key) !== JSON.stringify(op.payload));
-            if (unseen.length) {
-              client.enqueue(unseen);
-              await client.syncNow();
-            }
+          const unionOps = preSyncUnionOps(stateRef.current, remote, initialRef.current, cfg.deviceId, hlc(), (key) => client.heads(key));
+          if (unionOps.length) {
+            client.enqueue(unionOps);
+            await client.syncNow();
           }
         }
         const ok = applyFromLog(client);
@@ -209,13 +216,44 @@ export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: s
         setBusy(false);
       }
     },
-    [applyFromLog, refreshStatus]
+    [applyFromLog, refreshStatus, hlc]
+  );
+
+  // Serialize sync runs: an edit during a pull enqueues ops and
+  // asks for another sync; two interleaved syncNow calls raced on
+  // the outbox/cursor and the apply could land over the newer
+  // edit. Concurrent callers share the loop and one rerun covers
+  // everything enqueued while it ran.
+  const runSync = useCallback(
+    (client: SyncClient, cfg: SyncConfig): Promise<SyncResult> => {
+      if (syncLoopRef.current) {
+        syncRerunRef.current = true;
+        return syncLoopRef.current;
+      }
+      const loop = (async (): Promise<SyncResult> => {
+        let result = await runSyncOnce(client, cfg);
+        while (syncRerunRef.current) {
+          syncRerunRef.current = false;
+          result = await runSyncOnce(client, cfg);
+        }
+        return result;
+      })();
+      syncLoopRef.current = loop;
+      void loop.finally(() => {
+        if (syncLoopRef.current === loop) syncLoopRef.current = null;
+      });
+      return loop;
+    },
+    [runSyncOnce]
   );
 
   // Diff every real-state change into the outbox once initialised.
   useEffect(() => {
     if (mode !== "real" || !config || !clientRef.current || !readyRef.current) {
-      if (mode === "real") prevRef.current = state;
+      if (mode === "real") {
+        prevRef.current = state;
+        if (config && !readyRef.current && !initialRef.current && !state.demoMode) initialRef.current = state;
+      }
       return;
     }
     const prev = prevRef.current;
@@ -255,6 +293,7 @@ export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: s
       const cfg: SyncConfig = { pairingCode: k.pairingCode, deviceId: newDeviceId() };
       const client = makeClient(cfg, k);
       client.clearLocal();
+      initialRef.current = null;
       client.enqueue(initialOps(stateRef.current, cfg.deviceId, hlc()));
       storage.set(CONFIG_KEY, JSON.stringify(cfg));
       setConfig(cfg);
@@ -285,23 +324,15 @@ export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: s
         const cfg: SyncConfig = { pairingCode: k.pairingCode, deviceId: newDeviceId() };
         const client = makeClient(cfg, k);
         client.clearLocal();
+        initialRef.current = null;
         // Prove the household exists (typo'd code fails), pull first,
-        // then union any unseen local records. Local ops
-        // get no remote parents, so same-record differences surface
-        // as conflicts instead of silently winning.
+        // then union any unseen local records. Same-record
+        // differences surface as conflicts instead of silently
+        // winning; records only on the remote side are never
+        // tombstoned by a joiner who had not seen them.
         await client.syncNow(fetch, { register: false });
         const remote = materialize(client.log());
-        const local = stateRef.current;
-        if (local.walay.length || local.entries.length || local.money.length) {
-          const { householdName: _hn, billingStartDay: _bsd, ...rest } = local;
-          const joinOps = diffToOps({ ...rest, walay: [], entries: [], money: [] }, local, cfg.deviceId, hlc(), () => []);
-          // Drop ops whose payload already matches the remote record.
-          const remoteJson = new Map<string, string>();
-          for (const w of remote.walay) remoteJson.set(`wala:${w.id}`, JSON.stringify(w));
-          for (const e of remote.entries) remoteJson.set(`day:${e.walaId}|${e.date}`, JSON.stringify(e));
-          for (const m of remote.money) remoteJson.set(`money:${m.id}`, JSON.stringify(m));
-          client.enqueue(joinOps.filter((op) => remoteJson.get(op.key) !== JSON.stringify(op.payload)));
-        }
+        client.enqueue(preSyncUnionOps(stateRef.current, remote, null, cfg.deviceId, hlc(), (key) => client.heads(key)));
         storage.set(CONFIG_KEY, JSON.stringify(cfg));
         setConfig(cfg);
         setKeys(k);
@@ -350,6 +381,7 @@ export function useSync(opts: { state: AppState; mode: "demo" | "real"; today: s
     clientRef.current = null;
     readyRef.current = false;
     prevRef.current = null;
+    initialRef.current = null;
     try {
       localStorage.removeItem(CONFIG_KEY);
     } catch {

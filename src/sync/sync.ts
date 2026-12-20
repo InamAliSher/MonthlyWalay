@@ -88,37 +88,47 @@ export function mergeOps(local: SyncOp[], remote: SyncOp[]): SyncOp[] {
   return [...byId.values()].sort(cmpOp);
 }
 
-/** Heads per record key: ops no later same-key op descends from. */
+/**
+ * Heads per record key: ops no later same-key op descends from.
+ * Legit ops parent directly on the previous same-key head (plus
+ * genesis/settings), so a direct same-key parent edge is the whole
+ * supersession relation; walking every ancestor chain made a
+ * 3,000-edit record take seconds on every materialize. A crafted
+ * op that reaches a same-key ancestor only through other keys now
+ * surfaces as a visible conflict instead of silently superseding,
+ * which is the money-safe direction. A self-parent or parent cycle
+ * would supersede every op of the key and delete the record with
+ * no conflict at all, so a key left with no heads keeps all its
+ * ops as heads: the cycle becomes a conflict to resolve, never a
+ * silent money deletion.
+ */
 function headsByKey(ops: SyncOp[]): Map<string, SyncOp[]> {
-  const superseded = new Set<string>();
   const byId = new Map(ops.map((o) => [o.id, o]));
+  const superseded = new Set<string>();
   for (const op of ops) {
-    // Walk ancestors; a same-key ancestor is superseded by this op.
-    const stack = [...op.parents];
-    const seen = new Set<string>();
-    while (stack.length) {
-      const id = stack.pop()!;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const parent = byId.get(id);
-      if (!parent) continue;
-      if (parent.key === op.key) superseded.add(parent.id);
-      stack.push(...parent.parents);
+    for (const parentId of op.parents) {
+      const parent = byId.get(parentId);
+      if (parent && parent.key === op.key) superseded.add(parent.id);
     }
   }
   const heads = new Map<string, SyncOp[]>();
+  const byKey = new Map<string, SyncOp[]>();
   for (const op of ops) {
+    const all = byKey.get(op.key) ?? [];
+    all.push(op);
+    byKey.set(op.key, all);
     if (superseded.has(op.id)) continue;
     const list = heads.get(op.key) ?? [];
     list.push(op);
     heads.set(op.key, list);
   }
+  for (const [key, all] of byKey) if (!heads.has(key)) heads.set(key, all);
   return heads;
 }
 
-export function findConflicts(ops: SyncOp[]): SyncConflict[] {
+function conflictsFromHeads(headsByKeyMap: Map<string, SyncOp[]>): SyncConflict[] {
   const conflicts: SyncConflict[] = [];
-  for (const [key, heads] of headsByKey(ops)) {
+  for (const [key, heads] of headsByKeyMap) {
     const distinct = new Map(heads.map((h) => [payloadJson(h), h]));
     if (distinct.size > 1) {
       const sorted = [...heads].sort(cmpOp);
@@ -128,12 +138,17 @@ export function findConflicts(ops: SyncOp[]): SyncConflict[] {
   return conflicts.sort((a, b) => a.key.localeCompare(b.key));
 }
 
+export function findConflicts(ops: SyncOp[]): SyncConflict[] {
+  return conflictsFromHeads(headsByKey(ops));
+}
+
 /** Rebuild records from the log. Baqi is NOT in here on purpose. */
 export function materialize(ops: SyncOp[]): Materialized {
-  const conflicts = findConflicts(ops);
+  const heads = headsByKey(ops);
+  const conflicts = conflictsFromHeads(heads);
   const winners = new Map<string, SyncOp>();
-  for (const [key, heads] of headsByKey(ops)) {
-    winners.set(key, [...heads].sort(cmpOp)[heads.length - 1]!);
+  for (const [key, keyHeads] of heads) {
+    winners.set(key, [...keyHeads].sort(cmpOp)[keyHeads.length - 1]!);
   }
   const walay = new Map<string, Wala>();
   const entries = new Map<string, DayEntry>();
@@ -210,7 +225,10 @@ export function makeOp(
   payload: unknown
 ): SyncOp {
   opCounter += 1;
-  const rand = Math.random().toString(36).slice(2, 10);
+  // Op ids are idempotency keys on the relay: a predictable or
+  // colliding id lets another op claim the slot first and the real
+  // money op is then silently ignored as a retry.
+  const rand = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(36).padStart(2, "0")).join("");
   return { id: `${deviceId}:${hlc[0]}:${hlc[1]}:${opCounter}:${rand}`, deviceId, hlc, parents, kind, key, payload };
 }
 
@@ -240,24 +258,27 @@ export function diffToOps(
   if (prev.demoMode || next.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
   const ops: SyncOp[] = [];
   const tick = (): [number, number] => [hlc[0], hlc[1] + ops.length];
-  const prevWalay = new Map(prev.walay.map((w) => [w.id, JSON.stringify(w)]));
+  // Reference equality first: unchanged records keep their object
+  // identity across App updates, so a one-record edit in a
+  // near-cap hisaab does not JSON-stringify every record twice.
+  const sameRecord = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+  const prevWalay = new Map(prev.walay.map((w) => [w.id, w]));
   for (const w of next.walay) {
-    if (prevWalay.get(w.id) !== JSON.stringify(w))
-      ops.push(makeOp(deviceId, tick(), parentsFor(`wala:${w.id}`), "wala", `wala:${w.id}`, w));
+    if (!sameRecord(prevWalay.get(w.id), w)) ops.push(makeOp(deviceId, tick(), parentsFor(`wala:${w.id}`), "wala", `wala:${w.id}`, w));
   }
   const dayId = (e: DayEntry) => `${e.walaId}|${e.date}`;
-  const prevDays = new Map(prev.entries.map((e) => [dayId(e), JSON.stringify(e)]));
+  const prevDays = new Map(prev.entries.map((e) => [dayId(e), e]));
   const nextDays = new Map(next.entries.map((e) => [dayId(e), e]));
   for (const [id, e] of nextDays) {
-    if (prevDays.get(id) !== JSON.stringify(e)) ops.push(makeOp(deviceId, tick(), parentsFor(`day:${id}`), "day", `day:${id}`, e));
+    if (!sameRecord(prevDays.get(id), e)) ops.push(makeOp(deviceId, tick(), parentsFor(`day:${id}`), "day", `day:${id}`, e));
   }
   for (const id of prevDays.keys()) {
     if (!nextDays.has(id)) ops.push(makeOp(deviceId, tick(), parentsFor(`day:${id}`), "day", `day:${id}`, null));
   }
-  const prevMoney = new Map(prev.money.map((m) => [m.id, JSON.stringify(m)]));
+  const prevMoney = new Map(prev.money.map((m) => [m.id, m]));
   const nextMoney = new Map(next.money.map((m) => [m.id, m]));
   for (const [id, m] of nextMoney) {
-    if (prevMoney.get(id) !== JSON.stringify(m)) ops.push(makeOp(deviceId, tick(), parentsFor(`money:${id}`), "money", `money:${id}`, m));
+    if (!sameRecord(prevMoney.get(id), m)) ops.push(makeOp(deviceId, tick(), parentsFor(`money:${id}`), "money", `money:${id}`, m));
   }
   for (const id of prevMoney.keys()) {
     if (!nextMoney.has(id)) ops.push(makeOp(deviceId, tick(), parentsFor(`money:${id}`), "moneyVoid", `money:${id}`, { id }));
@@ -285,6 +306,55 @@ export function initialOps(state: AppState, deviceId: string, hlc: [number, numb
   const { householdName: _hn, billingStartDay: _bsd, ...rest } = state;
   const empty: AppState = { ...rest, walay: [], entries: [], money: [] };
   return diffToOps(empty, state, deviceId, hlc, []);
+}
+
+/**
+ * Edits made before the first sync completes (offline reload, or a
+ * join with local records) union into the pulled log. `initial` is
+ * the local state as loaded, before those edits; null on join,
+ * where local records the household has never seen are additions
+ * and absent remote records are never tombstoned. Diffing
+ * initial -> local (instead of empty -> local) is what carries
+ * deletions and settings clears: present-only union resurrected a
+ * payment deleted before the first sync. An edit whose remote
+ * record still equals the initial record parents on the remote
+ * heads and lands cleanly; a record another device changed in the
+ * meantime gets no parents, so both versions surface as a conflict
+ * instead of one silently winning. Ops already matching the remote
+ * record are dropped.
+ */
+export function preSyncUnionOps(
+  local: AppState,
+  remote: Materialized,
+  initial: AppState | null,
+  deviceId: string,
+  hlc: [number, number],
+  headsFor: (key: string) => string[]
+): SyncOp[] {
+  if (local.demoMode) throw new SyncError("demo", "Demo hisaab sync nahi hota; personal hisaab mein sync on karein");
+  const { householdName: _hn, billingStartDay: _bsd, ...rest } = local;
+  const base: AppState = initial ?? { ...rest, walay: [], entries: [], money: [] };
+  const settingsOf = (s: { householdName?: string; billingStartDay?: number }): string =>
+    JSON.stringify({
+      ...(s.householdName ? { householdName: s.householdName } : {}),
+      ...(s.billingStartDay && s.billingStartDay > 1 ? { billingStartDay: s.billingStartDay } : {})
+    });
+  const baseJson = new Map<string, string>();
+  for (const w of base.walay) baseJson.set(`wala:${w.id}`, JSON.stringify(w));
+  for (const e of base.entries) baseJson.set(`day:${e.walaId}|${e.date}`, JSON.stringify(e));
+  for (const m of base.money) baseJson.set(`money:${m.id}`, JSON.stringify(m));
+  baseJson.set("settings", settingsOf(base));
+  const remoteJson = new Map<string, string>();
+  for (const w of remote.walay) remoteJson.set(`wala:${w.id}`, JSON.stringify(w));
+  for (const e of remote.entries) remoteJson.set(`day:${e.walaId}|${e.date}`, JSON.stringify(e));
+  for (const m of remote.money) remoteJson.set(`money:${m.id}`, JSON.stringify(m));
+  remoteJson.set("settings", settingsOf(remote));
+  const ops = diffToOps(base, local, deviceId, hlc, (key) => (remoteJson.get(key) === baseJson.get(key) ? headsFor(key) : []));
+  return ops.filter((op) => {
+    const remotePayload = remoteJson.get(op.key);
+    if (op.payload === null || op.kind === "moneyVoid") return remotePayload !== undefined;
+    return remotePayload !== JSON.stringify(op.payload);
+  });
 }
 
 /** Household picks one preserved version. The resolution op descends
@@ -325,38 +395,102 @@ export function applyMaterialized(current: AppState, m: Materialized, today?: st
 }
 
 const OP_KINDS = new Set(["genesis", "wala", "day", "money", "moneyVoid", "settings"]);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Structural op check, including key/payload identity. Without the
+ * identity half, a corrupt or hostile paired device could file a
+ * money record under a fake key: conflict detection groups by key,
+ * so two versions of the same payment under different keys never
+ * conflicted and the later clock silently won the amount. A
+ * genesis payload with duplicate record ids likewise collapsed to
+ * whichever copy came last. Full record validation still happens
+ * in applyMaterialized; this only refuses ops whose own identity
+ * does not add up, before they enter the local log.
+ */
 export function isSyncOp(v: unknown): v is SyncOp {
-  if (typeof v !== "object" || v === null) return false;
-  const o = v as Record<string, unknown>;
-  return (
-    typeof o.id === "string" &&
-    o.id.length > 0 &&
-    o.id.length <= 200 &&
-    typeof o.deviceId === "string" &&
-    o.deviceId.length > 0 &&
-    o.deviceId.length <= 100 &&
-    Array.isArray(o.hlc) &&
-    o.hlc.length === 2 &&
-    o.hlc.every((n) => Number.isFinite(n)) &&
-    Array.isArray(o.parents) &&
-    o.parents.length <= 1000 &&
-    o.parents.every((x) => typeof x === "string") &&
-    typeof o.kind === "string" &&
-    OP_KINDS.has(o.kind) &&
-    typeof o.key === "string" &&
-    o.key.length > 0 &&
-    o.key.length <= 200 &&
-    "payload" in o
-  );
+  if (!isRecord(v)) return false;
+  const o = v;
+  if (
+    typeof o.id !== "string" ||
+    o.id.length === 0 ||
+    o.id.length > 200 ||
+    typeof o.deviceId !== "string" ||
+    o.deviceId.length === 0 ||
+    o.deviceId.length > 100 ||
+    !Array.isArray(o.hlc) ||
+    o.hlc.length !== 2 ||
+    !o.hlc.every((n) => Number.isSafeInteger(n) && (n as number) >= 0) ||
+    !Array.isArray(o.parents) ||
+    o.parents.length > 1000 ||
+    !o.parents.every((x) => typeof x === "string" && x.length > 0 && x.length <= 200 && x !== o.id) ||
+    typeof o.kind !== "string" ||
+    !OP_KINDS.has(o.kind) ||
+    typeof o.key !== "string" ||
+    o.key.length === 0 ||
+    o.key.length > 200 ||
+    !("payload" in o)
+  )
+    return false;
+  const p = o.payload;
+  switch (o.kind) {
+    case "genesis": {
+      if (o.key !== "genesis" || !isRecord(p)) return false;
+      if (!Array.isArray(p.walay) || !Array.isArray(p.entries) || !Array.isArray(p.money)) return false;
+      if (p.walay.length > 100 || p.entries.length > 50_000 || p.money.length > 20_000) return false;
+      const walaIds = new Set<unknown>();
+      for (const w of p.walay) {
+        if (!isRecord(w) || typeof w.id !== "string" || walaIds.has(w.id)) return false;
+        walaIds.add(w.id);
+      }
+      const dayKeys = new Set<string>();
+      for (const e of p.entries) {
+        if (!isRecord(e) || typeof e.walaId !== "string" || typeof e.date !== "string") return false;
+        const k = `${e.walaId}|${e.date}`;
+        if (dayKeys.has(k)) return false;
+        dayKeys.add(k);
+      }
+      const moneyIds = new Set<unknown>();
+      for (const m of p.money) {
+        if (!isRecord(m) || typeof m.id !== "string" || moneyIds.has(m.id)) return false;
+        moneyIds.add(m.id);
+      }
+      if (p.householdName !== undefined && typeof p.householdName !== "string") return false;
+      if (p.billingStartDay !== undefined && !Number.isSafeInteger(p.billingStartDay)) return false;
+      return true;
+    }
+    case "wala":
+      return o.key.startsWith("wala:") && (p === null || (isRecord(p) && p.id === o.key.slice(5)));
+    case "day": {
+      if (!o.key.startsWith("day:")) return false;
+      if (p === null) return true;
+      return isRecord(p) && `${String(p.walaId)}|${String(p.date)}` === o.key.slice(4);
+    }
+    case "money":
+      return o.key.startsWith("money:") && isRecord(p) && p.id === o.key.slice(6);
+    case "moneyVoid":
+      return o.key.startsWith("money:") && isRecord(p) && p.id === o.key.slice(6);
+    case "settings":
+      return (
+        o.key === "settings" &&
+        isRecord(p) &&
+        (p.householdName === undefined || typeof p.householdName === "string") &&
+        (p.billingStartDay === undefined || Number.isSafeInteger(p.billingStartDay))
+      );
+    default:
+      return false;
+  }
 }
 
 // ---- End-to-end encryption (WebCrypto, no dependency) ----
 
-const b64 = (bytes: Uint8Array): string =>
-  btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
+const b64 = (bytes: Uint8Array): string => {
+  // Chunked: spreading a large ciphertext into fromCharCode throws
+  // a stack/range error well under the relay per-op cap.
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+};
 const unb64 = (s: string): Uint8Array => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
 
 export interface HouseholdKeys {
@@ -458,11 +592,24 @@ export class SyncClient {
     private demoMode: boolean
   ) {}
 
+  private readOps(key: string): SyncOp[] {
+    // Corrupt local sync storage must surface as a named sync error,
+    // not a bare SyntaxError crashing the status effect, and never
+    // as a silently empty log (applying a partial pull over the
+    // local hisaab would wipe records the cursor already passed).
+    try {
+      const parsed = JSON.parse(this.storage.get(key) ?? "[]") as unknown;
+      if (!Array.isArray(parsed) || !parsed.every(isSyncOp)) throw new Error("bad ops");
+      return parsed;
+    } catch {
+      throw new SyncError("invalidData", "Sync data sahi nahi, local hisaab mehfooz hai");
+    }
+  }
   log(): SyncOp[] {
-    return JSON.parse(this.storage.get(this.logKey) ?? "[]") as SyncOp[];
+    return this.readOps(this.logKey);
   }
   pending(): SyncOp[] {
-    return JSON.parse(this.storage.get(this.outboxKey) ?? "[]") as SyncOp[];
+    return this.readOps(this.outboxKey);
   }
   /** Heads for one record key (plus genesis/settings): parenting a
    *  diff on every head let an unrelated edit silently supersede a
@@ -515,11 +662,17 @@ export class SyncClient {
 
     // First push must register the household (idempotent). Without
     // this the relay correctly refuses ops for an unknown household.
-    if (opts.register === false) {
-      // Join path: prove the household exists before pushing anything.
-      // A typo'd code must fail here, never create a new household.
+    // But a device whose log already holds acknowledged ops was
+    // synced before: if the household is gone now, another device
+    // deleted the server copy, and blindly re-registering would
+    // resurrect it holding only this device's pending ops while
+    // the cursor skips the restarted sequence. Probe first and
+    // fail named instead; the local hisaab stays untouched.
+    const pendingIds = new Set(this.pending().map((o) => o.id));
+    const hasAcked = this.log().some((o) => !pendingIds.has(o.id));
+    if (opts.register === false || hasAcked) {
       const probe = await fetchFn(`${baseUrl}/v1/ops?householdId=${encodeURIComponent(keys.householdId)}&after=0`, { headers });
-      if (!probe.ok) throw httpError("join", probe.status);
+      if (!probe.ok) throw httpError(opts.register === false ? "join" : "pull", probe.status);
     }
     const reg = await fetchFn(`${baseUrl}/v1/households`, {
       method: "POST",
@@ -551,10 +704,24 @@ export class SyncClient {
     // persisted, so a crash mid-pull re-pulls instead of skipping.
     let pulled = 0;
     for (;;) {
-      const cursor = Number(this.storage.get(this.cursorKey) ?? "0");
+      // A corrupt cursor re-pulls from the start (merge is
+      // idempotent) instead of asking the relay for after=NaN.
+      const storedCursor = Number(this.storage.get(this.cursorKey) ?? "0");
+      const cursor = Number.isSafeInteger(storedCursor) && storedCursor >= 0 ? storedCursor : 0;
       const res = await fetchFn(`${baseUrl}/v1/ops?householdId=${encodeURIComponent(keys.householdId)}&after=${cursor}`, { headers });
       if (!res.ok) throw httpError("pull", res.status);
-      const body = (await res.json()) as { ops: WireOp[]; cursor: number; hasMore?: boolean };
+      const body = (await res.json().catch(() => null)) as { ops: WireOp[]; cursor: number; hasMore?: boolean } | null;
+      if (
+        !body ||
+        !Array.isArray(body.ops) ||
+        !body.ops.every((w) => isRecord(w) && typeof w.id === "string" && typeof w.ciphertext === "string") ||
+        !Number.isSafeInteger(body.cursor) ||
+        body.cursor < cursor ||
+        (body.hasMore !== undefined && typeof body.hasMore !== "boolean") ||
+        // hasMore with no progress would loop forever on one page.
+        (body.hasMore === true && (body.ops.length === 0 || body.cursor === cursor))
+      )
+        throw new SyncError("server", "Sync server ne jawab diya: pull shape", res.status);
       let remote: SyncOp[];
       try {
         remote = await Promise.all(body.ops.map((w) => decryptOp(w, keys)));

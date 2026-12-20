@@ -616,14 +616,14 @@ export function OperatorScreen({
         <button
           aria-label={t(lang, "nextDay")}
           disabled={date >= today}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70 disabled:opacity-40"
+          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70 disabled:opacity-55"
           onClick={() => setDate(addDays(date, 1))}
         >
           <ChevronRight className="flip-rtl" aria-hidden />
         </button>
       </div>
       <button
-        className={`${btn} mt-2 w-full bg-register text-paper disabled:opacity-40`}
+        className={`${btn} mt-2 w-full bg-register text-paper disabled:opacity-55`}
         disabled={date > today || routeToday.length === 0}
         onClick={() => {
           update((s) => confirmRoute(s, date));
@@ -716,7 +716,7 @@ export function OperatorScreen({
                   <button
                     aria-label={`${w.name} — ${t(lang, "opMoveUp")}`}
                     disabled={i === 0}
-                    className="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-register/60 disabled:opacity-40"
+                    className="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-register/60 disabled:opacity-55"
                     onClick={() => update((s) => moveHouse(s, w.id, -1))}
                   >
                     <ArrowUp size={16} aria-hidden />
@@ -724,7 +724,7 @@ export function OperatorScreen({
                   <button
                     aria-label={`${w.name} — ${t(lang, "opMoveDown")}`}
                     disabled={i === houses.length - 1}
-                    className="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-register/60 disabled:opacity-40"
+                    className="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-register/60 disabled:opacity-55"
                     onClick={() => update((s) => moveHouse(s, w.id, 1))}
                   >
                     <ArrowDown size={16} aria-hidden />
@@ -756,8 +756,13 @@ export function OperatorScreen({
                 </p>
               )}
               <div className="mt-2 flex flex-wrap items-end gap-2">
+                <details className="w-full">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-ballpoint">
+                    {t(lang, "plannedPause")}
+                  </summary>
+                  <div className="mt-1 flex flex-wrap items-end gap-2">
                 <label className="text-sm font-semibold">
-                  {t(lang, "plannedPause")} · {t(lang, "from")}
+                  {t(lang, "from")}
                   <input type="date" value={pauseFrom} min={today} onChange={(e) => setPauseFrom(e.target.value)} className={inputCls} />
                 </label>
                 <label className="text-sm font-semibold">
@@ -775,6 +780,8 @@ export function OperatorScreen({
                 >
                   {t(lang, "apply")}
                 </button>
+                  </div>
+                </details>
                 {w.whatsapp && (
                   <a href={`tel:+${w.whatsapp}`} className={`${btn} flex items-center gap-1 border border-register text-register`}>
                     <Phone size={16} aria-hidden /> {t(lang, "callWala")}
@@ -786,7 +793,7 @@ export function OperatorScreen({
                     <span className="flex items-center gap-1" dir="ltr">
                       <button
                         aria-label={`${w.name} ${t(lang, "bottlesAtHome")}: −`}
-                        className="min-h-11 min-w-11 rounded-md border border-ballpoint font-bold disabled:opacity-40"
+                        className="min-h-11 min-w-11 rounded-md border border-ballpoint font-bold disabled:opacity-55"
                         disabled={!(w.bottlesAtHome ?? 0)}
                         onClick={() =>
                           update((st) => ({
@@ -840,7 +847,7 @@ export function OperatorScreen({
                     </strong>
                     <button
                       aria-label={`${w.name} — ${t(lang, "qtyMore")}`}
-                      className="min-h-11 min-w-11 rounded-md border border-register/60 font-bold disabled:opacity-40"
+                      className="min-h-11 min-w-11 rounded-md border border-register/60 font-bold disabled:opacity-55"
                       disabled={(e?.qtyMilli ?? w.defaultQtyMilli) >= OPERATOR_CAPS.qtyMilli}
                       onClick={() => setEntry(w, "aaya", (e?.qtyMilli ?? w.defaultQtyMilli) + w.qtyStepMilli)}
                     >
@@ -908,7 +915,7 @@ export function OperatorScreen({
                   {t(lang, "adaigi")}
                 </button>
                 <button
-                  className={`${btn} flex-[1_1_7rem] bg-register text-paper disabled:opacity-40`}
+                  className={`${btn} flex-[1_1_7rem] bg-register text-paper disabled:opacity-55`}
                   disabled={operatorShareBlock(w, month, today, billingStartDayOf(state)) !== null}
                   onClick={() => void shareHouse(w)}
                 >
@@ -922,7 +929,7 @@ export function OperatorScreen({
                   {t(lang, "editWala")}
                 </button>
                 <button
-                  className={`${btn} flex-[1_1_7rem] border border-margin text-margin disabled:opacity-40`}
+                  className={`${btn} flex-[1_1_7rem] border border-margin text-margin disabled:opacity-55`}
                   disabled={month > periodOf(today, billingStartDayOf(state))}
                   onClick={() =>
                     update((s) => ({
@@ -1091,14 +1098,14 @@ export function OperatorScreen({
         <button
           aria-label={t(lang, "nextMonth")}
           disabled={month >= periodOf(today, billingStartDayOf(state))}
-          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70 disabled:opacity-40"
+          className="flex min-h-12 min-w-12 items-center justify-center rounded-md border border-register/70 disabled:opacity-55"
           onClick={() => setMonth(addMonths(month, 1))}
         >
           <ChevronRight className="flip-rtl" aria-hidden />
         </button>
       </div>
       <button
-        className={`${btn} mt-2 w-full border border-margin text-margin disabled:opacity-40`}
+        className={`${btn} mt-2 w-full border border-margin text-margin disabled:opacity-55`}
         disabled={month > periodOf(today, billingStartDayOf(state)) || houses.length === 0}
         onClick={() =>
           update((s) => ({
@@ -1113,7 +1120,7 @@ export function OperatorScreen({
       </button>
 
       <button
-        className={`${btn} mt-4 w-full bg-register text-paper disabled:opacity-40`}
+        className={`${btn} mt-4 w-full bg-register text-paper disabled:opacity-55`}
         disabled={state.walay.length >= OPERATOR_CAPS.houses}
         onClick={() => setShowAdd(!showAdd)}
         aria-expanded={showAdd}

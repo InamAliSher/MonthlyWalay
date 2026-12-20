@@ -577,3 +577,54 @@ html[lang="ur"] p, html[lang="ur"] li, html[lang="ur"] label { line-height: 2.35
 .amount-switch { border-color: var(--color-faint); background: var(--color-rule); height: 2.25rem; }
 .amount-switch::after { background: var(--color-surface); box-shadow: 0 1px 3px rgb(0 0 0/25%); }
 .amount-switch:checked { background: var(--color-register); border-color: var(--color-register); }
+
+/* Deep audit leg A 20 Dec: RTL rate alignment, seal, contrast,
+   forced-colors selection, switch target, landscape header. */
+/* dir=ltr rate line inside RTL card aligned to the far (left) edge,
+   orphaned from the name. Keep LTR digit order, align to start side. */
+[dir="rtl"] .mw-rate { text-align: right; }
+/* Seal was a tall empty oval: Nastaliq line box stretched it.
+   Fixed square, glyph centred. */
+.seal {
+  width: 48px; height: 48px; min-width: 48px; min-height: 48px;
+  padding: 0; line-height: 1; flex: none;
+}
+/* Demo stamp was 3.51:1 at 12.8px. Darker red on its tint (>=7:1);
+   dark theme keeps the light margin colour on a dark tint. */
+.stamp-demo { color: #8f2a1d; background: #f9e6e1; font-weight: 800; }
+:root[data-theme="dark"] .stamp-demo { color: #eda08a; background: #2a1d18; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .stamp-demo { color: #eda08a; background: #2a1d18; }
+}
+/* Placeholder looked like a filled value (pale grey). */
+input::placeholder, textarea::placeholder { color: var(--color-faint); opacity: 1; }
+/* Search field has outline-none; show focus on its card instead. */
+label:has(> input[type="search"]):focus-within {
+  outline: 3px solid var(--color-ballpoint); outline-offset: 2px;
+}
+/* Hide-amounts switch was 56x36, under the 44px target floor. */
+.amount-switch { width: 3.5rem; height: 2.75rem; }
+.amount-switch::after { width: 1.55rem; height: 1.55rem; }
+.amount-switch:checked::after { transform: translate(1.42rem, -50%); }
+[dir="rtl"] .amount-switch:checked::after { transform: translate(-1.42rem, -50%); }
+/* Urdu nav labels: Nastaliq descenders sat on the bottom edge. */
+[lang="ur"] nav button { padding-bottom: 0.45rem; }
+@media (forced-colors: active) {
+  /* Selected language / current tab were indistinguishable. */
+  [role="radio"][aria-checked="true"],
+  nav button[aria-current="page"] {
+    background: Highlight; color: HighlightText; forced-color-adjust: none;
+  }
+  .mw-chip, .stamp { border: 1px solid CanvasText; }
+}
+/* Landscape phones: header + nav ate ~63% of 390px height.
+   Drop the tagline, tighten the demo strip; targets stay 44px. */
+@media (max-height: 500px) {
+  header > div:first-child p { display: none; }
+  header { padding-bottom: 0.25rem; }
+}
+/* Urdu header compaction: lang row + tagline line boxes were the
+   extra ~55px over Roman. Nastaliq stays overflow-visible. */
+[lang="ur"] .lang-switch button { line-height: 1.7; }
+[lang="ur"] header p { line-height: 2; }
+.lang-switch { flex-wrap: wrap; }

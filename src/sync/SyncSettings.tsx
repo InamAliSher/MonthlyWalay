@@ -202,7 +202,11 @@ export function SyncSettings({
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <button className={`${btn} border border-register text-register`} onClick={() => sync.disable()}>
+            <button
+              className={`${btn} border border-register text-register disabled:opacity-40`}
+              disabled={sync.busy}
+              onClick={() => sync.disable()}
+            >
               {t(lang, "syncDisable")}
             </button>
             <button
