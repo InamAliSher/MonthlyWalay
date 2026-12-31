@@ -1,0 +1,6 @@
+#!/bin/sh
+# Light conventional format: type(scope): imperative summary (<=72)
+subject=$(head -n1 "$1")
+case "$subject" in Merge*|Revert*) exit 0;; esac
+if [ ${#subject} -gt 72 ]; then echo "commit subject over 72 chars" >&2; exit 1; fi
+echo "$subject" | grep -Eq '^(feat|fix|docs|test|refactor|perf|build|ci|chore)(\([a-z0-9-]+\))?!?: .+' || { echo "use type(scope): summary" >&2; exit 1; }

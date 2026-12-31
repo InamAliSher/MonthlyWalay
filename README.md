@@ -144,8 +144,7 @@ sending stays in your hands.
   sync — in demo, Settings says so plainly and offers the personal
   hisaab instead of failing — and JSON backup stays independent.
   Sync failures name their cause (offline, relay missing, pairing code
-  mismatch, server, unreadable copy), never a generic internet blame. Design and turn-on state:
-  `docs/SYNC.md`. Demo and real data are kept apart.
+  mismatch, server, unreadable copy), never a generic internet blame. Design: [docs/SYNC.md](docs/SYNC.md). Demo and real data are kept apart.
 - Designed to work offline after the first load and install where the
   browser supports it. Real-phone and iOS proof is still pending, so
   that sentence says "designed to", not "proven".
@@ -236,14 +235,12 @@ and money; `src/i18n.ts` holds every string.
 run in `npm run check` and in CI on every push. One honest weakness:
 `src/App.tsx` is a single large file. That was a 72-hour choice to keep
 the screens in one place while the domain logic stayed separate and
-tested; splitting it is post-event work, not a freeze-week refactor.
+tested; splitting it is future work.
 
-Deploy is Cloudflare Pages Direct Upload of a fresh `dist/`. Every
-production deploy, with its commit, is in [docs/project documentation](docs/project documentation).
-Live is not always HEAD: the site serves the last deployed commit,
-which the app footer and the deploy log name, while GitHub `main` can
-be ahead of it between deploys. Judge the live site by the footer
-commit, and the code by HEAD.
+The live site is served from Cloudflare Pages. Live is not always
+HEAD: the site serves the last deployed commit, which the app footer
+names, while GitHub `main` can be ahead of it between deploys. Judge
+the live site by the footer commit, and the code by HEAD.
 
 ## Banao Express note
 
@@ -258,7 +255,7 @@ squash, no backdating.
 
 Urdu script is included, but the wording has not had a completed
 real-phone proofread, so it is not claimed final.
-Demo video is prepared for the Sunday submission; the public link will be added here once it is uploaded.
+Demo video: https://youtu.be/N5UFqErEOY8
 
 ## Licence, security, contributing
 

@@ -36,6 +36,4 @@ What that means in practice:
 Found a security problem? Please do not post anyone's hisaab data in a
 public issue. Open a GitHub issue on this repo describing the problem
 without personal data, and it will be picked up from there. There is
-no support desk and no company behind this yet; it is a Banao Express
-entry by Ledger Express, so replies may be slow during the event
-window.
+no support desk and no company behind this yet, so replies may be slow.

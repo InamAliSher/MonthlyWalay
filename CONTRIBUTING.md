@@ -1,8 +1,8 @@
 # Contributing
 
-Monthly Walay is a Banao Express entry (Ledger Express, solo, 17–20 Dec
-2026). During the event window, please open an issue before sending code,
-so nothing lands that the build history cannot explain.
+Monthly Walay was built by Ledger Express during Banao Express
+(17–20 Dec 2026). Please open an issue before sending larger changes,
+so the approach can be agreed first.
 
 The house rules, whenever you contribute:
 
@@ -24,3 +24,10 @@ npm run check   # lint, tests, build
 
 Needs Node >= 22.12.0. No environment variables, no secrets, no setup
 beyond that.
+
+## Commit messages
+
+Use a light conventional format: `type(scope): imperative summary`
+(for example `fix(money): keep khali days uncharged`), at most 72
+characters for the subject. A local hook in `.githooks/commit-msg`
+checks this; enable it with `git config core.hooksPath .githooks`.
